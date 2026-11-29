@@ -67,6 +67,7 @@ lista e reabre as três funções. Fica o valor CANCELADO do enum (sem uso) e os
 | 29/11/2026 | QA (`pwynobnbftqcqygjtrdk`) | Migrations 1 a 6 aplicadas | OK. A 4 foi aplicada como patch das definições atuais; md5 das três funções igual ao arquivo |
 | 29/11/2026 | QA | `qa.fn_teste_inventario_onda2()` | 23 casos, 0 falhas |
 | 29/11/2026 | QA | `qa.fn_teste_inventario_onda1()` (regressão) | 20 casos, 0 falhas |
-| 29/11/2026 | QA | Reversão em transação desfeita | Pendente: o Supabase pediu confirmação e ficou sem resposta |
+| 29/11/2026 | QA | Reversão em transação desfeita | 9 funções restauradas, todas iguais ao backup; gatilho de estoque volta a SECURITY INVOKER; três funções reabertas; lista igual à de produção (md5); bateria da Onda 1 com 0 falhas no estado revertido |
+| 29/11/2026 | QA | Depois da reversão desfeita | Onda 2 intacta; baterias Onda 2 (23) e Onda 1 (20) com 0 falhas |
 | 29/11/2026 | Local | `tsc`, `vitest` (674 testes), `vite build`, `design:check` | OK (2 erros de tipo pré-existentes em `transferenciaService.test.ts`); catraca melhorou |
 | — | Produção | — | Não aplicado |
