@@ -14,6 +14,9 @@ import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
 import { buscarAtribuicoesInventario, type AtribuicaoInventario } from "@/lib/inventarioAtribuicoes";
 import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
+import {
+  chaveCacheSituacao, guardarRodada, inventarioEnderecoService, type SituacaoInventario,
+} from "@/modules/inventario/inventarioEndereco.service";
 
 
 interface Props { onNavigate: (path: string) => void; }
@@ -97,8 +100,39 @@ export function InventarioListPage({ onNavigate }: Props) {
 
   const [showContagemPopup, setShowContagemPopup] = useState(false);
 
-  const handleIniciarClick = () => {
+  // Inventário geral por endereço: a situação vem do banco (rpc_coletor_inventario_enderecos_situacao);
+  // sem sinal, vale o último retrato salvo. Os demais seguem a escolha da contagem.
+  const abrirPorEndereco = async (inv: InventarioResumo): Promise<boolean> => {
+    let sit: SituacaoInventario | null = null;
+    if (isOnline) {
+      try {
+        const r = await inventarioEnderecoService.situacao(inv.id);
+        if (r.sucesso && r.dados) {
+          sit = r.dados;
+          await cacheData(chaveCacheSituacao(inv.id), r.dados, 720).catch(() => {});
+        }
+      } catch { /* segue o fluxo antigo */ }
+    } else {
+      sit = await getCachedData<SituacaoInventario>(chaveCacheSituacao(inv.id)).catch(() => null);
+    }
+    if (sit?.modo !== "ENDERECO") return false;
+    sessionStorage.setItem("coletor_inventario_id", inv.id);
+    sessionStorage.setItem("coletor_inventario_numero", String(inv.numero_inventario));
+    sessionStorage.setItem("coletor_inventario_modo", "ENDERECO");
+    guardarRodada(sit.minha_rodada);
+    onNavigate("/coletor/inventario/enderecos");
+    return true;
+  };
+
+  const handleIniciarClick = async () => {
     if (!selectedId) return;
+    const inv = inventarios.find((i) => i.id === selectedId);
+    if (inv?.tipo_inventario === "GERAL") {
+      setStarting(true);
+      const foi = await abrirPorEndereco(inv);
+      setStarting(false);
+      if (foi) return;
+    }
     setShowContagemPopup(true);
   };
 
@@ -195,6 +229,7 @@ export function InventarioListPage({ onNavigate }: Props) {
     EM_CONTAGEM: "Em Contagem",
     AGUARDANDO_RECONTAGEM: "Recontagem",
     EM_ANALISE: "Em Análise",
+    EM_APURACAO: "Em apuração",
     FINALIZADO: "Finalizado",
   };
 

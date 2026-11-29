@@ -1,0 +1,415 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ColetorLayout } from "@/components/coletor/ColetorLayout";
+import { ScanField } from "@/components/coletor/ScanField";
+import { ActionButton } from "@/components/coletor/ActionButton";
+import { StickyFooter } from "@/components/coletor/StickyFooter";
+import { StatusOverlay, type OverlayType } from "@/components/coletor/StatusOverlay";
+import { ConfirmacaoSheet } from "@/components/coletor/ConfirmacaoSheet";
+import { StatusPill } from "@/components/ds";
+import { ResultDialog } from "@/components/feedback/ResultDialog";
+import { useResultDialog } from "@/hooks/useResultDialog";
+import { useFeedback } from "@/hooks/useFeedback";
+import { useOffline } from "@/contexts/OfflineContext";
+import { useOfflineAction } from "@/hooks/useOfflineAction";
+import { supabase } from "@/integrations/supabase/client";
+import { getEanFromCache, saveEanToCache } from "@/lib/offlineEanCache";
+import { OfflineStore, type PendingAction } from "@/lib/offlineStore";
+import { novaChaveOperacao } from "@/lib/inventarioOperacao";
+import {
+  RPC_PARTE, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerRodada, paramsParte,
+  rotuloEndereco, rotuloRodada, type ResumoRodada, type RetornoRpc, type ParteRegistrada,
+} from "@/modules/inventario/inventarioEndereco.service";
+
+interface Props { onNavigate: (path: string) => void; }
+
+interface ProdutoLido {
+  ean: string;
+  fator: number;
+  embalagem: string;
+  sku: string | null;
+  descricao: string | null;
+  controle: string | null;
+}
+
+interface LinhaLeitura {
+  chave: string;
+  parteId: string | null;
+  sku: string;
+  descricao: string;
+  quantidade: number;
+  detalhe: string;
+  naFila: boolean;
+  criado?: string;
+}
+
+const ROTA_ENDERECOS = "/coletor/inventario/enderecos";
+const CODIGOS_SAIR = new Set(["RODADA_FECHADA", "RODADA_NAO_ABERTA", "RODADA_NAO_ENCONTRADA", "RODADA_DE_OUTRO_OPERADOR"]);
+
+const fmt = (n: number) => n.toLocaleString("pt-BR");
+
+/**
+ * Inventário geral por endereço · contagem do endereço aberto.
+ * Cada leitura é uma parte (o mesmo produto pode ser lido várias vezes e soma).
+ * Sem sinal, a leitura vai para a fila do aparelho; fechar o endereço exige sinal
+ * e a fila vazia. A contagem é às cegas: a tela nunca mostra o saldo do sistema.
+ */
+export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
+  const numero = sessionStorage.getItem("coletor_inventario_numero") || "";
+  const rodada = useMemo(() => lerRodada(), []);
+  const { isOnline, syncNow } = useOffline();
+  const { execute } = useOfflineAction();
+  const result = useResultDialog({ coletorMode: true });
+  const feedback = useFeedback();
+
+  const [resumo, setResumo] = useState<ResumoRodada | null>(null);
+  const [fila, setFila] = useState<PendingAction[]>([]);
+  const [lido, setLido] = useState("");
+  const [produto, setProduto] = useState<ProdutoLido | null>(null);
+  const [quantidade, setQuantidade] = useState("");
+  const [lote, setLote] = useState("");
+  const [validade, setValidade] = useState("");
+  const [fabricacao, setFabricacao] = useState("");
+  const [registrando, setRegistrando] = useState(false);
+  const [desfazendo, setDesfazendo] = useState<string | null>(null);
+  const [confirmarFechar, setConfirmarFechar] = useState(false);
+  const [fechando, setFechando] = useState(false);
+  const [overlay, setOverlay] = useState<OverlayType>(null);
+  const [overlayMsg, setOverlayMsg] = useState("");
+
+  const sair = useCallback((mensagem?: string) => {
+    guardarRodada(null);
+    if (mensagem) result.showWarning(mensagem, { onClose: () => onNavigate(ROTA_ENDERECOS) });
+    else onNavigate(ROTA_ENDERECOS);
+  }, [onNavigate, result]);
+
+  const carregar = useCallback(async () => {
+    if (!rodada) return;
+    // A fila do aparelho e o resumo do servidor carregam em paralelo
+    void OfflineStore.getPendingActions()
+      .then((pend) => setFila(pend.filter((a) => a.action === RPC_PARTE && a.params?.p_rodada_id === rodada.rodada_id)))
+      .catch(() => setFila([]));
+    if (!isOnline) return;
+    try {
+      const r = await inventarioEnderecoService.resumo(rodada.rodada_id);
+      if (!r.sucesso || !r.dados) {
+        if (CODIGOS_SAIR.has(r.codigo || "")) sair(r.mensagem);
+        return;
+      }
+      if (r.dados.status !== "ABERTO") { sair("Este endereço já foi fechado. Escolha outro endereço."); return; }
+      setResumo(r.dados);
+    } catch (e) {
+      result.showError(e, { context: "inventario-endereco-resumo" });
+    }
+  }, [rodada, isOnline, sair, result]);
+
+  useEffect(() => {
+    if (!rodada) { onNavigate(ROTA_ENDERECOS); return; }
+    void carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline]);
+
+  const linhas: LinhaLeitura[] = useMemo(() => {
+    const doServidor: LinhaLeitura[] = (resumo?.produtos ?? []).flatMap((p) =>
+      p.partes.map((pt) => ({
+        chave: pt.parte_id,
+        parteId: pt.parte_id,
+        sku: p.sku,
+        descricao: p.descricao,
+        quantidade: pt.quantidade,
+        detalhe: pt.fator > 1 ? `${fmt(pt.quantidade_informada)} ${pt.embalagem ?? ""} × ${fmt(pt.fator)}` : (p.lote ? `Lote ${p.lote}` : ""),
+        naFila: false,
+        criado: pt.criado_em,
+      })),
+    ).sort((a, b) => ((a.criado ?? "") < (b.criado ?? "") ? 1 : -1));
+    const daFila: LinhaLeitura[] = fila.map((a) => ({
+      chave: a.id,
+      parteId: null,
+      sku: String(a.params?.p_ean ?? ""),
+      descricao: "Esperando sinal para enviar",
+      quantidade: Number(a.params?.p_quantidade ?? 0),
+      detalhe: "",
+      naFila: true,
+    }));
+    return [...daFila, ...doServidor];
+  }, [resumo, fila]);
+
+  const totalProdutos = resumo?.total_produtos ?? 0;
+  const totalLeituras = (resumo?.total_partes ?? 0) + fila.length;
+
+  const limparLeitura = () => {
+    setLido(""); setProduto(null); setQuantidade(""); setLote(""); setValidade(""); setFabricacao("");
+  };
+
+  const avisar = (mensagem: string, onClose?: () => void) => {
+    feedback.error();
+    setOverlayMsg("Atenção");
+    setOverlay("warning");
+    result.showWarning(mensagem, { onClose });
+  };
+
+  const handleScanEan = async (codigo: string) => {
+    setLido(codigo);
+    setProduto(null);
+    setQuantidade("");
+    try {
+      if (!isOnline) {
+        const c = await getEanFromCache(codigo);
+        if (!c) { avisar("Sem sinal e EAN fora do cache do aparelho. Leia de novo quando o sinal voltar.", limparLeitura); return; }
+        setProduto({ ean: codigo, fator: Number(c.fator) || 1, embalagem: c.embalagem, sku: null, descricao: null, controle: null });
+        return;
+      }
+      const { data, error } = await supabase
+        .from("produto_embalagem")
+        .select("ean, fator, embalagem, produto_id")
+        .eq("ean", codigo)
+        .eq("ativo", true)
+        .order("fator")
+        .limit(1);
+      if (error) throw error;
+      const emb = data?.[0];
+      if (!emb) { avisar("EAN não cadastrado ou inativo. Confira a etiqueta do produto.", limparLeitura); return; }
+      const { data: prods } = await supabase
+        .from("produto")
+        .select("sku, descricao, tipo_controle")
+        .eq("id", emb.produto_id)
+        .limit(1);
+      const prod = prods?.[0] as { sku: string; descricao: string; tipo_controle: string | null } | undefined;
+      void saveEanToCache({ ean: emb.ean, fator: emb.fator, embalagem: emb.embalagem, produto_id: emb.produto_id });
+      setProduto({
+        ean: emb.ean, fator: Number(emb.fator) || 1, embalagem: emb.embalagem,
+        sku: prod?.sku ?? null, descricao: prod?.descricao ?? null, controle: prod?.tipo_controle ?? null,
+      });
+    } catch (e) {
+      feedback.error();
+      result.showError(e, { context: "inventario-endereco-ean", onClose: limparLeitura });
+    }
+  };
+
+  const pedeLote = produto?.controle === "LOTE" || produto?.controle === "LOTE_SERIE";
+  const pedeValidade = pedeLote || produto?.controle === "VALIDADE";
+  const qtd = Number(quantidade.replace(",", "."));
+  const qtdValida = quantidade !== "" && Number.isFinite(qtd) && qtd > 0;
+  const podeRegistrar = !!produto && qtdValida && (!pedeLote || !!lote.trim()) && (!pedeValidade || (!!validade && !!fabricacao));
+
+  const registrar = async () => {
+    if (!rodada || !produto || !podeRegistrar) return;
+    setRegistrando(true);
+    try {
+      const r = await execute(RPC_PARTE, paramsParte({
+        rodadaId: rodada.rodada_id, ean: produto.ean, quantidade: qtd,
+        lote: lote.trim(), validade, fabricacao, idOperacao: novaChaveOperacao(),
+      }));
+      if (!r.success) throw r.data;
+      if (r.offline) {
+        feedback.success();
+        setOverlayMsg("Na fila");
+        setOverlay("success");
+        limparLeitura();
+        void carregar();
+        return;
+      }
+      const ret = (typeof r.data === "string" ? JSON.parse(r.data) : r.data) as RetornoRpc<ParteRegistrada>;
+      if (!ret?.sucesso) {
+        if (CODIGOS_SAIR.has(ret?.codigo || "")) { feedback.error(); sair(ret?.mensagem); return; }
+        avisar(ret?.mensagem || "A leitura não foi registrada.");
+        return;
+      }
+      feedback.success();
+      setOverlayMsg(`${fmt(ret.dados?.quantidade ?? qtd * produto.fator)} UN`);
+      setOverlay("success");
+      limparLeitura();
+      void carregar();
+    } catch (e) {
+      feedback.error();
+      result.showError(e, { context: "inventario-endereco-parte" });
+    } finally {
+      setRegistrando(false);
+    }
+  };
+
+  const desfazer = async (parteId: string) => {
+    setDesfazendo(parteId);
+    try {
+      const r = await inventarioEnderecoService.desfazerParte(parteId);
+      if (!r.sucesso) {
+        if (CODIGOS_SAIR.has(r.codigo || "")) { sair(r.mensagem); return; }
+        avisar(r.mensagem || "Não foi possível desfazer a leitura.");
+        return;
+      }
+      feedback.success();
+      void carregar();
+    } catch (e) {
+      result.showError(e, { context: "inventario-endereco-desfazer" });
+    } finally {
+      setDesfazendo(null);
+    }
+  };
+
+  const pedirFechar = async () => {
+    if (!rodada) return;
+    if (!isOnline) { avisar("Fechar o endereço precisa de sinal. As leituras continuam guardadas no aparelho."); return; }
+    const naFila = await leiturasNaFila(rodada.rodada_id);
+    if (naFila > 0) {
+      void syncNow();
+      avisar(`${naFila} leitura(s) ainda estão sendo enviadas. Espere um instante e feche de novo.`);
+      return;
+    }
+    setConfirmarFechar(true);
+  };
+
+  const fechar = async () => {
+    if (!rodada) return;
+    setFechando(true);
+    try {
+      const r = await inventarioEnderecoService.fechar(rodada.rodada_id, novaChaveOperacao());
+      setConfirmarFechar(false);
+      if (!r.sucesso) {
+        if (CODIGOS_SAIR.has(r.codigo || "")) { sair(r.mensagem); return; }
+        avisar(r.mensagem || "Não foi possível fechar o endereço.");
+        return;
+      }
+      guardarRodada(null);
+      feedback.success();
+      setOverlayMsg("Endereço fechado");
+      setOverlay("success");
+      result.showSuccess(r.mensagem || "Endereço fechado.", { onClose: () => onNavigate(ROTA_ENDERECOS) });
+    } catch (e) {
+      feedback.error();
+      result.showError(e, { context: "inventario-endereco-fechar" });
+    } finally {
+      setFechando(false);
+    }
+  };
+
+  if (!rodada) return null;
+
+  return (
+    <ColetorLayout title={`Inventário nº ${numero}`} onNavigate={onNavigate} showBack backPath={ROTA_ENDERECOS}>
+      <div className="flex flex-1 flex-col gap-3">
+        <div className="rounded-lg border border-border bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-body text-muted-foreground">Endereço</span>
+            <StatusPill tone={rodada.rodada > 1 ? "warning" : "info"} className="h-7 text-body">{rotuloRodada(rodada.rodada)}</StatusPill>
+          </div>
+          <p className="mt-2 break-all font-mono text-heading text-foreground">{rotuloEndereco(rodada.endereco)}</p>
+        </div>
+
+        {!produto ? (
+          <ScanField label="Ler produto (EAN)" lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
+        ) : (
+          <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-card p-4">
+            <div className="min-w-0">
+              <p className="font-mono text-heading-sm text-foreground">{produto.sku ?? produto.ean}</p>
+              {produto.descricao && <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{produto.descricao}</p>}
+              <p className="mt-1 text-body text-muted-foreground">
+                Embalagem {produto.embalagem}{produto.fator > 1 ? ` · ${fmt(produto.fator)} UN cada` : ""}
+              </p>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-body font-medium text-foreground">Quantidade em {produto.embalagem}</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                value={quantidade}
+                onChange={(e) => setQuantidade(e.target.value)}
+                autoFocus
+                className="h-14 w-full rounded-md border border-input bg-background text-center font-mono text-heading tabular-nums text-foreground outline-none focus:ring-2 focus:ring-ring"
+              />
+              {produto.fator > 1 && qtdValida && (
+                <span className="text-center text-body text-muted-foreground">= {fmt(qtd * produto.fator)} UN</span>
+              )}
+            </label>
+            {pedeLote && (
+              <label className="flex flex-col gap-1">
+                <span className="text-body font-medium text-foreground">Lote</span>
+                <input value={lote} onChange={(e) => setLote(e.target.value)}
+                  className="h-12 w-full rounded-md border border-input bg-background px-3 font-mono text-body text-foreground outline-none focus:ring-2 focus:ring-ring" />
+              </label>
+            )}
+            {pedeValidade && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-body font-medium text-foreground">Fabricação</span>
+                  <input type="date" value={fabricacao} onChange={(e) => setFabricacao(e.target.value)}
+                    className="h-12 w-full rounded-md border border-input bg-background px-2 text-body text-foreground outline-none focus:ring-2 focus:ring-ring" />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-body font-medium text-foreground">Validade</span>
+                  <input type="date" value={validade} onChange={(e) => setValidade(e.target.value)}
+                    className="h-12 w-full rounded-md border border-input bg-background px-2 text-body text-foreground outline-none focus:ring-2 focus:ring-ring" />
+                </label>
+              </div>
+            )}
+            <ActionButton variant="secondary" onClick={limparLeitura} disabled={registrando}>Ler outro produto</ActionButton>
+          </div>
+        )}
+
+        <section className="flex flex-col gap-2" aria-label="Leituras deste endereço">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-heading-sm text-foreground">Lido neste endereço</h2>
+            <span className="text-body tabular-nums text-muted-foreground">
+              {fmt(totalProdutos)} produto(s) · {fmt(totalLeituras)} leitura(s)
+            </span>
+          </div>
+          {linhas.length === 0 ? (
+            <p className="rounded-lg border border-border bg-card p-4 text-body text-muted-foreground">
+              As leituras aparecem aqui. Leia cada produto do endereço; o mesmo produto pode ser lido mais de uma vez e soma.
+            </p>
+          ) : (
+            linhas.map((l) => (
+              <div key={l.chave} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-body font-medium text-foreground">{l.sku}</span>
+                    <span className="shrink-0 font-mono text-heading-sm tabular-nums text-foreground">{fmt(l.quantidade)} <span className="text-body font-normal text-muted-foreground">UN</span></span>
+                  </div>
+                  <p className="truncate text-body text-muted-foreground">{l.descricao}</p>
+                  {l.naFila
+                    ? <StatusPill tone="warning" className="mt-1 h-7 text-body">Na fila</StatusPill>
+                    : l.detalhe && <p className="truncate text-body text-muted-foreground">{l.detalhe}</p>}
+                </div>
+                {l.parteId && isOnline && (
+                  <button
+                    type="button"
+                    onClick={() => void desfazer(l.parteId as string)}
+                    disabled={desfazendo !== null}
+                    className="h-12 shrink-0 rounded-md border border-border px-3 text-body font-medium text-foreground transition-colors disabled:opacity-40"
+                  >
+                    {desfazendo === l.parteId ? "Desfazendo…" : "Desfazer"}
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </section>
+
+        <StickyFooter>
+          {produto ? (
+            <ActionButton onClick={registrar} disabled={!podeRegistrar} loading={registrando}>Registrar leitura</ActionButton>
+          ) : (
+            <ActionButton onClick={() => void pedirFechar()} disabled={fechando}>Fechar endereço</ActionButton>
+          )}
+        </StickyFooter>
+      </div>
+
+      <ConfirmacaoSheet
+        open={confirmarFechar}
+        titulo={`Fechar o endereço ${rotuloEndereco(rodada.endereco)}?`}
+        confirmar="Fechar endereço"
+        voltar="Continuar lendo"
+        carregando={fechando}
+        onConfirmar={fechar}
+        onFechar={() => setConfirmarFechar(false)}
+      >
+        <p className="tabular-nums">
+          Você leu {fmt(totalProdutos)} produto(s) em {fmt(totalLeituras)} leitura(s).
+        </p>
+        <p>Produto que tem saldo no endereço e não foi lido conta como zero. Depois de fechado, o endereço não abre de novo para você.</p>
+      </ConfirmacaoSheet>
+
+      <StatusOverlay type={overlay} message={overlayMsg} onDone={() => setOverlay(null)} />
+      <ResultDialog {...result.dialogProps} />
+    </ColetorLayout>
+  );
+}

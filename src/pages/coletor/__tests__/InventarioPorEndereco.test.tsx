@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const mocks = vi.hoisted(() => ({
+  navegar: vi.fn(),
+  rpc: vi.fn(),
+  execute: vi.fn(),
+  pendentes: [] as unknown[],
+  aviso: vi.fn(),
+  sucesso: vi.fn(),
+  codigo: "1010",
+  inventarios: [] as unknown[],
+  online: true,
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, from: vi.fn() } }));
+vi.mock("@/contexts/OfflineContext", () => ({
+  useOffline: () => ({ isOnline: mocks.online, cacheData: vi.fn(async () => {}), getCachedData: vi.fn(async () => null), syncNow: vi.fn() }),
+}));
+vi.mock("@/hooks/useOfflineAction", () => ({ useOfflineAction: () => ({ execute: mocks.execute }) }));
+vi.mock("@/hooks/useOfflineCache", () => ({
+  useOfflineCache: () => ({ data: mocks.inventarios, loading: false, isFromCache: false, error: null, refetch: vi.fn() }),
+}));
+vi.mock("@/lib/offlineStore", () => ({ OfflineStore: { getPendingActions: async () => mocks.pendentes } }));
+vi.mock("@/components/coletor/ColetorLayout", () => ({ ColetorLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("@/components/coletor/ScanField", () => ({
+  ScanField: ({ label, onScan }: { label: string; onScan: (c: string) => void }) => (
+    <button type="button" onClick={() => onScan(mocks.codigo)}>{label}</button>
+  ),
+}));
+vi.mock("@/components/coletor/StatusOverlay", () => ({ StatusOverlay: () => null }));
+vi.mock("@/hooks/useResultDialog", () => ({
+  useResultDialog: () => ({ showWarning: mocks.aviso, showError: vi.fn(), showParsedError: vi.fn(), showSuccess: mocks.sucesso, dialogProps: {} }),
+}));
+vi.mock("@/components/feedback/ResultDialog", () => ({ ResultDialog: () => null }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+import { InventarioEnderecosPage } from "@/pages/coletor/InventarioEnderecosPage";
+import { InventarioEnderecoContagemPage } from "@/pages/coletor/InventarioEnderecoContagemPage";
+import { InventarioListPage } from "@/pages/coletor/InventarioListPage";
+import { lerRodada, paramsParte, rotuloRodada } from "@/modules/inventario/inventarioEndereco.service";
+
+let raiz: Root | undefined;
+let container: HTMLDivElement;
+async function montar(el: React.ReactElement) {
+  container = document.createElement("div"); document.body.append(container);
+  raiz = createRoot(container);
+  await act(async () => { raiz?.render(el); });
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+}
+const botao = (re: RegExp) => Array.from(container.querySelectorAll("button")).filter((b) => re.test(b.textContent || ""));
+const clicar = async (b: HTMLButtonElement | undefined) => {
+  expect(b).toBeTruthy();
+  await act(async () => { b?.click(); });
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+};
+const chamadas = (nome: string) => mocks.rpc.mock.calls.filter((c) => c[0] === nome);
+
+const rodada = { rodada_id: "r1", rodada: 1, endereco: { id: "e1", codigo: 1010, descricao: "R01-P01-N01-A01" } };
+const situacao = (minha: unknown = null) => ({
+  sucesso: true, codigo: "OK",
+  dados: {
+    inventario: { id: "i1", numero: 42, status: "EM_CONTAGEM", tipo_inventario: "GERAL", tipo_execucao: "ATUALIZACAO",
+                  modalidade_apuracao: "SALDO", permite_mesmo_operador_recontagem: false },
+    modo: "ENDERECO", minha_rodada: minha,
+    totais: { abertos: 0, aguardando_recontagem: 1, em_apuracao: 0, concluidos: 3 },
+    recontagens: [{ endereco_id: "e2", codigo: 2020, descricao: "R02-P01-N01-A01", proxima_rodada: 2, posso_recontar: false }],
+    pode_encerrar: true,
+  },
+});
+
+describe("Inventário geral por endereço no coletor", () => {
+  beforeEach(() => {
+    localStorage.clear(); sessionStorage.clear();
+    localStorage.setItem("core_tenant_id", "t1"); localStorage.setItem("core_usuario_id", "u1"); localStorage.setItem("core_empresa_id", "emp");
+    sessionStorage.setItem("coletor_inventario_id", "i1");
+    sessionStorage.setItem("coletor_inventario_numero", "42");
+    mocks.navegar.mockReset(); mocks.aviso.mockReset(); mocks.sucesso.mockReset(); mocks.execute.mockReset();
+    mocks.pendentes = []; mocks.online = true; mocks.codigo = "1010";
+    mocks.inventarios = [{ id: "i1", numero_inventario: 42, tipo_inventario: "GERAL", origem: "MANUAL", status: "EM_CONTAGEM" }];
+    mocks.rpc.mockReset().mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_enderecos_situacao") return { data: situacao(), error: null };
+      if (nome === "rpc_coletor_inventario_endereco_abrir") {
+        return { data: { sucesso: true, codigo: "ENDERECO_ABERTO", mensagem: "Endereço aberto.", dados: rodada }, error: null };
+      }
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: "r1", rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [{ produto_id: "p1", sku: "SKU-1", descricao: "Produto 1", lote: null, validade: null, quantidade: 10,
+            partes: [{ parte_id: "pt1", embalagem: "UN", fator: 1, quantidade_informada: 4, quantidade: 4, criado_em: "2026-11-30T10:00:00Z" },
+                     { parte_id: "pt2", embalagem: "UN", fator: 1, quantidade_informada: 6, quantidade: 6, criado_em: "2026-11-30T10:01:00Z" }] }],
+          total_produtos: 1, total_partes: 2 } }, error: null };
+      }
+      if (nome === "rpc_coletor_inventario_endereco_fechar") {
+        return { data: { sucesso: true, codigo: "ENDERECO_FECHADO", mensagem: "Endereço R01-P01-N01-A01 fechado.",
+          dados: { situacao: "CONCLUIDO", rodada: 1, proxima_rodada: null, itens: 1, partes: 2 } }, error: null };
+      }
+      return { data: [], error: null };
+    });
+  });
+  afterEach(() => { act(() => raiz?.unmount()); container?.remove(); vi.useRealTimers(); });
+
+  it("lista: inventário geral por endereço vai direto para a escolha do endereço, sem perguntar a contagem", async () => {
+    await montar(<InventarioListPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Inventário #42/)[0]);
+    await clicar(botao(/Início de Contagem|Continuar contagem/)[0]);
+    expect(mocks.navegar).toHaveBeenCalledWith("/coletor/inventario/enderecos");
+    expect(container.textContent).not.toContain("Selecione a Contagem");
+  });
+
+  it("ler o endereço abre a contagem e guarda o endereço aberto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await montar(<InventarioEnderecosPage onNavigate={mocks.navegar} />);
+    expect(container.textContent).toContain("Contagem × saldo");
+    expect(container.textContent).toContain("Você já contou: outro operador reconta.");
+    await clicar(botao(/Ler endereço/)[0]);
+    expect(chamadas("rpc_coletor_inventario_endereco_abrir")[0][1]).toEqual(
+      expect.objectContaining({ p_inventario_id: "i1", p_endereco_codigo: 1010 }));
+    expect(lerRodada()?.rodada_id).toBe("r1");
+    await act(async () => { vi.advanceTimersByTime(700); });
+    expect(mocks.navegar).toHaveBeenCalledWith("/coletor/inventario/enderecos/contagem");
+  });
+
+  it("endereço já fechado: mostra a mensagem do banco e não navega", async () => {
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_enderecos_situacao") return { data: situacao(), error: null };
+      return { data: { sucesso: false, codigo: "ENDERECO_JA_FECHADO",
+        mensagem: "O endereço R01-P01-N01-A01 já está fechado para contagem neste inventário." }, error: null };
+    });
+    await montar(<InventarioEnderecosPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Ler endereço/)[0]);
+    expect(mocks.aviso.mock.calls[0][0]).toContain("já está fechado para contagem");
+    expect(mocks.navegar).not.toHaveBeenCalledWith("/coletor/inventario/enderecos/contagem");
+  });
+
+  it("com endereço aberto: só continua nele e não mostra o encerrar", async () => {
+    mocks.rpc.mockImplementation(async (nome: string) =>
+      nome === "rpc_coletor_inventario_enderecos_situacao" ? { data: situacao(rodada), error: null } : { data: [], error: null });
+    await montar(<InventarioEnderecosPage onNavigate={mocks.navegar} />);
+    expect(container.textContent).toContain("Endereço aberto com você");
+    expect(botao(/Ler endereço/)).toHaveLength(0);
+    expect(botao(/Encerrar contagem/)).toHaveLength(0);
+    await clicar(botao(/Continuar contagem/)[0]);
+    expect(mocks.navegar).toHaveBeenCalledWith("/coletor/inventario/enderecos/contagem");
+  });
+
+  it("encerrar contagem pede confirmação e chama o banco", async () => {
+    await montar(<InventarioEnderecosPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Encerrar contagem do inventário/)[0]);
+    expect(container.textContent).toContain("1 endereço(s) esperando recontagem");
+    await clicar(botao(/^Encerrar contagem$/)[0]);
+    expect(chamadas("rpc_inventario_encerrar_contagem")).toHaveLength(1);
+  });
+
+  it("contagem: mostra as partes lidas e fecha o endereço depois da confirmação", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    expect(container.textContent).toContain("1 produto(s) · 2 leitura(s)");
+    expect(container.textContent).not.toMatch(/saldo do sistema|Sistema:/i);
+    await clicar(botao(/^Fechar endereço$/)[0]);
+    expect(container.textContent).toContain("conta como zero");
+    const noSheet = botao(/^Fechar endereço$/);
+    await clicar(noSheet[noSheet.length - 1]);
+    expect(chamadas("rpc_coletor_inventario_endereco_fechar")[0][1]).toEqual(expect.objectContaining({ p_rodada_id: "r1" }));
+    expect(lerRodada()).toBeNull();
+    expect(mocks.sucesso).toHaveBeenCalled();
+  });
+
+  it("contagem: com leitura ainda na fila do aparelho, não fecha", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    mocks.pendentes = [{ id: "q1", action: "rpc_coletor_inventario_endereco_parte", params: { p_rodada_id: "r1", p_ean: "789", p_quantidade: 2 } }];
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    expect(container.textContent).toContain("Na fila");
+    await clicar(botao(/^Fechar endereço$/)[0]);
+    expect(mocks.aviso.mock.calls[0][0]).toContain("ainda estão sendo enviadas");
+    expect(chamadas("rpc_coletor_inventario_endereco_fechar")).toHaveLength(0);
+  });
+
+  it("serviço: parâmetros da leitura e rótulo da rodada", () => {
+    expect(paramsParte({ rodadaId: "r1", ean: "789", quantidade: 3, idOperacao: "op" })).toEqual({
+      p_rodada_id: "r1", p_ean: "789", p_quantidade: 3, p_lote: null, p_validade: null, p_fabricacao: null, p_id_operacao: "op",
+    });
+    expect(rotuloRodada(1)).toBe("1ª contagem");
+    expect(rotuloRodada(2)).toBe("Recontagem · 2ª contagem");
+  });
+});

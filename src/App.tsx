@@ -165,6 +165,8 @@ import { InventarioEnderecoPage } from "./pages/coletor/InventarioEnderecoPage";
 import { InventarioProdutoPage } from "./pages/coletor/InventarioProdutoPage";
 import { InventarioLivreEnderecoPage } from "./pages/coletor/InventarioLivreEnderecoPage";
 import { InventarioLivreProdutoPage } from "./pages/coletor/InventarioLivreProdutoPage";
+import { InventarioEnderecosPage } from "./pages/coletor/InventarioEnderecosPage";
+import { InventarioEnderecoContagemPage } from "./pages/coletor/InventarioEnderecoContagemPage";
 
 // Suporte da plataforma
 import { SupportRoute } from "./components/suporte/SupportRoute";
@@ -587,6 +589,8 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/inventario/produto": return <InventarioProdutoPage onNavigate={onNavigate} />;
     case "/coletor/inventario/livre/endereco": return <InventarioLivreEnderecoPage onNavigate={onNavigate} />;
     case "/coletor/inventario/livre/produto": return <InventarioLivreProdutoPage onNavigate={onNavigate} />;
+    case "/coletor/inventario/enderecos": return <InventarioEnderecosPage onNavigate={onNavigate} />;
+    case "/coletor/inventario/enderecos/contagem": return <InventarioEnderecoContagemPage onNavigate={onNavigate} />;
     default: return <ColetorLoginPage onNavigate={onNavigate} />;
   }
 }
