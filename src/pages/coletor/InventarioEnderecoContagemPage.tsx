@@ -298,12 +298,23 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           <ScanField label="Ler produto (EAN)" lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
         ) : (
           <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-card p-4">
-            <div className="min-w-0">
-              <p className="font-mono text-heading-sm text-foreground">{produto.sku ?? produto.ean}</p>
-              {produto.descricao && <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{produto.descricao}</p>}
-              <p className="mt-1 text-body text-muted-foreground">
-                Embalagem {produto.embalagem}{produto.fator > 1 ? ` · ${fmt(produto.fator)} UN cada` : ""}
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-heading-sm text-foreground">{produto.sku ?? produto.ean}</p>
+                {produto.descricao && <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{produto.descricao}</p>}
+                <p className="mt-1 text-body text-muted-foreground">
+                  Embalagem {produto.embalagem}{produto.fator > 1 ? ` · ${fmt(produto.fator)} UN cada` : ""}
+                </p>
+              </div>
+              {/* Ação terciária: trocar o produto lido (leitura errada) */}
+              <button
+                type="button"
+                onClick={limparLeitura}
+                disabled={registrando}
+                className="-mr-1 h-11 shrink-0 rounded-md px-2 text-body font-medium text-primary transition-colors disabled:opacity-40"
+              >
+                Trocar produto
+              </button>
             </div>
             <label className="flex flex-col gap-1">
               <span className="text-body font-medium text-foreground">Quantidade em {produto.embalagem}</span>
@@ -313,6 +324,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 min={0}
                 value={quantidade}
                 onChange={(e) => setQuantidade(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && podeRegistrar && !registrando) void registrar(); }}
+                enterKeyHint="done"
                 autoFocus
                 className="h-14 w-full rounded-md border border-input bg-background text-center font-mono text-heading tabular-nums text-foreground outline-none focus:ring-2 focus:ring-ring"
               />
@@ -341,7 +354,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 </label>
               </div>
             )}
-            <ActionButton variant="secondary" onClick={limparLeitura} disabled={registrando}>Ler outro produto</ActionButton>
+            {/* Ação principal logo abaixo da quantidade: é o próximo passo natural depois de digitar */}
+            <ActionButton onClick={registrar} disabled={!podeRegistrar} loading={registrando}>Registrar leitura</ActionButton>
           </div>
         )}
 
@@ -384,13 +398,12 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           )}
         </section>
 
-        <StickyFooter>
-          {produto ? (
-            <ActionButton onClick={registrar} disabled={!podeRegistrar} loading={registrando}>Registrar leitura</ActionButton>
-          ) : (
+        {/* Fechar o endereço só aparece quando não há leitura em andamento: uma ação principal por vez */}
+        {!produto && (
+          <StickyFooter>
             <ActionButton onClick={() => void pedirFechar()} disabled={fechando}>Fechar endereço</ActionButton>
-          )}
-        </StickyFooter>
+          </StickyFooter>
+        )}
       </div>
 
       <ConfirmacaoSheet

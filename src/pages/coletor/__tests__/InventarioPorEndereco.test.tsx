@@ -15,7 +15,20 @@ const mocks = vi.hoisted(() => ({
   online: true,
 }));
 
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, from: vi.fn() } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: mocks.rpc,
+    from: (t: string) => {
+      const dados = t === "produto_embalagem" ? [{ ean: "789", fator: 1, embalagem: "UN", produto_id: "p1" }]
+        : t === "produto" ? [{ sku: "123456", descricao: "FILTRO AR GOL", tipo_controle: null }] : [];
+      const b: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "order", "limit"]) b[m] = () => b;
+      b.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: dados, error: null }).then(res);
+      return b;
+    },
+  },
+}));
+vi.mock("@/lib/offlineEanCache", () => ({ getEanFromCache: async () => null, saveEanToCache: async () => {} }));
 vi.mock("@/contexts/OfflineContext", () => ({
   useOffline: () => ({ isOnline: mocks.online, cacheData: vi.fn(async () => {}), getCachedData: vi.fn(async () => null), syncNow: vi.fn() }),
 }));
@@ -175,6 +188,24 @@ describe("Inventário geral por endereço no coletor", () => {
     await clicar(botao(/^Fechar endereço$/)[0]);
     expect(mocks.aviso.mock.calls[0][0]).toContain("ainda estão sendo enviadas");
     expect(chamadas("rpc_coletor_inventario_endereco_fechar")).toHaveLength(0);
+  });
+
+  it("contagem: depois de ler o produto, Registrar leitura fica logo abaixo da quantidade e Fechar endereço sai de cena", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    mocks.codigo = "789";
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Ler produto/)[0]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(container.textContent).toContain("FILTRO AR GOL");
+    const quantidade = container.querySelector('input[type="number"]');
+    const registrar = botao(/^Registrar leitura$/)[0];
+    expect(registrar).toBeTruthy();
+    expect(quantidade?.compareDocumentPosition(registrar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(quantidade?.closest("div.rounded-lg")?.contains(registrar)).toBe(true);
+    expect(botao(/^Fechar endereço$/)).toHaveLength(0);
+    expect(botao(/^Trocar produto$/)).toHaveLength(1);
+    await clicar(botao(/^Trocar produto$/)[0]);
+    expect(botao(/^Fechar endereço$/)).toHaveLength(1);
   });
 
   it("serviço: parâmetros da leitura e rótulo da rodada", () => {
