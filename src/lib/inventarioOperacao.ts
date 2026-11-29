@@ -19,5 +19,8 @@ export function novaChaveOperacao(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** Ações de status do inventário aceitas por rpc_inventario_alterar_status. */
-export type AcaoStatusInventario = "PAUSAR" | "RETOMAR" | "FINALIZAR";
+/**
+ * Ações de status do inventário aceitas por rpc_inventario_alterar_status.
+ * ENCERRAR e CANCELAR (Onda 2) exigem motivo e a permissão Inventário · Supervisão.
+ */
+export type AcaoStatusInventario = "PAUSAR" | "RETOMAR" | "FINALIZAR" | "ENCERRAR" | "CANCELAR";

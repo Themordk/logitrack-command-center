@@ -37,6 +37,11 @@ BEGIN
     SELECT a.id INTO arm FROM armazem a
      WHERE a.empresa_id = emp AND a.ativo
      ORDER BY (SELECT count(*) FROM endereco e WHERE e.armazem_id = a.id AND e.ativo AND e.situacao = 'LIVRE') DESC LIMIT 1;
+    -- Onda 2 (ponto 8) recusa inventário de atualização com outro aberto no mesmo armazém:
+    -- os já abertos saem do armazém só durante a bateria (tudo é desfeito no fim)
+    UPDATE inventario SET armazem_id = NULL
+     WHERE tenant_id = t AND armazem_id = arm AND tipo_execucao = 'ATUALIZACAO'
+       AND status::text IN ('CRIADO', 'GERANDO_TAREFAS', 'EM_CONTAGEM', 'AGUARDANDO_RECONTAGEM', 'EM_ANALISE');
     SELECT array_agg(x.id) INTO prods FROM (
       SELECT p.id FROM produto p
        WHERE p.empresa_id = emp AND p.ativo

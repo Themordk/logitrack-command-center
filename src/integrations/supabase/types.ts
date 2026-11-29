@@ -9696,11 +9696,14 @@ export type Database = {
           criado_por: string | null
           criado_por_nome: string | null
           descricao: string | null
+          dias_aberto: number | null
           empresa_id: string | null
           id: string | null
           numero_inventario: number | null
           observacao: string | null
           origem: Database["public"]["Enums"]["enum_origem_inventario"] | null
+          prazo_alerta_dias: number | null
+          prazo_excedido: boolean | null
           status: Database["public"]["Enums"]["enum_status_inventario"] | null
           tenant_id: string | null
           tipo_execucao:
@@ -10851,6 +10854,19 @@ export type Database = {
           p_ordenar?: string
           p_predio?: number
           p_resultado?: string
+          p_rua?: number
+          p_sku?: string
+        }
+        Returns: Json
+      }
+      rpc_inventario_zerar_nao_contados: {
+        Args: {
+          p_apto?: number
+          p_contagem: number
+          p_inventario_id: string
+          p_motivo: string
+          p_nivel?: number
+          p_predio?: number
           p_rua?: number
           p_sku?: string
         }
@@ -15393,6 +15409,7 @@ export type Database = {
         | "AGUARDANDO_RECONTAGEM"
         | "EM_ANALISE"
         | "FINALIZADO"
+        | "CANCELADO"
       enum_status_item_movimento:
         | "PENDENTE"
         | "EM_ANDAMENTO"
@@ -15821,6 +15838,7 @@ export const Constants = {
         "AGUARDANDO_RECONTAGEM",
         "EM_ANALISE",
         "FINALIZADO",
+        "CANCELADO",
       ],
       enum_status_item_movimento: [
         "PENDENTE",

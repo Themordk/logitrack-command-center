@@ -184,9 +184,10 @@ export const STATUS_INVENTARIO: Record<string, { rotulo: string; tom: Tone }> = 
   AGUARDANDO_RECONTAGEM: { rotulo: "Aguardando recontagem", tom: "warning" },
   EM_ANALISE: { rotulo: "Pausado", tom: "warning" },
   FINALIZADO: { rotulo: "Finalizado", tom: "success" },
+  CANCELADO: { rotulo: "Cancelado", tom: "neutral" },
 };
 
-const TIPO_INVENTARIO: Record<string, string> = {
+export const TIPO_INVENTARIO: Record<string, string> = {
   GERAL: "Geral",
   ROTATIVO: "Rotativo",
   ENDERECO: "Por endereço",
@@ -195,7 +196,7 @@ const TIPO_INVENTARIO: Record<string, string> = {
   GRUPO_PRODUTO: "Por grupo de produto",
 };
 
-const EXECUCAO_INVENTARIO: Record<string, string> = {
+export const EXECUCAO_INVENTARIO: Record<string, string> = {
   AUDITORIA: "auditoria",
   ATUALIZACAO: "atualização de estoque",
 };

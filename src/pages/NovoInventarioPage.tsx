@@ -82,9 +82,16 @@ const ERROR_MAP: Record<string, string> = {
 };
 
 // RPCs retornam { sucesso: boolean, codigo?: string, ... } — converte falha em throw.
+/** Recusa de regra devolvida pelo banco ({sucesso:false, codigo, mensagem}). */
+class ErroNegocioInventario extends Error {
+  constructor(public codigo: string, public mensagemServidor?: string) {
+    super(codigo);
+  }
+}
+
 const unwrap = (data: any) => {
   const j = Array.isArray(data) ? data[0] : data;
-  if (j && j.sucesso === false) throw new Error(j.codigo || "ERRO_DESCONHECIDO");
+  if (j && j.sucesso === false) throw new ErroNegocioInventario(j.codigo || "ERRO_DESCONHECIDO", j.mensagem || undefined);
   return j;
 };
 
@@ -325,6 +332,8 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   }, [tipo, tipoExecucao, zonaId, enderecoId, produtoId, grupoId, criterio, periodoAnalise]);
 
   const mapError = (err: unknown): string => {
+    // Mensagem do banco vale mais que o texto genérico (ex.: INVENTARIO_SOBREPOSTO diz qual inventário está aberto)
+    if (err instanceof ErroNegocioInventario && err.mensagemServidor) return err.mensagemServidor;
     const raw = err instanceof Error ? err.message : typeof err === "string" ? err : JSON.stringify(err);
     for (const code in ERROR_MAP) if (raw.includes(code)) return ERROR_MAP[code];
     const parsed = parseError(err, "inventario-criar");
@@ -402,7 +411,19 @@ export function NovoInventarioPage({ onNavigate }: Props) {
             p_chunk_size: 200,
           });
           if (genErr) throw genErr;
-          const g: any = unwrap(gen);
+          let g: any;
+          try {
+            g = unwrap(gen);
+          } catch (e) {
+            // O inventário já foi criado: sem tarefas, ele fica na lista para ser cancelado
+            if (e instanceof ErroNegocioInventario && acumulado === 0) {
+              throw new ErroNegocioInventario(
+                e.codigo,
+                `${e.mensagemServidor || mapError(e)} O inventário ficou criado sem tarefas; cancele-o na lista de inventários.`,
+              );
+            }
+            throw e;
+          }
           const geradasChunk = Number(g?.tarefas_geradas || 0);
           acumulado += geradasChunk;
           finalizado = !!g?.finalizado;

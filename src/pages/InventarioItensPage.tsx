@@ -1,12 +1,13 @@
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
 import { cn } from "@/lib/utils";
-import { novaChaveOperacao } from "@/lib/inventarioOperacao";
+import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
 import { formatDateTime } from "@/utils/dateTime";
 import { EmptyState, KpiCard, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DescricaoCell } from "@/components/DescricaoCell";
+import {
+  MOTIVO_MINIMO,
+  ROTULO_ACAO,
+  acaoDeSupervisao,
+  acoesDoStatus,
+  podeExecutarAcao,
+  zerarNaoContados,
+} from "@/modules/inventario/inventarioStatus.service";
+import { AcaoInventarioDialog } from "@/modules/inventario/components/AcaoInventarioDialog";
 import {
   OPCOES_FILTRO_RESULTADO,
   RESULTADO_ITEM,
@@ -62,7 +78,11 @@ const semFiltro = (f: Filtros) => Object.values(f).every((v) => v === "");
 const inteiro = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v));
 
 export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario }: Props) {
-  const { tenantId, usuarioId } = useTenant();
+  const { tenantId } = useTenant();
+  const { can } = usePermissions();
+  // Supervisão de inventário (Onda 2); tenant sem a permissão por ação usa Inventário · Alterar
+  const podeSupervisao = podeExecutarAcao(can, "ENCERRAR");
+  const podeAcao = (a: AcaoStatusInventario) => podeExecutarAcao(can, a);
   const queryClient = useQueryClient();
 
   const [rascunho, setRascunho] = useState<Filtros>(FILTROS_VAZIOS);
@@ -165,97 +185,52 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     }
   };
 
-  // ---------------- Zerar não contados (só inventário em contagem) ----------------
+  // ---------------- Zerar não contados (Onda 2: uma chamada no servidor, tudo ou nada) ----------------
   const [zerarOpen, setZerarOpen] = useState(false);
+  const [zerarContagem, setZerarContagem] = useState<1 | 2>(1);
+  const [zerarMotivo, setZerarMotivo] = useState("");
   const [zerando, setZerando] = useState(false);
 
-  const handleZerar = async (contagem: 1 | 2) => {
-    if (!tenantId || !usuarioId || !inventarioId) {
-      toast.error("Sessão inválida. Recarregue a página.");
+  const abrirZerar = () => {
+    setZerarContagem(inv?.status === "AGUARDANDO_RECONTAGEM" ? 2 : 1);
+    setZerarMotivo("");
+    setZerarOpen(true);
+  };
+
+  const handleZerar = async () => {
+    if (zerarMotivo.trim().length < MOTIVO_MINIMO) {
+      toast.error(`Descreva o motivo (mínimo de ${MOTIVO_MINIMO} caracteres).`);
       return;
     }
     setZerando(true);
     try {
-      let consultaTarefas = supabase
-        .from("tarefa")
-        .select("id, id_local_origem, produto:produto_id(sku)")
-        .eq("tenant_id", tenantId)
-        .eq("id_documento_origem", inventarioId);
-      // 1ª contagem: tarefa ainda não iniciada. 2ª: já contada uma vez, aguardando a recontagem.
-      consultaTarefas =
-        contagem === 1
-          ? consultaTarefas.in("status", ["CRIADA", "ATRIBUIDA"])
-          : consultaTarefas.eq("status", "EM_ANDAMENTO").eq("contagem_inventario", 2);
-      const { data: tarefas, error } = await consultaTarefas;
-      if (error) throw error;
-
-      type Linha = { id: string; id_local_origem: string | null; produto: { sku: string | null } | null };
-      type End = { id: string; rua: number | null; predio: number | null; nivel: number | null; apto: number | null };
-      const f = filtros;
-      let lista = (tarefas || []) as unknown as Linha[];
-      if (f.sku) lista = lista.filter((t) => (t.produto?.sku || "").toLowerCase().includes(f.sku.toLowerCase()));
-
-      const filtraEndereco = [f.rua, f.predio, f.nivel, f.apto].some((v) => inteiro(v) != null);
-      if (filtraEndereco && lista.length > 0) {
-        const ids = Array.from(new Set(lista.map((t) => t.id_local_origem).filter((v): v is string => !!v)));
-        const porId = new Map<string, End>();
-        for (let i = 0; i < ids.length; i += 200) {
-          const { data: ends, error: errEnd } = await supabase
-            .from("endereco")
-            .select("id, rua, predio, nivel, apto")
-            .in("id", ids.slice(i, i + 200));
-          if (errEnd) throw errEnd;
-          ((ends || []) as End[]).forEach((e) => porId.set(e.id, e));
-        }
-        lista = lista.filter((t) => {
-          const e = t.id_local_origem ? porId.get(t.id_local_origem) : undefined;
-          if (!e) return false;
-          if (inteiro(f.rua) != null && Number(e.rua) !== inteiro(f.rua)) return false;
-          if (inteiro(f.predio) != null && Number(e.predio) !== inteiro(f.predio)) return false;
-          if (inteiro(f.nivel) != null && Number(e.nivel) !== inteiro(f.nivel)) return false;
-          if (inteiro(f.apto) != null && Number(e.apto) !== inteiro(f.apto)) return false;
-          return true;
-        });
-      }
-
-      if (lista.length === 0) {
-        toast.info("Nenhum item sem contagem nessa contagem.");
-        setZerarOpen(false);
+      const r = await zerarNaoContados({
+        inventarioId,
+        contagem: zerarContagem,
+        motivo: zerarMotivo,
+        sku: filtros.sku.trim() || undefined,
+        rua: inteiro(filtros.rua),
+        predio: inteiro(filtros.predio),
+        nivel: inteiro(filtros.nivel),
+        apto: inteiro(filtros.apto),
+      });
+      if (!r.sucesso) {
+        toast.error(r.mensagem || parseError(r, "inventario-zerar").title);
         return;
       }
-
-      let ok = 0;
-      let falha = 0;
-      for (let i = 0; i < lista.length; i += 10) {
-        const resultados = await Promise.allSettled(
-          lista.slice(i, i + 10).map((t) =>
-            supabase.rpc("fn_inventario_registrar_contagem", {
-              p_tenant_id: tenantId,
-              p_tarefa_id: t.id,
-              p_usuario: usuarioId,
-              p_contagem: contagem,
-              p_quantidade: 0,
-              p_endereco_origem_id: t.id_local_origem ?? undefined,
-              p_id_operacao: novaChaveOperacao(),
-            }),
-          ),
-        );
-        resultados.forEach((r) => {
-          if (r.status !== "fulfilled" || r.value.error) return void falha++;
-          if (parseRpcResult(r.value.data).sucesso) ok++;
-          else falha++;
-        });
-      }
-      if (falha === 0) toast.success(`${fmtNumero(ok)} ${ok === 1 ? "item registrado" : "itens registrados"} com 0 na ${contagem}ª contagem.`);
-      else toast.warning(`${fmtNumero(ok)} registrados, ${fmtNumero(falha)} com falha. Atualize a lista e confira.`);
+      toast.success(r.mensagem || "Itens registrados com 0.");
       setZerarOpen(false);
       recarregar();
     } catch (err: unknown) {
-      toast.error(parseError(err, "inventario-itens-page").title);
+      toast.error(parseError(err, "inventario-zerar").title);
     } finally {
       setZerando(false);
     }
   };
+
+  // ---------------- Ações de status (mesmo diálogo da lista) ----------------
+  const [acao, setAcao] = useState<AcaoStatusInventario | null>(null);
+  const acoesStatus = acoesDoStatus(inv?.status).filter(podeAcao);
 
   // ---------------- Render ----------------
   const statusInv = inv ? STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const } : null;
@@ -305,10 +280,31 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
             <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
               Voltar à lista
             </Button>
-            {aberto && (
-              <Button variant="outline" size="sm" onClick={() => setZerarOpen(true)}>
+            {aberto && podeSupervisao && (
+              <Button variant="outline" size="sm" onClick={abrirZerar}>
                 Zerar não contados
               </Button>
+            )}
+            {acoesStatus.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    Status
+                    <ChevronDown className="h-4 w-4" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  {acoesStatus.map((a) => (
+                    <DropdownMenuItem
+                      key={a}
+                      onSelect={() => setAcao(a)}
+                      className={cn(acaoDeSupervisao(a) && "text-danger focus:text-danger")}
+                    >
+                      {ROTULO_ACAO[a]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }
@@ -471,7 +467,7 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {item.resultado === "A_RESOLVER" && (
+                        {item.resultado === "A_RESOLVER" && podeSupervisao && (
                           <Button variant="outline" size="sm" onClick={() => abrirResolver(item)} className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger">
                             Resolver
                           </Button>
@@ -566,23 +562,51 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
           <AlertDialogHeader>
             <AlertDialogTitle className="text-heading-sm">Zerar não contados</AlertDialogTitle>
             <AlertDialogDescription>
-              Os itens ainda sem contagem serão registrados com quantidade 0 na contagem escolhida. Os filtros de SKU e endereço
-              aplicados valem para a seleção.
+              Os itens ainda sem contagem na contagem escolhida são registrados com 0, pela regra normal: quem tinha saldo
+              vai para a recontagem. Os filtros de SKU e endereço aplicados valem para a seleção. Se um item recusar, nada
+              é gravado.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <Label className="text-body-sm font-medium">Contagem</Label>
+              <Select value={String(zerarContagem)} onValueChange={(v) => setZerarContagem(v === "2" ? 2 : 1)}>
+                <SelectTrigger className="h-9" aria-label="Contagem"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1ª contagem · itens ainda não contados</SelectItem>
+                  <SelectItem value="2">2ª contagem · itens à espera da recontagem</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="zerar-motivo" className="text-body-sm font-medium">Motivo</Label>
+              <Textarea
+                id="zerar-motivo"
+                value={zerarMotivo}
+                onChange={(e) => setZerarMotivo(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="resize-none"
+              />
+              <p className="text-caption text-muted-foreground">Fica no histórico do inventário. Ex.: rua 4 conferida vazia com o líder.</p>
+            </div>
+          </div>
           <AlertDialogFooter className="gap-2">
-            <AlertDialogCancel disabled={zerando}>Cancelar</AlertDialogCancel>
-            <Button variant="outline" disabled={zerando} onClick={() => handleZerar(1)}>
+            <AlertDialogCancel disabled={zerando}>Voltar</AlertDialogCancel>
+            <Button disabled={zerando || zerarMotivo.trim().length < MOTIVO_MINIMO} onClick={handleZerar}>
               {zerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              Zerar na 1ª contagem
-            </Button>
-            <Button disabled={zerando} onClick={() => handleZerar(2)}>
-              {zerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              Zerar na 2ª contagem
+              Zerar itens
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AcaoInventarioDialog
+        inventario={inv ? { id: inv.id, numero: inv.numero } : null}
+        acao={acao}
+        onClose={() => setAcao(null)}
+        onConcluido={recarregar}
+      />
     </div>
   );
 }

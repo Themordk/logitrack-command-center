@@ -213,7 +213,35 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   },
   INVENTARIO_COM_PENDENCIAS: {
     title: "O inventário ainda tem pendências.",
-    instruction: "Termine as contagens e resolva as divergências antes de finalizar.",
+    instruction: "Termine as contagens e resolva as divergências, ou use Encerrar com pendências.",
+  },
+  INVENTARIO_COM_AJUSTE: {
+    title: "Este inventário já ajustou o estoque.",
+    instruction: "Ele não pode ser cancelado. Use Encerrar com pendências: os ajustes continuam valendo.",
+  },
+  INVENTARIO_SOBREPOSTO: {
+    title: "Esse escopo já está em outro inventário aberto.",
+    instruction: "Finalize, encerre ou cancele o outro inventário antes, ou mude o escopo.",
+  },
+  COBERTURA_INCOMPLETA: {
+    title: "Há endereços com saldo que não foram contados.",
+    instruction: "Informe o motivo para finalizar assim mesmo. O saldo desses endereços não muda.",
+  },
+  ZERAR_RECUSADO: {
+    title: "Nada foi gravado: um item recusou o zero.",
+    instruction: "Atualize a lista, confira o item indicado e tente de novo.",
+  },
+  NADA_PARA_ZERAR: {
+    title: "Nenhum item sem contagem com esses filtros.",
+    instruction: "Mude os filtros ou escolha a outra contagem.",
+  },
+  LIMITE_EXCEDIDO: {
+    title: "Itens demais para zerar de uma vez.",
+    instruction: "Use os filtros de rua ou SKU para dividir.",
+  },
+  CONTAGEM_INVALIDA: {
+    title: "Contagem inválida.",
+    instruction: "Escolha a 1ª ou a 2ª contagem.",
   },
   ACAO_INVALIDA_PARA_STATUS: {
     title: "Esta ação não vale para o status atual do inventário.",
