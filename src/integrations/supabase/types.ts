@@ -10924,6 +10924,10 @@ export type Database = {
         Args: { p_acao: string; p_endereco_id: string; p_inventario_id: string; p_motivo: string }
         Returns: Json
       }
+      rpc_coletor_inventario_cards: {
+        Args: { p_inventario_ids: string[] }
+        Returns: Json
+      }
       rpc_inventario_endereco_supervisor_abrir: {
         Args: { p_abrir?: boolean; p_endereco_codigo: number; p_inventario_id: string }
         Returns: Json

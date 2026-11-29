@@ -117,7 +117,7 @@ describe("Inventário geral por endereço no coletor", () => {
   it("lista: inventário geral por endereço vai direto para a escolha do endereço, sem perguntar a contagem", async () => {
     await montar(<InventarioListPage onNavigate={mocks.navegar} />);
     await clicar(botao(/Inventário #42/)[0]);
-    await clicar(botao(/Início de Contagem|Continuar contagem/)[0]);
+    await clicar(botao(/Iniciar contagem|Continuar contagem/)[0]);
     expect(mocks.navegar).toHaveBeenCalledWith("/coletor/inventario/enderecos");
     expect(container.textContent).not.toContain("Selecione a Contagem");
   });

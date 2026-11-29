@@ -66,6 +66,7 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 5. `migrations/20261130090400_inv_enderecos_criacao.sql` (troca por trecho, com âncora conferida)
 6. `migrations/20261130090500_inv_enderecos_permissao.sql`
 7. `migrations/20261130090600_inv_enderecos_web.sql` (lista com a modalidade; itens devolvem a modalidade)
+8. `migrations/20261130090700_inv_coletor_lista_cards.sql` (dados dos cards da lista do coletor: execução, escopo, andamento — sem saldo)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos

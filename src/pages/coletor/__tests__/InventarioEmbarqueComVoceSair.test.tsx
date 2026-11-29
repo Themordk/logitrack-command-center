@@ -83,7 +83,7 @@ describe("Inventário e embarque no padrão da separação", () => {
     expect(container.textContent).toMatch(/Com: Ana/);
     await act(async () => { botao(/Inventário #42/)?.click(); });
     expect(botao(/Sair da etapa/)).toBeFalsy();
-    expect(botao(/Início de Contagem/)).toBeTruthy();
+    expect(botao(/Iniciar contagem/)).toBeTruthy();
   });
 
   it("embarque: 'Com você: nome', continuar e Sair com um toque", async () => {

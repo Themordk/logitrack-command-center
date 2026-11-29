@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
-import { Loader2, Database, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useOfflineCache } from "@/hooks/useOfflineCache";
 import { useOffline } from "@/contexts/OfflineContext";
@@ -10,7 +9,10 @@ import { useOfflineAction } from "@/hooks/useOfflineAction";
 import { RefreshListButton } from "@/components/coletor/RefreshListButton";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
-import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
+import { StatusPill } from "@/components/ds";
+import { Skeleton } from "@/components/ui/skeleton";
+import { InventarioColetorCard } from "@/components/coletor/InventarioColetorCard";
+import { fetchCardsInventario, type InventarioCardColetor } from "@/modules/inventario/inventarioColetorLista";
 import { buscarAtribuicoesInventario, type AtribuicaoInventario } from "@/lib/inventarioAtribuicoes";
 import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
@@ -21,14 +23,7 @@ import {
 
 interface Props { onNavigate: (path: string) => void; }
 
-interface InventarioResumo {
-  id: string;
-  numero_inventario: number;
-  tipo_inventario: string;
-  criterio_selecao?: string | null;
-  origem: string;
-  status: string;
-}
+type InventarioResumo = InventarioCardColetor;
 
 export function InventarioListPage({ onNavigate }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -48,20 +43,16 @@ export function InventarioListPage({ onNavigate }: Props) {
       .select("*");
     if (error) throw error;
     const inventarios: InventarioResumo[] = data || [];
-    const rotativos = inventarios.filter(inv => inv.tipo_inventario === "ROTATIVO");
-    if (rotativos.length && tenantId && empresaId) {
-      const { data: criterios, error: erroCriterios } = await supabase.from("inventario")
-        .select("id, criterio_selecao").eq("tenant_id", tenantId).eq("empresa_id", empresaId)
-        .in("id", rotativos.map(inv => inv.id));
-      if (erroCriterios) throw erroCriterios;
-      const porId = new Map((criterios || []).map(inv => [inv.id, inv.criterio_selecao]));
-      for (const inv of rotativos) inv.criterio_selecao = porId.get(inv.id) ?? null;
-    }
+    // Dados dos cards numa chamada só (tipo de execução, escopo, andamento); se falhar, a lista abre sem eles
+    try {
+      const cards = await fetchCardsInventario(inventarios.map((inv) => inv.id));
+      for (const inv of inventarios) inv.card = cards[inv.id];
+    } catch { /* cards só enriquecem */ }
     return inventarios;
-  }, [tenantId, empresaId]);
+  }, []);
 
   const { data, loading, isFromCache, error, refetch } = useOfflineCache<InventarioResumo[]>(
-    `inventarios_criterios_v2_${empresaId}`,
+    `inventarios_cards_v3_${empresaId}`,
     fetchInventarios,
     30,
   );
@@ -223,97 +214,39 @@ export function InventarioListPage({ onNavigate }: Props) {
 
 
 
-  const STATUS_LABEL: Record<string, string> = {
-    CRIADO: "Criado",
-    GERANDO_TAREFAS: "Gerando...",
-    EM_CONTAGEM: "Em Contagem",
-    AGUARDANDO_RECONTAGEM: "Recontagem",
-    EM_ANALISE: "Em Análise",
-    EM_APURACAO: "Em apuração",
-    FINALIZADO: "Finalizado",
-  };
-
-  const getStatusColor = (s: string) => {
-    const upper = (s || "").toUpperCase();
-    if (upper === "CRIADO") return "text-gray-400 bg-gray-500/15 border-gray-500/30";
-    if (upper === "GERANDO_TAREFAS") return "text-yellow-400 bg-yellow-500/15 border-yellow-500/30";
-    if (upper === "EM_CONTAGEM") return "text-orange-400 bg-orange-500/15 border-orange-500/30";
-    if (upper === "AGUARDANDO_RECONTAGEM") return "text-amber-400 bg-amber-500/15 border-amber-500/30";
-    if (upper === "EM_ANALISE") return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-    if (upper === "FINALIZADO") return "text-green-400 bg-green-500/15 border-green-500/30";
-    return "text-cyan-400 bg-cyan-500/15 border-cyan-500/30";
-  };
-
   return (
     <ColetorLayout title="Inventário" onNavigate={onNavigate} showBack backPath="/coletor/home">
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         <div className="flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <p className="text-xs text-[hsl(213,31%,55%)] truncate">Selecione um inventário para iniciar a contagem</p>
-            {isFromCache && (
-              <span className="shrink-0 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-400 border border-yellow-500/30">
-                <Database size={10} /> Cache
-              </span>
-            )}
+            <p className="truncate text-body text-muted-foreground">Toque num inventário para ver os detalhes</p>
+            {isFromCache && <StatusPill tone="warning" className="h-7 shrink-0 text-body">Sem sinal</StatusPill>}
           </div>
           <RefreshListButton onRefresh={loadInventarios} />
         </div>
 
         {loading ? (
-          <div className="flex-1 flex items-center justify-center">
-            <Loader2 size={24} className="animate-spin text-[hsl(217,91%,60%)]" />
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-36 w-full rounded-lg" />)}
           </div>
         ) : inventarios.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
-            <p className="text-sm text-[hsl(213,31%,55%)]">Nenhum inventário disponível.</p>
+          <div className="flex flex-1 items-center justify-center px-4 text-center">
+            <p className="text-body text-muted-foreground">Nenhum inventário em contagem. Os inventários aparecem aqui quando o gestor libera a contagem.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
             {inventarios.map((inv) => {
               const at = atribuicoes[inv.id];
-              const comVoce = !!at?.atribuido_ao_usuario;
               return (
-              <button
-                key={inv.id}
-                type="button"
-                aria-pressed={selectedId === inv.id}
-                onClick={() => setSelectedId(selectedId === inv.id ? null : inv.id)}
-                className={`flex flex-col gap-1.5 p-4 rounded-2xl border transition-all text-left shrink-0 ${
-                  selectedId === inv.id
-                    ? "bg-[hsl(217,91%,50%)]/10 border-[hsl(217,91%,50%)]"
-                    : comVoce
-                    ? "bg-[hsl(222,40%,12%)] border-emerald-500/40"
-                    : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-base font-bold text-white font-mono">Inventário #{inv.numero_inventario}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full border ${getStatusColor(inv.status)}`}>
-                    {STATUS_LABEL[inv.status] || inv.status}
-                  </span>
-                </div>
-                {at?.operador_nome ? (
-                  <div className={`flex items-center gap-1.5 text-xs min-w-0 ${comVoce ? "text-emerald-400" : "text-[hsl(213,31%,55%)]"}`}>
-                    <UserRound size={12} className="shrink-0" aria-hidden="true" />
-                    <span className="truncate" title={at.operador_nome}>
-                      {comVoce ? "Com você: " : "Com: "}
-                      <span className={`font-bold ${comVoce ? "" : "text-[hsl(213,31%,91%)]"}`}>{at.operador_nome}</span>
-                    </span>
-                  </div>
-                ) : isOnline ? (
-                  <div className="flex items-center gap-1.5 text-xs text-blue-400 min-w-0">
-                    <UserRound size={12} className="shrink-0" aria-hidden="true" />
-                    <span>Disponível para assumir</span>
-                  </div>
-                ) : null}
-                <div className="text-xs text-[hsl(213,31%,55%)]">
-                  Tipo: <span className="font-bold text-[hsl(213,31%,91%)]">{inv.tipo_inventario === "ROTATIVO" ? "Rotativo" : inv.tipo_inventario}</span>
-                  {inv.tipo_inventario === "ROTATIVO" && inv.criterio_selecao && <span> · {CRITERIO_LABELS[inv.criterio_selecao] || inv.criterio_selecao}</span>}
-                </div>
-                <div className="text-xs text-[hsl(213,31%,45%)]">
-                  Origem: <span className="font-medium text-[hsl(213,31%,70%)]">{inv.origem}</span>
-                </div>
-              </button>
+                <InventarioColetorCard
+                  key={inv.id}
+                  inv={inv}
+                  operadorNome={at?.operador_nome ?? null}
+                  atribuidoAoUsuario={!!at?.atribuido_ao_usuario}
+                  mostrarDisponivel={isOnline}
+                  selecionado={selectedId === inv.id}
+                  onClick={() => setSelectedId(selectedId === inv.id ? null : inv.id)}
+                />
               );
             })}
           </div>
@@ -327,7 +260,7 @@ export function InventarioListPage({ onNavigate }: Props) {
           )}
           {sairEtapa.folha}
           <ActionButton onClick={handleIniciarClick} disabled={!selectedId || sairEtapa.saindo} loading={starting}>
-            {atribSel?.atribuido_ao_usuario ? "Continuar contagem" : "Início de Contagem"}
+            {atribSel?.atribuido_ao_usuario ? "Continuar contagem" : "Iniciar contagem"}
           </ActionButton>
         </div>
       </div>

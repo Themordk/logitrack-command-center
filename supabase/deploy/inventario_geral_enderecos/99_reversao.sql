@@ -25,6 +25,7 @@ END
 $do$;
 
 -- 1) Funções novas
+DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_cards(uuid[]);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_enderecos_situacao(uuid);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_endereco_abrir(uuid, numeric, uuid);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_endereco_parte(uuid, text, numeric, text, date, date, uuid);
