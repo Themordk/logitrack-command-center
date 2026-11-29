@@ -269,6 +269,15 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
 };
 
 function getDynamicBreadcrumb(path: string): { label: string; path?: string }[] | null {
+  const invSubMatch = path.match(/^\/atividades\/inventario\/[^/]+\/(itens|execucao|apuracao)/);
+  if (invSubMatch) {
+    return [
+      { label: "CORE LogiTrack" },
+      { label: "Operação" },
+      { label: "Inventário", path: "/atividades/inventario" },
+      { label: { itens: "Itens", execucao: "Contagens do item", apuracao: "Apuração" }[invSubMatch[1]] ?? "Detalhe" },
+    ];
+  }
   if (path.startsWith("/atividades/ocorrencias/")) {
     return [
       { label: "CORE LogiTrack" },

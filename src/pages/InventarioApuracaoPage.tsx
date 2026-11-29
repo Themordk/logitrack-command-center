@@ -153,6 +153,9 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
         description={descricao}
         actions={
           <>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
+              Voltar à lista
+            </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button size="icon" variant="ghost" aria-label="Atualizar" onClick={() => void q.refetch()}>
