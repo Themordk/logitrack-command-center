@@ -30,9 +30,9 @@ O `retorno-dispatcher` de produção (v6) é o código anterior ao S1: ele tamb�
 
 | Item | Situação |
 |---|---|
-| Aprovação do dono para esta release | ⏳ |
-| Janela fora do pico | ⏳ (banco ~1 min; seed de 156 permissões e 419 concessões é instantâneo) |
-| PITR / backup recente no painel | ⏳ |
+| Aprovação do dono para esta release | ✅ 29/11/2026 |
+| Janela fora do pico | ✅ domingo 13:30–13:50 (banco ~10 min com a conferência; 0 tarefas em execução na foto) |
+| PITR / backup recente no painel | ⚠️ não confirmado explicitamente pelo dono; a reversão é o `99_reversao.sql` |
 | Nenhuma das 7 migrations em produção | ✅ (última: `20261127133122` fase10_38) |
 | Dependências do pacote existem em produção (15 funções, 14 tabelas, pg_cron) | ✅ |
 | 12 funções recriadas inteiras: corpo de produção = versão "anterior" dos rollbacks (md5 sem espaços) | ✅ 12/12 |
@@ -128,5 +128,20 @@ desliga gatilhos, cron, eventos e botão, e devolve as funções do motor; mant�
 - `98_verificacao_pos_deploy.sql` no QA: migrations 7 · tabelas 4 · eventos 39 (9 importar) · nós 13 · cron 1 ·
   tipo_controle obrigatório · embalagens 9 · recursos 9 (Omie 5) · funções com checagem 15 · funções novas 12.
 
-### Produção
-_(preencher na publicação: horário de cada fase, resultado da foto, das migrations e da verificação, desvios)_
+### Produção · 29/11/2026 (horário de Fortaleza)
+Aprovada pelo dono ("aprovado! pode atualizar a produção"). Sem desvios do roteiro.
+
+| Hora | Fase | Resultado |
+|---|---|---|
+| 13:30 | 0 · foto | 28/28 funções `ok = true`; resumo igual ao esperado (última migration 20261127133122, módulos 452, permissões 1494, concessões 2565, eventos 29, nós 11, api_doc md5 a7d7dcc0…, sobrecargas 15). 14 execuções de retorno pendentes (antigas, de out–nov) e 0 tarefas em execução |
+| 13:31–13:35 | 1 · migrations 1–4 | `retorno_novos_eventos_00_base`, `_01_movimentacao_interna`, `_02_importacao`, `_03_funcoes_compartilhadas`: ok |
+| 13:37 | 1 · migration 5 | `retorno_gravar_contrato_doc`: ok |
+| 13:38 | 1 · migration 6 | `retorno_importacao_botao_habilitado`: ok |
+| 13:40 | 1 · migration 7 | `permissoes_acoes_operacao`: ok (seed nos 6 clientes, guarda em 15 funções) |
+| 13:40 | 1b · verificação | `98`: os 22 campos iguais ao esperado (migrations 7 · tabelas 4 · eventos 39/9 · nós 13 · cron 1 · tipo_controle true · embalagens 9 · recursos 9/5 · módulos 608 · permissões 1650 · concessões 2984 · módulos de ação 156 · funções com checagem 15 · provisiona/convocar true · funções novas 12 · fluxos 29 · tenants 6). Nenhum perfil com Visualizar ficou sem as ações da tela |
+| 13:41 | 1b · advisors | Nada grave novo. Do pacote só aparecem as RPCs chamáveis por `authenticated` (padrão) e `retorno_importacao_recurso` sem política (INFO, lida só por funções). O ERROR `vw_lms_timeline_operador` e os 3 avisos `anon` já existiam |
+| 13:44 | 2 · Edge Function | `retorno-dispatcher` v6 → v7, `verify_jwt = false`; código publicado idêntico ao repositório (index.ts e motor.ts). Ticks e `retorno-interativo-expirar` rodando |
+| 13:46 | 3 · frontend | PR #59 mergeado na `main` (1c5288f4); Vercel `dpl_BKVT7poZ3xkE3PaJWbQdnYiyhyrY` READY às ~13:48. Sem erro de runtime. Volta rápida: promover `dpl_6fKD9uF6TMbNn2Ri5zJfAvuQcWpw` (#58) |
+| 13:49 | 4 · conferência (leitura) | Usuários ativos com Visualizar na tela que têm a ação efetiva: liberar onda 26/26, gerar movimento 26/26, gerar onda 26/26, liberar conferência 26/26. Logs do Postgres sem `ACAO_SEM_PERMISSAO` nem erro novo |
+
+Pendente com o dono: conferir na tela (Perfis de Acesso › Operação; cadastros com supervisor; Importar do ERP em Produtos).
