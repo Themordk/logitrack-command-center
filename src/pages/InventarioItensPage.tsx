@@ -15,6 +15,10 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { DescricaoCell } from "@/components/DescricaoCell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -51,6 +55,11 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
   const { tenantId, usuarioId } = useTenant();
   const [zerarOpen, setZerarOpen] = useState(false);
   const [zerando, setZerando] = useState(false);
+  // Onda 1 (2026-11-29): supervisor define a quantidade final de item com três contagens diferentes
+  const [resolverItem, setResolverItem] = useState<ItemResumo | null>(null);
+  const [resolverQtd, setResolverQtd] = useState("");
+  const [resolverMotivo, setResolverMotivo] = useState("");
+  const [resolvendo, setResolvendo] = useState(false);
   const [itens, setItens] = useState<ItemResumo[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -135,6 +144,46 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
   const handleSearch = () => { setPage(1); fetchItens(); };
   const totalPages = Math.ceil(total / pageSize);
   const inputClass = "h-8 px-2 rounded-md border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-primary";
+
+  const abrirResolver = (item: ItemResumo) => {
+    setResolverItem(item);
+    setResolverQtd("");
+    setResolverMotivo("");
+  };
+
+  const handleResolver = async () => {
+    if (!resolverItem?.id) return;
+    const qtd = Number(resolverQtd.replace(",", "."));
+    if (resolverQtd.trim() === "" || Number.isNaN(qtd) || qtd < 0) {
+      toast.error("Informe a quantidade final (zero ou mais).");
+      return;
+    }
+    if (resolverMotivo.trim().length < 5) {
+      toast.error("Descreva o motivo (mínimo de 5 caracteres).");
+      return;
+    }
+    setResolvendo(true);
+    try {
+      const { data, error } = await supabase.rpc("rpc_inventario_resolver_divergencia", {
+        p_tarefa_id: resolverItem.id,
+        p_quantidade: qtd,
+        p_motivo: resolverMotivo.trim(),
+      });
+      if (error) throw error;
+      const r = parseRpcResult(data);
+      if (!r.sucesso) {
+        toast.error(r.mensagem || parseError(r, "inventario-resolver-divergencia").title);
+        return;
+      }
+      toast.success(r.mensagem || "Divergência resolvida.");
+      setResolverItem(null);
+      fetchItens();
+    } catch (err: unknown) {
+      toast.error(parseError(err, "inventario-resolver-divergencia").title);
+    } finally {
+      setResolvendo(false);
+    }
+  };
 
   const handleZerar = useCallback(async (contagem: 1 | 2) => {
     if (!tenantId || !usuarioId || !inventarioId) {
@@ -370,7 +419,18 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
                           )}
                         </td>
                         <td className="px-3 py-2">
-                          <div className="flex items-center justify-end">
+                          <div className="flex items-center justify-end gap-1">
+                            {item.status === "DIVERGENTE" && item.id && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => abrirResolver(item)}
+                                className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger"
+                                title="Definir a quantidade final deste item"
+                              >
+                                Resolver
+                              </Button>
+                            )}
                             <button
                               onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/execucao?numero=${numeroInventario}&tarefa_id=${item.id}&sku=${encodeURIComponent(item.sku || "")}`)}
                               className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center"
@@ -417,6 +477,52 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!resolverItem} onOpenChange={(o) => { if (!o && !resolvendo) setResolverItem(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Resolver divergência</AlertDialogTitle>
+            <AlertDialogDescription>
+              SKU <strong>{resolverItem?.sku || "—"}</strong> · endereço {resolverItem?.rua ?? "—"}-{resolverItem?.predio ?? "—"}-{resolverItem?.nivel ?? "—"}-{resolverItem?.apto ?? "—"}.
+              Esperado: {resolverItem?.quantidade_requerida ?? "—"}. Informe a quantidade final; em inventário de atualização o estoque é ajustado para ela.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="resolver-quantidade" className="text-body-sm font-medium">Quantidade final</Label>
+              <Input
+                id="resolver-quantidade"
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                value={resolverQtd}
+                onChange={(e) => setResolverQtd(e.target.value)}
+                className="h-9 tabular-nums"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="resolver-motivo" className="text-body-sm font-medium">Motivo</Label>
+              <Textarea
+                id="resolver-motivo"
+                value={resolverMotivo}
+                onChange={(e) => setResolverMotivo(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="resize-none"
+              />
+              <p className="text-caption text-muted-foreground">Fica registrado no histórico do inventário. Ex.: recontagem com o líder no endereço.</p>
+            </div>
+          </div>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel disabled={resolvendo}>Cancelar</AlertDialogCancel>
+            <Button disabled={resolvendo} onClick={handleResolver}>
+              {resolvendo && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              Confirmar quantidade
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={zerarOpen} onOpenChange={(o) => !zerando && setZerarOpen(o)}>
         <AlertDialogContent>

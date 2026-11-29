@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatDate } from "@/utils/dateTime";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
 import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
+import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
 
 
 const STATUS_MAP: Record<string, { label: string; class: string }> = {
@@ -52,7 +53,7 @@ interface Inventario {
 interface Props { onNavigate: (path: string) => void; }
 
 export function InventarioPage({ onNavigate }: Props) {
-  const { tenantId, usuarioId, empresaId, armazemId } = useTenant();
+  const { tenantId, empresaId, armazemId } = useTenant();
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -126,30 +127,21 @@ export function InventarioPage({ onNavigate }: Props) {
 
   const handleChangeStatus = async (invId: string, newStatus: string, label: string) => {
     setOpenMenuId(null);
+    // Onda 1 (2026-11-29): status muda só pela RPC, com ação nomeada. O banco recusa
+    // transição fora da regra (finalizado não volta) e grava o histórico.
+    const acao: AcaoStatusInventario =
+      newStatus === "FINALIZADO" ? "FINALIZAR" : newStatus === "EM_ANALISE" ? "PAUSAR" : "RETOMAR";
     try {
-      if (newStatus === "FINALIZADO") {
-        // Finalização segue o processo completo via RPC (grava contagens,
-        // acuracidade e status), nunca update direto do status.
-        if (!tenantId || !usuarioId) {
-          toast.error("Sessão inválida. Recarregue a página e tente novamente.");
-          return;
-        }
-        const { data, error } = await supabase.rpc("fn_inventario_finalizar_geral", {
-          p_tenant_id: tenantId,
-          p_inventario_id: invId,
-          p_usuario_id: usuarioId,
-        });
-        if (error) throw error;
-        const rpcResult = parseRpcResult(data);
-        if (!rpcResult.sucesso) {
-          throw new Error(rpcResult.mensagem || "Erro ao finalizar o inventário.");
-        }
-      } else {
-        const { error } = await (supabase as any)
-          .from("inventario")
-          .update({ status: newStatus })
-          .eq("id", invId);
-        if (error) throw error;
+      const { data, error } = await supabase.rpc("rpc_inventario_alterar_status", {
+        p_inventario_id: invId,
+        p_acao: acao,
+      });
+      if (error) throw error;
+      const rpcResult = parseRpcResult(data);
+      if (!rpcResult.sucesso) {
+        const p = parseError(rpcResult, "inventario-page");
+        toast.error(rpcResult.mensagem || p.title);
+        return;
       }
       toast.success(`Inventário ${label} com sucesso!`);
       fetchInventarios();
@@ -292,10 +284,10 @@ export function InventarioPage({ onNavigate }: Props) {
                                   <div className="fixed inset-0 z-20" onClick={() => setOpenMenuId(null)} />
                                   <div className="absolute right-0 top-8 z-30 w-48 bg-popover border border-border rounded-lg shadow-lg py-1">
                                     <button
-                                      onClick={() => handleChangeStatus(inv.id, "EM_CONTAGEM", "liberado")}
+                                      onClick={() => handleChangeStatus(inv.id, "EM_CONTAGEM", "retomado")}
                                       className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
                                     >
-                                      <Play size={12} className="text-blue-400" /> Liberar Inventário
+                                      <Play size={12} className="text-blue-400" /> Retomar inventário
                                     </button>
                                     <button
                                       onClick={() => handleChangeStatus(inv.id, "EM_ANALISE", "pausado")}

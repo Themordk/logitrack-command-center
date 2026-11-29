@@ -203,6 +203,30 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Este produto já foi contado neste endereço.",
     instruction: "Escaneie outro produto.",
   },
+  CONTAGEM_DESATUALIZADA: {
+    title: "Este item está em outra contagem.",
+    instruction: "Atualize a lista e conte o item de novo.",
+  },
+  INVENTARIO_TRANSICAO_INVALIDA: {
+    title: "O inventário não pode mudar para esse status.",
+    instruction: "Inventário finalizado não volta para contagem. Para corrigir, crie um novo inventário.",
+  },
+  INVENTARIO_COM_PENDENCIAS: {
+    title: "O inventário ainda tem pendências.",
+    instruction: "Termine as contagens e resolva as divergências antes de finalizar.",
+  },
+  ACAO_INVALIDA_PARA_STATUS: {
+    title: "Esta ação não vale para o status atual do inventário.",
+    instruction: "Atualize a lista e confira o status.",
+  },
+  TAREFA_NAO_DIVERGENTE: {
+    title: "Este item não está com divergência aberta.",
+    instruction: "Atualize a lista de itens.",
+  },
+  MOTIVO_OBRIGATORIO: {
+    title: "Informe o motivo.",
+    instruction: "Descreva em poucas palavras por que essa é a quantidade final.",
+  },
   TIPO_TAREFA_NAO_CONFIGURADO: {
     title: "Tipo de tarefa não configurado.",
     instruction: "Peça ao supervisor para configurar em Configurações > Inventário.",

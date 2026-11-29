@@ -10836,6 +10836,14 @@ export type Database = {
         Args: { p_codigo: string }
         Returns: string[]
       }
+      rpc_inventario_alterar_status: {
+        Args: { p_acao: string; p_inventario_id: string; p_motivo?: string }
+        Returns: Json
+      }
+      rpc_inventario_resolver_divergencia: {
+        Args: { p_motivo: string; p_quantidade: number; p_tarefa_id: string }
+        Returns: Json
+      }
       rpc_coletor_assumir_etapa: {
         Args: { p_empresa_id: string; p_etapa: string; p_movimento_saida_id: string; p_tenant_id: string; p_usuario_id: string }
         Returns: Json
@@ -12107,6 +12115,7 @@ export type Database = {
               p_ean: string
               p_endereco_codigo: number
               p_fabricacao?: string
+              p_id_operacao?: string
               p_inventario_id: string
               p_lote?: string
               p_quantidade: number
@@ -12194,6 +12203,7 @@ export type Database = {
           p_endereco_origem_id?: string
           p_fabricacao?: string
           p_hu?: string
+          p_id_operacao?: string
           p_lote?: string
           p_quantidade: number
           p_tarefa_id: string

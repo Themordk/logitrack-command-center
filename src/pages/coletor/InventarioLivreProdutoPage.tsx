@@ -9,6 +9,7 @@ import { useResultDialog } from "@/hooks/useResultDialog";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { parseError } from "@/lib/errorMapper";
 import { useOfflineAction } from "@/hooks/useOfflineAction";
+import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 
 
 interface Props { onNavigate: (path: string) => void; }
@@ -127,6 +128,8 @@ export function InventarioLivreProdutoPage({ onNavigate }: Props) {
     setConfirming(true);
     try {
       const offlineResult = await executeOffline("fn_inventario_contagem_livre", {
+        // Chave da operação: reenvio da mesma contagem não ajusta o estoque de novo.
+        p_id_operacao: novaChaveOperacao(),
         p_tenant_id: tenantId,
         p_inventario_id: inventarioId,
         p_usuario_id: usuarioId,
