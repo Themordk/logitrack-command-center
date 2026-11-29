@@ -176,7 +176,7 @@ export function TiposSaidaPage() {
         onNew={() => openModal(null)}
         onEdit={(row) => openModal(row)}
         onDelete={(row) => setDeleteItem(row)}
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.tipo_saida" onClick={() => setImportOpen(true)} />}
         newLabel="Novo Tipo de Saída"
       />
 

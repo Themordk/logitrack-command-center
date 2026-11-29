@@ -288,7 +288,7 @@ export function SaidasPage() {
               <button onClick={() => setShowCadastro(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors">
                 <Plus size={14} /> Novo Documento
               </button>
-              <BotaoImportarERP onClick={() => setImportOpen(true)} />
+              <BotaoImportarERP evento="importar.documento_saida" onClick={() => setImportOpen(true)} />
               <button onClick={() => setShowExcluir(true)} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                 <Trash2 size={14} /> Excluir Selecionados ({selected.size})
               </button>

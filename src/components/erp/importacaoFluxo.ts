@@ -1,6 +1,6 @@
 // Botão "Importar do ERP" executado por um fluxo do Retorno ao ERP (docs/retorno-erp/CONTRATO_FRONTEND.md §6.4).
 // Funções puras: a decisão (fluxo ativo, prévia, gravação) é sempre do banco e do dispatcher.
-import type { EventoImportacao, Importacao, StatusExecucao } from "@/pages/integracao/retornos/retornos.types";
+import type { EventoImportacao, Importacao, ImportacaoDisponivel, StatusExecucao } from "@/pages/integracao/retornos/retornos.types";
 
 /** Situação da tela a partir da importação devolvida pelo servidor. */
 export type SituacaoImportacao = "executando" | "aguardando" | "sucesso" | "erro" | "filtrado" | "descartado";
@@ -62,6 +62,19 @@ export function rotuloRegistroGravado(status: string | null | undefined): string
 /** Link da execução na tela de Retorno ao ERP (para suporte acompanhar os passos). */
 export const linkExecucaoImportacao = (imp: Pick<Importacao, "execucao_id" | "fluxo_id">) =>
   `/config/integracao/retornos?aba=execucoes&fluxo=${imp.fluxo_id}&execucao=${imp.execucao_id}`;
+
+/**
+ * Por que o botão Importar do ERP está desativado (null = ativo). A decisão (habilitado) vem do banco;
+ * aqui só o texto. `erro` = a consulta falhou (ex.: usuário sem permissão de inclusão nesta tela).
+ */
+export function motivoBotaoDesativado(
+  linha: Pick<ImportacaoDisponivel, "habilitado" | "tela"> | null | undefined, erro: boolean,
+): string | null {
+  if (erro) return "Não foi possível verificar a importação desta tela. Confira se você tem permissão de inclusão e atualize a página.";
+  if (!linha) return "Esta tela ainda não tem importação do ERP configurada.";
+  if (linha.habilitado) return null;
+  return `Nenhum fluxo configurado para este botão. Crie e ative um fluxo com o gatilho "Importar do ERP · ${linha.tela}" em Integração › Retorno ao ERP.`;
+}
 
 /** Evento do Retorno ao ERP de cada tela com botão Importar do ERP. */
 export const EVENTO_IMPORTACAO = {

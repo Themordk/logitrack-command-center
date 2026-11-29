@@ -68,7 +68,7 @@ export function SubgruposPage() {
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Subgrupo"
         searchPlaceholder="Buscar subgrupo..."
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.subgrupo_produto" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}

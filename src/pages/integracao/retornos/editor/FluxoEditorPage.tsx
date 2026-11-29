@@ -19,6 +19,7 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { parseError } from "@/lib/errorMapper";
 import { retornosKeys } from "../retornosKeys";
 import { ativarFluxo, listarDestinos, obterFluxo, publicarFluxo, restaurarVersao } from "../retornosService";
+import { importacaoKeys } from "@/components/erp/useImportacaoFluxo";
 import { useCatalogoRetorno, usePermissaoRetorno } from "../useRetornos";
 import type { Aviso, Catalogo, Combinador, Destino, DocumentoRecente, ExecucaoDetalhe, FluxoCompleto, Regra, TipoNo, VersaoFluxo } from "../retornos.types";
 import { StatusRetornoBadge } from "../components/StatusRetornoBadge";
@@ -602,6 +603,8 @@ function EditorConteudo({ fluxo: inicial, catalogo, destinos, tenantId, empresaI
       const r = await publicarFluxo(inicial.id, ativar);
       auto.substituir(r);
       void qc.invalidateQueries({ queryKey: retornosKeys.versoes(inicial.id) });
+      // Botões Importar do ERP das telas passam a refletir o fluxo publicado/ativado.
+      void qc.invalidateQueries({ queryKey: importacaoKeys.todas });
       setPublicarAberto(false);
       toast.success(`Versão ${r.versao_publicada ?? ""} publicada`);
     } catch (e) {
@@ -621,6 +624,7 @@ function EditorConteudo({ fluxo: inicial, catalogo, destinos, tenantId, empresaI
     try {
       const r = await ativarFluxo(inicial.id, ativo);
       auto.substituir({ ...fluxo, ...r });
+      void qc.invalidateQueries({ queryKey: importacaoKeys.todas });
       toast.success(ativo ? "Fluxo ativado." : "Fluxo pausado.");
     } catch (e) {
       const pe = parseError(e, ativo ? "Ativar fluxo" : "Pausar fluxo");

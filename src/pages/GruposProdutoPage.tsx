@@ -44,7 +44,7 @@ export function GruposProdutoPage() {
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Grupo"
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.grupo_produto" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}

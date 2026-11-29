@@ -8,7 +8,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { EventoImportacao } from "@/pages/integracao/retornos/retornos.types";
 import { ImportarViaFluxoConteudo } from "./ImportarViaFluxoConteudo";
-import { useImportacaoFluxo } from "./useImportacaoFluxo";
+import { motivoBotaoDesativado } from "./importacaoFluxo";
+import { useDisponibilidadeImportacao, useImportacaoFluxo } from "./useImportacaoFluxo";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -457,14 +459,30 @@ export function ImportarDoERPModal({ isOpen, onClose, onSuccess, config }: Props
 
 interface BotaoProps {
   onClick: () => void;
+  /** Evento do botão no Retorno ao ERP: o botão só fica ativo com fluxo configurado (ou importação padrão). */
+  evento: EventoImportacao;
   label?: string;
 }
 
-export function BotaoImportarERP({ onClick, label = "Importar do ERP" }: BotaoProps) {
-  return (
-    <Button variant="outline" size="sm" onClick={onClick}>
+export function BotaoImportarERP({ onClick, evento, label = "Importar do ERP" }: BotaoProps) {
+  const { linha, isLoading, isError } = useDisponibilidadeImportacao(evento);
+  const motivo = isLoading ? null : motivoBotaoDesativado(linha, isError);
+  const botao = (
+    <Button variant="outline" size="sm" onClick={onClick} disabled={isLoading || !!motivo}>
       <ArrowDownToLine className="h-4 w-4" aria-hidden />
       {label}
     </Button>
+  );
+  if (!motivo) return botao;
+  // Botão desativado não recebe foco nem hover: o span leva o tooltip e o motivo para leitores de tela.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} aria-label={`${label}: indisponível. ${motivo}`} className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {botao}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-caption">{motivo}</TooltipContent>
+    </Tooltip>
   );
 }

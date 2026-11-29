@@ -1215,7 +1215,7 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
                 <Printer size={12} /> Imprimir Etiquetas ({selectedIds.size})
               </button>
             )}
-            <BotaoImportarERP onClick={() => setImportOpen(true)} />
+            <BotaoImportarERP evento="importar.produto" onClick={() => setImportOpen(true)} />
           </div>
         }
         selectable

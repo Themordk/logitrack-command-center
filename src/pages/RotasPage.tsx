@@ -42,7 +42,7 @@ export function RotasPage() {
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Nova Rota"
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.rota" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}

@@ -399,6 +399,11 @@ export interface ImportacaoDisponivel {
   fluxo_id: string | null;
   fluxo_nome: string | null;
   tem_confirmacao: boolean;
+  /** Sem fluxo, a empresa usa a importação padrão (sync-entidade) desta tela — hoje só com Omie. */
+  importacao_padrao: boolean;
+  /** Botão ativo: há fluxo ativo (um ou mais) ou importação padrão. Decidido no banco. */
+  habilitado: boolean;
+  motivo: "SEM_FLUXO" | null;
 }
 
 export interface ImportacaoIniciada {

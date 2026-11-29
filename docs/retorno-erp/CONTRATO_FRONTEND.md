@@ -442,3 +442,7 @@ Erros novos para o `errorMapper` (códigos mais longos antes dos prefixos):
 - **Publicar:** `GRAVAR_CAMPO_OBRIGATORIO` (um por campo, com `campo`) e `GRAVAR_SEM_CONTRATO`.
 - **Execução:** o dispatcher monta o corpo, tira os vazios (a API aplica os padrões) e recusa antes do POST se um obrigatório veio vazio (`resultado.campos_vazios`). Sem `previa_de`, o Confirmar mostra o corpo do Gravar.
 - **Tela:** `FormImportacao` (CamposDoCadastro) + `contratoGravar.ts` (regras espelhadas do dispatcher) + `useContratoImportacao`.
+
+### 6.8 Botão ativo só com fluxo (29/11/2026)
+- `integracao_retorno_importacao_disponivel` devolve também `importacao_padrao`, `habilitado` e `motivo` (`SEM_FLUXO`). `habilitado` = 1+ fluxo ativo publicado OU importação padrão (`retorno_importacao_recurso.importacao_padrao` contém um ERP com conexão ativa da empresa; hoje `{omie}` em produto, parceiro, grupo, NF de entrada e pedido).
+- `BotaoImportarERP` recebe `evento`, usa `useDisponibilidadeImportacao` (mesma chave do diálogo) e fica desativado com tooltip quando `habilitado = false` ou a consulta falha.

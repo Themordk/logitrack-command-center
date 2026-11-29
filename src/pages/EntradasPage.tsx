@@ -326,7 +326,7 @@ export function EntradasPage() {
                 <Plus size={14} />
                 Novo Documento
               </button>
-              <BotaoImportarERP onClick={() => setImportOpen(true)} />
+              <BotaoImportarERP evento="importar.documento_entrada" onClick={() => setImportOpen(true)} />
               <button
                 onClick={() => setShowExcluir(true)}
                 disabled={selected.size === 0}

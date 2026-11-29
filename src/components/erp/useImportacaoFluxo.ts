@@ -15,9 +15,28 @@ const ESPERA_EXTRA_MS = 30_000;
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const importacaoKeys = {
+  todas: ["retorno-importacao-disponivel"] as const,
   disponivel: (tenantId: string | null, empresaId: string | null, evento: EventoImportacao | null) =>
     ["retorno-importacao-disponivel", tenantId, empresaId, evento] as const,
 };
+
+/**
+ * Disponibilidade do botão Importar do ERP desta tela (fluxo ativo, importação padrão, habilitado).
+ * Mesma chave para o botão e o diálogo: uma consulta por tela. Erro (ex.: sem permissão) = indisponível.
+ */
+export function useDisponibilidadeImportacao(evento: EventoImportacao | null, ativo = true) {
+  const { tenantId, empresaId } = useTenant();
+  const q = useQuery({
+    queryKey: importacaoKeys.disponivel(tenantId, empresaId, evento),
+    queryFn: () => importacaoDisponivel(tenantId as string, empresaId as string, evento),
+    enabled: ativo && !!evento && !!tenantId && !!empresaId,
+    // Curto: um fluxo ativado em outra aba aparece ao voltar para a tela.
+    staleTime: 15_000,
+    retry: false,
+  });
+  const linha = q.data?.find((d) => d.evento === evento) ?? null;
+  return { ...q, linha };
+}
 
 export type EstadoImportacaoFluxo = "ocioso" | SituacaoImportacao;
 
@@ -54,15 +73,8 @@ export function useImportacaoFluxo(evento: EventoImportacao | null, ativo: boole
   const vivo = useRef(true);
   const atual = useRef<Importacao | null>(null);
 
-  const q = useQuery({
-    queryKey: importacaoKeys.disponivel(tenantId, empresaId, evento),
-    queryFn: () => importacaoDisponivel(tenantId as string, empresaId as string, evento),
-    enabled: ativo && !!evento && !!tenantId && !!empresaId,
-    staleTime: 60_000,
-    // Sem permissão ou sem a RPC: a tela fica no caminho antigo, que tem a própria checagem.
-    retry: false,
-  });
-  const linha = q.data?.find((d) => d.evento === evento) ?? null;
+  // Sem permissão ou sem a RPC: a tela fica no caminho antigo, que tem a própria checagem.
+  const { linha, ...q } = useDisponibilidadeImportacao(evento, ativo);
 
   useEffect(() => {
     vivo.current = true;

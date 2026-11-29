@@ -70,7 +70,7 @@ export function ParceirosPage() {
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Parceiro"
         searchPlaceholder="Buscar por razão social ou nome fantasia..."
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.parceiro" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}
