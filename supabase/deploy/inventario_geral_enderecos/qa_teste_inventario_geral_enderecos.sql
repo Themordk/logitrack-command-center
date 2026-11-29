@@ -523,6 +523,58 @@ BEGIN
     v_casos := v_casos || jsonb_build_object('caso', '39 · cancelar com endereço aberto: contagem descartada, endereço desbloqueado, estoque igual', 'ok', ok, 'retorno', r->>'mensagem');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
+    -- ======================= supervisor abre e fecha na web =======================
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.fn_criar_inventario_v2(%L, %L, %L, %L, 'QA end · F supervisor', 'GERAL', 'ATUALIZACAO',
+           false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, p_modalidade_apuracao => 'SALDO')::jsonb$q$, t, emp, arm, sup));
+    inv_e := (r->>'inventario_id')::uuid;   -- reaproveita a variável: o inventário E já foi cancelado
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_endereco_supervisor_abrir(%L, 999999999, false)', inv_e));
+    r2 := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_endereco_supervisor_abrir(%L, %L, false)', inv_e, cods[8]));
+    ok := r->>'codigo' = 'ENDERECO_NAO_ENCONTRADO' AND r2->>'codigo' = 'ENDERECO_CONFERIDO'
+          AND (r2->'dados'->>'saldo_produtos')::int = 1 AND (r2->'dados'->>'saldo_quantidade')::numeric = 6
+          AND r2->'dados'->>'situacao' = 'NAO_CONTADO'
+          AND NOT EXISTS (SELECT 1 FROM inventario_endereco_rodada WHERE inventario_id = inv_e);
+    r := qa._ie_sql(o1a, format('SELECT public.rpc_inventario_endereco_supervisor_abrir(%L, %L, false)', inv_e, cods[8]));
+    ok := ok AND r->>'codigo' = 'SEM_PERMISSAO';
+    v_casos := v_casos || jsonb_build_object('caso', '41 · supervisor confere o código: inexistente recusado; existente mostra saldo (1 produto, 6 un) sem abrir; operador sem Supervisão não usa', 'ok', ok,
+                                             'retorno', jsonb_build_array(r2->>'mensagem', r->>'codigo'));
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_endereco_supervisor_abrir(%L, %L)', inv_e, cods[8]));
+    r2 := qa._ie_abrir(o1a, inv_e, cods[8]);
+    ok := r->>'codigo' = 'ENDERECO_ABERTO'
+          AND (SELECT operador_id FROM inventario_endereco_rodada WHERE id = (r->'dados'->>'rodada_id')::uuid) = sup
+          AND (SELECT situacao::text FROM endereco WHERE id = ends[8]) = 'BLOQUEADO_INVENTARIO'
+          AND r2->>'codigo' = 'ENDERECO_EM_CONTAGEM'
+          AND EXISTS (SELECT 1 FROM inventario_evento WHERE inventario_id = inv_e AND evento = 'ENDERECO_SUPERVISOR' AND dados->>'acao' = 'ABRIR');
+    r2 := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_apuracao(%L)', inv_e));
+    ok := ok AND (r2->'dados'->'enderecos'->0->>'aberto_por_mim')::boolean AND (r2->'dados'->'enderecos'->0->>'partes_abertas')::int = 0;
+    v_casos := v_casos || jsonb_build_object('caso', '42 · supervisor abre com o próprio usuário: endereço bloqueado, operador não abre o mesmo, histórico grava, apuração mostra "aberto por mim"', 'ok', ok,
+                                             'retorno', r->>'mensagem');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_endereco_supervisor(%L, %L, 'FECHAR_ACEITAR', NULL)$q$, inv_e, ends[8]));
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_endereco_supervisor(%L, %L, 'FECHAR_ACEITAR', 'QA zerar transitório')$q$, inv_e, ends[8]));
+    ok := r2->>'codigo' = 'MOTIVO_OBRIGATORIO' AND r->>'codigo' = 'ENDERECO_FECHAR_ACEITAR'
+          AND r->'dados'->>'situacao' = 'CONCLUIDO' AND (r->'dados'->>'itens_aceitos')::int = 1
+          AND qa._ie_saldo(ends[8], prods[3]) = 0
+          AND (SELECT situacao::text FROM endereco WHERE id = ends[8]) <> 'BLOQUEADO_INVENTARIO'
+          AND qa._ie_sit(inv_e, ends[8]) = 'CONCLUIDO';
+    v_casos := v_casos || jsonb_build_object('caso', '43 · fechar e aceitar sem leitura (pede motivo): o saldo 6 vira 0 na hora e o endereço é liberado', 'ok', ok,
+                                             'retorno', r->>'mensagem');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    q := qa._ie_saldo(ends[7], prods[1]);
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_endereco_supervisor_abrir(%L, %L)', inv_e, cods[7]));
+    rod := (r->'dados'->>'rodada_id')::uuid;
+    r2 := qa._ie_parte(sup_auth, rod, eans[1], 1);
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_endereco_supervisor(%L, %L, 'FECHAR', NULL)$q$, inv_e, ends[7]));
+    ok := (r2->>'sucesso')::boolean AND r->>'codigo' = 'ENDERECO_FECHAR' AND r->'dados'->>'situacao' = 'EM_APURACAO'
+          AND (SELECT fechamento_origem FROM inventario_endereco_rodada WHERE id = rod) = 'OPERADOR'
+          AND q <> 1 AND qa._ie_saldo(ends[7], prods[1]) = q;
+    v_casos := v_casos || jsonb_build_object('caso', '44 · fechar a própria contagem sem motivo segue a regra: leitura diferente do saldo vai para o supervisor e o estoque não muda', 'ok', ok,
+                                             'retorno', r->>'mensagem');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
     -- ======================= isolamento e RLS =======================
     r := qa._ie_sql(uba, format('SELECT public.rpc_coletor_inventario_enderecos_situacao(%L)', inv));
     r2 := qa._ie_parte(uba, (SELECT id FROM inventario_endereco_rodada WHERE inventario_id = inv LIMIT 1), eans[1], 1);
@@ -540,7 +592,7 @@ BEGIN
            SELECT tenant_id, inventario_id, rodada_id, produto_id, 1, 1, usuario_id FROM public.inventario_contagem_parte
             WHERE inventario_id = %L LIMIT 1 RETURNING 1) SELECT to_jsonb(count(*)) FROM w$q$, inv));
     ok := ok AND r->>'codigo' = 'EXCECAO' AND r->>'erro' LIKE '%permission denied%';
-    v_casos := v_casos || jsonb_build_object('caso', '40 · outro cliente não vê nem grava: RPCs devolvem "não encontrado", tabelas sem linhas pela RLS, gravação direta negada', 'ok', ok,
+    v_casos := v_casos || jsonb_build_object('caso', '45 · outro cliente não vê nem grava: RPCs devolvem "não encontrado", tabelas sem linhas pela RLS, gravação direta negada', 'ok', ok,
                                              'retorno', r->>'erro');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 

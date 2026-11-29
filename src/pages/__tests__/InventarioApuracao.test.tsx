@@ -42,6 +42,19 @@ async function montar() {
   });
   await esperar(() => (container.textContent || "").includes("R01-E1"));
 }
+async function montarSem() {
+  container = document.createElement("div"); document.body.append(container);
+  raiz = createRoot(container);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await act(async () => {
+    raiz?.render(
+      <QueryClientProvider client={qc}><TooltipProvider>
+        <InventarioApuracaoPage onNavigate={mocks.navegar} inventarioId="i1" numeroInventario={135} />
+      </TooltipProvider></QueryClientProvider>,
+    );
+  });
+  await esperar(() => (container.textContent || "").includes("R01-E3"));
+}
 async function esperar(cond: () => boolean) {
   for (let i = 0; i < 50 && !cond(); i++) {
     await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
@@ -114,6 +127,54 @@ describe("Apuração do inventário geral por endereço", () => {
     await esperar(() => mocks.rpc.mock.calls.some((c) => c[0] === "rpc_inventario_apuracao_decidir"));
     const chamada = mocks.rpc.mock.calls.find((c) => c[0] === "rpc_inventario_apuracao_decidir");
     expect(chamada?.[1]).toEqual(expect.objectContaining({ p_inventario_id: "i1", p_acao: "ACEITAR", p_motivo: "Conferido no local", p_endereco_ids: ["E1"] }));
+  });
+
+  it("Abrir endereço: confere o código digitado e abre com o usuário do supervisor", async () => {
+    const conferido = { endereco: { id: "E9", codigo: 10234, descricao: "TRANSITO-01", rotulo: "TRANSITO-01" }, situacao: "NAO_CONTADO",
+      operador_aberto: null, aberto_por_mim: false, saldo_produtos: 3, saldo_quantidade: 25 };
+    mocks.rpc.mockImplementation(async (nome: string, args: Record<string, unknown>) => {
+      if (nome === "rpc_inventario_apuracao") return { data: apuracao(), error: null };
+      if (nome === "rpc_inventario_endereco_supervisor_abrir") {
+        return args.p_abrir
+          ? { data: { sucesso: true, codigo: "ENDERECO_ABERTO", mensagem: "Endereço TRANSITO-01 aberto com o seu usuário.", dados: conferido }, error: null }
+          : { data: { sucesso: true, codigo: "ENDERECO_CONFERIDO", mensagem: "ok", dados: conferido }, error: null };
+      }
+      return { data: { sucesso: true }, error: null };
+    });
+    await montar();
+    await clicar(botoes(/^Abrir endereço$/)[0]);
+    const campo = document.querySelector("#abrir-endereco-codigo") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(campo, "10234");
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect((botoes(/^Abrir contagem$/)[0] as HTMLButtonElement).disabled).toBe(true);
+    await clicar(botoes(/^Conferir$/)[0]);
+    await esperar(() => (document.body.textContent || "").includes("TRANSITO-01"));
+    expect(document.body.textContent).toContain("Saldo no sistema: 3 produto(s), 25 UN.");
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_inventario_endereco_supervisor_abrir", { p_inventario_id: "i1", p_endereco_codigo: 10234, p_abrir: false });
+    await clicar(botoes(/^Abrir contagem$/)[0]);
+    await esperar(() => mocks.rpc.mock.calls.some((c) => c[0] === "rpc_inventario_endereco_supervisor_abrir" && c[1].p_abrir === true));
+  });
+
+  it("contagem aberta pelo supervisor: Com você, Fechar e zerar exige motivo; Só fechar vai sem motivo", async () => {
+    const dados = apuracao();
+    dados.dados.enderecos = [endereco("E3", "ABERTO", { aberto_por_mim: true, partes_abertas: 0, operador_aberto: "ADMIN" })];
+    mocks.rpc.mockImplementation(async (nome: string) =>
+      nome === "rpc_inventario_apuracao" ? { data: dados, error: null }
+        : { data: { sucesso: true, codigo: "ENDERECO_FECHAR", mensagem: "Endereço fechado.", dados: { situacao: "EM_APURACAO" } }, error: null });
+    await montarSem();
+    expect(container.textContent).toContain("Com você");
+    expect(botoes(/^Fechar$/).length).toBeGreaterThan(0); // cartão (celular) e tabela
+    await clicar(botoes(/^Fechar$/)[0]);
+    expect(document.body.textContent).toContain("Nenhum produto foi lido nesta contagem");
+    expect((botoes(/^Fechar e aceitar$/).find((b) => b.closest("[role='dialog']")) as HTMLButtonElement).disabled).toBe(true);
+    const so = document.querySelector("input[value='FECHAR']") as HTMLInputElement;
+    await act(async () => { so.click(); });
+    await clicar(botoes(/^Fechar contagem$/)[0]);
+    await esperar(() => mocks.rpc.mock.calls.some((c) => c[0] === "rpc_inventario_endereco_supervisor"));
+    const chamada = mocks.rpc.mock.calls.find((c) => c[0] === "rpc_inventario_endereco_supervisor");
+    expect(chamada?.[1]).toEqual({ p_inventario_id: "i1", p_endereco_id: "E3", p_acao: "FECHAR", p_motivo: null });
   });
 
   it("sem Supervisão: só leitura, sem botões de decisão", async () => {

@@ -36,7 +36,9 @@ DROP FUNCTION IF EXISTS public.rpc_inventario_apuracao(uuid, text, text, integer
 DROP FUNCTION IF EXISTS public.rpc_inventario_apuracao_endereco(uuid, uuid);
 DROP FUNCTION IF EXISTS public.rpc_inventario_apuracao_decidir(uuid, text, text, uuid[]);
 DROP FUNCTION IF EXISTS public.rpc_inventario_endereco_supervisor(uuid, uuid, text, text);
+DROP FUNCTION IF EXISTS public.rpc_inventario_endereco_supervisor_abrir(uuid, numeric, boolean);
 DROP FUNCTION IF EXISTS public.rpc_inventario_config_recontagem(uuid, boolean, text);
+DROP FUNCTION IF EXISTS public._fn_inv_end_abrir_rodada(uuid, uuid, uuid, numeric);
 DROP FUNCTION IF EXISTS public._fn_inv_end_descartar_abertos(uuid, uuid, uuid, text);
 DROP FUNCTION IF EXISTS public._fn_inv_end_liberar_todos(uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_aceitar_item(uuid, uuid, uuid);

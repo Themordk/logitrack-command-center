@@ -30,6 +30,12 @@ modalidade (os antigos) continua na contagem livre, sem mudança.
 - Em `EM_APURACAO`, `rpc_inventario_alterar_status(…, 'RETOMAR')` (permissão Inventário · Liberar)
   devolve o inventário para `EM_CONTAGEM` sem finalizar e limpa `contagem_encerrada_em/por`: os
   operadores voltam a abrir endereços; concluídos e decisões já tomadas continuam valendo.
+- O supervisor abre um endereço na web pelo código (`rpc_inventario_endereco_supervisor_abrir`,
+  permissão Supervisão; `p_abrir = false` só confere e mostra o saldo). A contagem fica com o
+  usuário dele e segue a mesma regra do coletor (`_fn_inv_end_abrir_rodada`, usada pelas duas RPCs).
+  Na lista ele fecha a própria contagem: `FECHAR` sem motivo (segue a regra) ou `FECHAR_ACEITAR`
+  com motivo (o que foi lido — inclusive nada — vira o saldo na hora). `FECHAR_ACEITAR` só aceita o
+  que a regra mandou para o supervisor; na contagem × contagem a recontagem continua obrigatória.
 - O ajuste de estoque sai quando o valor final é decidido (mesmo motor de sempre:
   `processar_movimento_estoque`, uma vez por item).
 
@@ -68,9 +74,9 @@ acima: em produção basta aplicar os seis arquivos.
 ## Teste (só QA)
 
 `qa_teste_inventario_geral_enderecos.sql` cria `qa.fn_teste_inventario_geral_enderecos()`:
-41 casos, todos com o papel `authenticated` e a sessão de usuários reais (supervisor e três
+45 casos, todos com o papel `authenticated` e a sessão de usuários reais (supervisor e três
 operadores do tenant corelogitrack; um usuário do qa-lms-alfa para o isolamento). Tudo é desfeito
-no fim. Resultado em 30/11/2026: **41/41**; regressão Onda 1 **20/20** e Onda 2 **23/23**.
+no fim. Resultado em 30/11/2026: **45/45**; regressão Onda 1 **20/20** e Onda 2 **23/23**.
 
 ## Reversão
 

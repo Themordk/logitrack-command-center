@@ -6,7 +6,10 @@
 --   rpc_inventario_apuracao_decidir     ACEITAR (vale a última contagem) ou RECONTAR
 --                                       (só contagem × saldo, até a 3ª); sem lista = todos
 --                                       os endereços em apuração ("Recontar todos os divergentes")
---   rpc_inventario_endereco_supervisor  FECHAR ou DESCARTAR um endereço aberto, REABRIR um concluído
+--   rpc_inventario_endereco_supervisor  FECHAR ou DESCARTAR um endereço aberto, REABRIR um concluído;
+--                                       FECHAR_ACEITAR fecha e já aceita o que foi para o supervisor
+--   rpc_inventario_endereco_supervisor_abrir  o supervisor abre um endereço (código) com o próprio
+--                                       usuário; p_abrir = false só confere o código e mostra o saldo
 --   rpc_inventario_config_recontagem    liga/desliga "o mesmo operador pode recontar" (com registro)
 -- Ajustes nas funções existentes:
 --   • rpc_inventario_alterar_status: aceita "Em apuração"; no inventário por endereço
@@ -336,6 +339,10 @@ BEGIN
            'situacao', p.situacao, 'rodada_atual', p.rodada_atual, 'proxima_rodada', p.proxima_rodada,
            'operador_aberto', (SELECT u.nome FROM public.usuario u WHERE u.id = p.operador_aberto_id),
            'aberto_em', p.aberto_em,
+           'aberto_por_mim', p.operador_aberto_id IS NOT NULL AND p.operador_aberto_id = (v_ctx->>'usuario_id')::uuid,
+           'partes_abertas', CASE WHEN p.rodada_aberta_id IS NOT NULL THEN
+                               (SELECT count(*) FROM public.inventario_contagem_parte cp
+                                 WHERE cp.rodada_id = p.rodada_aberta_id AND cp.desfeita_em IS NULL) END,
            'operadores', (SELECT coalesce(jsonb_agg(u.nome ORDER BY u.nome), '[]'::jsonb) FROM public.usuario u WHERE u.id = ANY (p.operadores)),
            'itens', p.itens, 'itens_divergentes', p.itens_divergentes, 'itens_pendentes', p.itens_pendentes,
            'ultimo_fechamento', p.ultimo_fechamento,
@@ -536,15 +543,15 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $
 DECLARE
   v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_inv record; v_sit record; v_r jsonb; v_rotulo text; v_n integer;
   v_acao text := upper(btrim(coalesce(p_acao, ''))); v_motivo text := btrim(coalesce(p_motivo, ''));
-  v_voltou boolean := false;
+  v_voltou boolean := false; v_aceitos integer := 0; v_proprio boolean; v_final text; t record;
 BEGIN
   v_ctx := public._fn_inventario_contexto_acao('supervisao');
   IF NOT (v_ctx->>'sucesso')::boolean THEN RETURN v_ctx; END IF;
   v_tenant := (v_ctx->>'tenant_id')::uuid;
   v_usuario := (v_ctx->>'usuario_id')::uuid;
 
-  IF v_acao NOT IN ('FECHAR', 'DESCARTAR', 'REABRIR') THEN
-    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ACAO_INVALIDA', 'mensagem', 'Use FECHAR, DESCARTAR ou REABRIR.');
+  IF v_acao NOT IN ('FECHAR', 'FECHAR_ACEITAR', 'DESCARTAR', 'REABRIR') THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ACAO_INVALIDA', 'mensagem', 'Use FECHAR, FECHAR_ACEITAR, DESCARTAR ou REABRIR.');
   END IF;
   SELECT * INTO v_inv FROM public.inventario WHERE id = p_inventario_id AND tenant_id = v_tenant FOR UPDATE;
   IF NOT FOUND THEN
@@ -557,20 +564,39 @@ BEGIN
     RETURN jsonb_build_object('sucesso', false, 'codigo', 'INVENTARIO_STATUS_INVALIDO',
       'mensagem', format('O inventário não aceita esta ação neste status (%s).', v_inv.status));
   END IF;
-  IF length(v_motivo) < 5 THEN
-    RETURN jsonb_build_object('sucesso', false, 'codigo', 'MOTIVO_OBRIGATORIO', 'mensagem', 'Descreva o motivo (mínimo de 5 caracteres).');
-  END IF;
   v_rotulo := public._fn_inv_end_rotulo(p_endereco_id);
   SELECT * INTO v_sit FROM public._fn_inv_end_enderecos(v_tenant, p_inventario_id, p_endereco_id);
+  -- Fechar a própria contagem não pede motivo (é o mesmo que o operador fechar no coletor);
+  -- fechar a de outro operador, descartar, reabrir e aceitar pedem.
+  v_proprio := v_sit.situacao = 'ABERTO' AND v_sit.operador_aberto_id = v_usuario;
+  IF length(v_motivo) < 5 AND NOT (v_acao = 'FECHAR' AND v_proprio) THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'MOTIVO_OBRIGATORIO', 'mensagem', 'Descreva o motivo (mínimo de 5 caracteres).');
+  END IF;
 
-  IF v_acao IN ('FECHAR', 'DESCARTAR') THEN
+  IF v_acao IN ('FECHAR', 'FECHAR_ACEITAR', 'DESCARTAR') THEN
     IF v_sit.situacao IS DISTINCT FROM 'ABERTO' THEN
       RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_NAO_ABERTO',
         'mensagem', format('O endereço %s não está aberto para contagem.', v_rotulo));
     END IF;
-    IF v_acao = 'FECHAR' THEN
-      v_r := public._fn_inv_end_fechar_rodada(v_tenant, v_sit.rodada_aberta_id, v_usuario, 'SUPERVISOR', v_motivo);
+    IF v_acao IN ('FECHAR', 'FECHAR_ACEITAR') THEN
+      v_r := public._fn_inv_end_fechar_rodada(v_tenant, v_sit.rodada_aberta_id, v_usuario,
+                                              CASE WHEN v_proprio THEN 'OPERADOR' ELSE 'SUPERVISOR' END,
+                                              nullif(v_motivo, ''));
       IF NOT (v_r->>'sucesso')::boolean THEN RETURN v_r; END IF;
+      -- Aceitar já: só o que a regra mandou para o supervisor (nunca pula a recontagem da contagem × contagem)
+      IF v_acao = 'FECHAR_ACEITAR' AND v_r->>'situacao' = 'EM_APURACAO' THEN
+        FOR t IN SELECT tr.id FROM public.inventario_endereco_item i
+                   JOIN public.tarefa tr ON tr.id = i.tarefa_id
+                  WHERE i.inventario_id = p_inventario_id AND i.endereco_id = p_endereco_id
+                    AND i.substituido_em IS NULL AND tr.status = 'DIVERGENTE'
+                  FOR UPDATE OF tr LOOP
+          PERFORM public._fn_inv_end_aceitar_item(v_tenant, t.id, v_usuario);
+          v_aceitos := v_aceitos + 1;
+        END LOOP;
+        PERFORM public._fn_inv_end_liberar(v_tenant, p_inventario_id, p_endereco_id);
+      END IF;
+      SELECT s.situacao INTO v_final FROM public._fn_inv_end_enderecos(v_tenant, p_inventario_id, p_endereco_id) s;
+      v_r := v_r || jsonb_build_object('situacao', v_final, 'itens_aceitos', v_aceitos);
     ELSE
       PERFORM public._fn_inv_end_descartar_rodada(v_tenant, v_sit.rodada_aberta_id, v_usuario, v_motivo);
       v_r := jsonb_build_object('rodada', v_sit.rodada_atual);
@@ -598,16 +624,107 @@ BEGIN
   END IF;
 
   INSERT INTO public.inventario_evento (tenant_id, inventario_id, evento, usuario_id, motivo, dados)
-  VALUES (v_tenant, p_inventario_id, 'ENDERECO_SUPERVISOR', v_usuario, v_motivo,
-          jsonb_build_object('acao', v_acao, 'endereco_id', p_endereco_id, 'endereco', v_rotulo) || coalesce(v_r - 'sucesso' - 'codigo', '{}'::jsonb));
+  VALUES (v_tenant, p_inventario_id, 'ENDERECO_SUPERVISOR', v_usuario, nullif(v_motivo, ''),
+          jsonb_build_object('acao', v_acao, 'endereco_id', p_endereco_id, 'endereco', v_rotulo, 'propria_contagem', coalesce(v_proprio, false))
+          || coalesce(v_r - 'sucesso' - 'codigo', '{}'::jsonb));
 
   RETURN jsonb_build_object('sucesso', true, 'codigo', 'ENDERECO_' || v_acao,
-    'mensagem', CASE v_acao
-                  WHEN 'FECHAR' THEN format('Endereço %s fechado pelo supervisor.', v_rotulo)
-                  WHEN 'DESCARTAR' THEN format('Contagem aberta do endereço %s descartada. O endereço pode ser contado de novo.', v_rotulo)
+    'mensagem', CASE
+                  WHEN v_acao IN ('FECHAR', 'FECHAR_ACEITAR') THEN
+                    format('Endereço %s fechado%s.', v_rotulo, CASE WHEN v_proprio THEN '' ELSE ' pelo supervisor' END)
+                    || CASE v_final
+                         WHEN 'CONCLUIDO' THEN CASE WHEN v_aceitos > 0 THEN format(' %s item(ns) aceitos e estoque ajustado.', v_aceitos)
+                                                    ELSE ' Contagem concluída.' END
+                         WHEN 'EM_APURACAO' THEN ' A diferença ficou com o supervisor.'
+                         WHEN 'AGUARDANDO_RECONTAGEM' THEN ' Ele vai para recontagem.'
+                         ELSE '' END
+                  WHEN v_acao = 'DESCARTAR' THEN format('Contagem aberta do endereço %s descartada. O endereço pode ser contado de novo.', v_rotulo)
                   ELSE format('Endereço %s reaberto. A próxima contagem começa do zero e o valor dela é que vale.%s', v_rotulo,
                               CASE WHEN v_voltou THEN ' O inventário voltou para contagem.' ELSE '' END) END,
     'dados', coalesce(v_r, '{}'::jsonb) || jsonb_build_object('inventario_voltou_para_contagem', v_voltou));
+END $function$;
+
+-- ---------------------------------------------------------------------
+-- O supervisor abre um endereço na web com o próprio usuário (mesma regra do coletor).
+-- p_abrir = false só confere: devolve o endereço, a situação e o saldo, sem abrir nada.
+CREATE OR REPLACE FUNCTION public.rpc_inventario_endereco_supervisor_abrir(
+  p_inventario_id uuid, p_endereco_codigo numeric, p_abrir boolean DEFAULT true)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $function$
+DECLARE
+  v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_inv record; v_end record; v_sit record; v_saldo record;
+  v_r jsonb; v_info jsonb; v_rotulo text;
+BEGIN
+  v_ctx := public._fn_inventario_contexto_acao('supervisao');
+  IF NOT (v_ctx->>'sucesso')::boolean THEN RETURN v_ctx; END IF;
+  v_tenant := (v_ctx->>'tenant_id')::uuid;
+  v_usuario := (v_ctx->>'usuario_id')::uuid;
+
+  SELECT * INTO v_inv FROM public.inventario WHERE id = p_inventario_id AND tenant_id = v_tenant;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'INVENTARIO_NAO_ENCONTRADO', 'mensagem', 'Inventário não encontrado.');
+  END IF;
+  IF v_inv.modalidade_apuracao IS NULL THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'CONTAGEM_LIVRE', 'mensagem', 'Este inventário não é contado por endereço.');
+  END IF;
+  IF v_inv.status = 'EM_APURACAO' THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'CONTAGEM_ENCERRADA',
+      'mensagem', 'A contagem está encerrada. Use Retomar contagem para abrir endereços de novo.');
+  END IF;
+  IF p_endereco_codigo IS NULL THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_NAO_ENCONTRADO', 'mensagem', 'Digite o código do endereço.');
+  END IF;
+
+  SELECT e.id, e.codigo_endereco, e.descricao, e.ativo, e.armazem_id INTO v_end
+    FROM public.endereco e
+   WHERE e.tenant_id = v_tenant AND e.codigo_endereco = p_endereco_codigo
+   ORDER BY (e.armazem_id = v_inv.armazem_id) DESC, e.ativo DESC
+   LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_NAO_ENCONTRADO',
+      'mensagem', format('Não existe endereço com o código %s. Confira o código no cadastro de endereços.', p_endereco_codigo));
+  END IF;
+  IF v_end.armazem_id IS DISTINCT FROM v_inv.armazem_id THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_OUTRO_ARMAZEM',
+      'mensagem', format('O endereço %s é de outro armazém. Este inventário só conta o armazém dele.', p_endereco_codigo));
+  END IF;
+  IF NOT v_end.ativo THEN
+    RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_INATIVO',
+      'mensagem', format('O endereço %s está inativo. Ative o endereço no cadastro para contar.', p_endereco_codigo));
+  END IF;
+  v_rotulo := coalesce(nullif(btrim(v_end.descricao), ''), v_end.codigo_endereco::text);
+
+  SELECT * INTO v_sit FROM public._fn_inv_end_enderecos(v_tenant, p_inventario_id, v_end.id);
+  SELECT count(DISTINCT eg.produto_id) AS produtos, coalesce(sum(eg.quantidade_total), 0) AS quantidade INTO v_saldo
+    FROM public.estoque_geral eg
+   WHERE eg.tenant_id = v_tenant AND eg.empresa_id = v_inv.empresa_id AND eg.endereco_id = v_end.id AND eg.quantidade_total > 0;
+  v_info := jsonb_build_object(
+    'endereco', jsonb_build_object('id', v_end.id, 'codigo', v_end.codigo_endereco, 'descricao', v_end.descricao, 'rotulo', v_rotulo),
+    'situacao', coalesce(v_sit.situacao, 'NAO_CONTADO'),
+    'operador_aberto', (SELECT u.nome FROM public.usuario u WHERE u.id = v_sit.operador_aberto_id),
+    'aberto_por_mim', v_sit.operador_aberto_id IS NOT DISTINCT FROM v_usuario AND v_sit.operador_aberto_id IS NOT NULL,
+    'saldo_produtos', v_saldo.produtos, 'saldo_quantidade', v_saldo.quantidade);
+
+  IF NOT coalesce(p_abrir, true) THEN
+    RETURN jsonb_build_object('sucesso', true, 'codigo', 'ENDERECO_CONFERIDO',
+      'mensagem', format('Endereço %s encontrado.', v_rotulo), 'dados', v_info);
+  END IF;
+
+  v_r := public._fn_inv_end_abrir_rodada(v_tenant, v_usuario, p_inventario_id, p_endereco_codigo);
+  IF NOT (v_r->>'sucesso')::boolean THEN
+    RETURN v_r || jsonb_build_object('dados', coalesce(v_r->'dados', '{}'::jsonb) || v_info);
+  END IF;
+  IF v_r->>'codigo' = 'ENDERECO_ABERTO' THEN
+    INSERT INTO public.inventario_evento (tenant_id, inventario_id, evento, usuario_id, motivo, dados)
+    VALUES (v_tenant, p_inventario_id, 'ENDERECO_SUPERVISOR', v_usuario, NULL,
+            jsonb_build_object('acao', 'ABRIR', 'endereco_id', v_end.id, 'endereco', v_rotulo,
+                               'rodada_id', v_r->'dados'->>'rodada_id', 'rodada', (v_r->'dados'->>'rodada')::integer));
+  END IF;
+  RETURN jsonb_build_object('sucesso', true, 'codigo', v_r->>'codigo',
+    'mensagem', CASE WHEN v_r->>'codigo' = 'ENDERECO_JA_ABERTO'
+                     THEN format('O endereço %s já está aberto com você.', v_rotulo)
+                     ELSE format('Endereço %s aberto com o seu usuário (%sª contagem). Leia os produtos no coletor ou feche aqui; o que não for lido conta como zero.',
+                                 v_rotulo, v_r->'dados'->>'rodada') END,
+    'dados', v_r->'dados' || v_info);
 END $function$;
 
 -- ---------------------------------------------------------------------
@@ -663,6 +780,7 @@ BEGIN
     'public.rpc_inventario_apuracao_endereco(uuid,uuid)',
     'public.rpc_inventario_apuracao_decidir(uuid,text,text,uuid[])',
     'public.rpc_inventario_endereco_supervisor(uuid,uuid,text,text)',
+    'public.rpc_inventario_endereco_supervisor_abrir(uuid,numeric,boolean)',
     'public.rpc_inventario_config_recontagem(uuid,boolean,text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', f);

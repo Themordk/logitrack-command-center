@@ -4,6 +4,8 @@
 --   rpc_coletor_inventario_enderecos_situacao  o que o operador tem aberto, totais e recontagens
 --   rpc_coletor_inventario_endereco_abrir      abre um endereço (um operador por endereço,
 --                                              um endereço aberto por operador)
+--                                              (regra em _fn_inv_end_abrir_rodada, a mesma
+--                                              usada pelo supervisor na web)
 --   rpc_coletor_inventario_endereco_parte      registra uma leitura (aceita fila sem sinal)
 --   rpc_coletor_inventario_endereco_desfazer_parte
 --   rpc_coletor_inventario_endereco_resumo     o que foi lido no endereço aberto (sem saldo)
@@ -82,25 +84,14 @@ BEGIN
 END $function$;
 
 -- ---------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.rpc_coletor_inventario_endereco_abrir(
-  p_inventario_id uuid, p_endereco_codigo numeric, p_id_operacao uuid DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public._fn_inv_end_abrir_rodada(
+  p_tenant_id uuid, p_usuario_id uuid, p_inventario_id uuid, p_endereco_codigo numeric)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $function$
 DECLARE
-  v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_inv record; v_end record; v_minha record; v_sit record;
+  v_tenant uuid := p_tenant_id; v_usuario uuid := p_usuario_id;
+  v_inv record; v_end record; v_minha record; v_sit record;
   v_rodada integer; v_ciclo integer; v_id uuid; v_ret jsonb; v_rotulo text;
 BEGIN
-  v_ctx := public._fn_inventario_contexto(ARRAY['coletor.inventario:EXECUTE']);
-  IF NOT (v_ctx->>'sucesso')::boolean THEN RETURN v_ctx; END IF;
-  v_tenant := (v_ctx->>'tenant_id')::uuid;
-  v_usuario := (v_ctx->>'usuario_id')::uuid;
-
-  IF p_id_operacao IS NOT NULL THEN
-    PERFORM pg_advisory_xact_lock(hashtextextended('inventario_operacao:' || p_id_operacao::text, 0));
-    SELECT o.resultado INTO v_ret FROM public.inventario_operacao o
-     WHERE o.tenant_id = v_tenant AND o.id_operacao = p_id_operacao;
-    IF FOUND THEN RETURN v_ret || jsonb_build_object('reprocessado', true); END IF;
-  END IF;
-
   SELECT * INTO v_inv FROM public.inventario WHERE id = p_inventario_id AND tenant_id = v_tenant FOR SHARE;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('sucesso', false, 'codigo', 'INVENTARIO_NAO_ENCONTRADO', 'mensagem', 'Inventário não encontrado.');
@@ -186,14 +177,38 @@ BEGIN
     'dados', jsonb_build_object('rodada_id', v_id, 'rodada', v_rodada, 'ciclo', v_ciclo, 'recontagem', v_rodada > 1,
                                 'aberto_em', now(),
                                 'endereco', jsonb_build_object('id', v_end.id, 'codigo', v_end.codigo_endereco, 'descricao', v_end.descricao)));
-  IF p_id_operacao IS NOT NULL THEN
-    INSERT INTO public.inventario_operacao (tenant_id, id_operacao, origem, usuario_id, resultado)
-    VALUES (v_tenant, p_id_operacao, 'endereco_abrir', v_usuario, v_ret);
-  END IF;
   RETURN v_ret;
 EXCEPTION WHEN unique_violation THEN
   RETURN jsonb_build_object('sucesso', false, 'codigo', 'ENDERECO_EM_CONTAGEM',
     'mensagem', 'Este endereço acabou de ser aberto por outro operador. Escolha outro endereço.');
+END $function$;
+REVOKE ALL ON FUNCTION public._fn_inv_end_abrir_rodada(uuid, uuid, uuid, numeric) FROM PUBLIC, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.rpc_coletor_inventario_endereco_abrir(
+  p_inventario_id uuid, p_endereco_codigo numeric, p_id_operacao uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $function$
+DECLARE
+  v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_ret jsonb;
+BEGIN
+  v_ctx := public._fn_inventario_contexto(ARRAY['coletor.inventario:EXECUTE']);
+  IF NOT (v_ctx->>'sucesso')::boolean THEN RETURN v_ctx; END IF;
+  v_tenant := (v_ctx->>'tenant_id')::uuid;
+  v_usuario := (v_ctx->>'usuario_id')::uuid;
+
+  IF p_id_operacao IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('inventario_operacao:' || p_id_operacao::text, 0));
+    SELECT o.resultado INTO v_ret FROM public.inventario_operacao o
+     WHERE o.tenant_id = v_tenant AND o.id_operacao = p_id_operacao;
+    IF FOUND THEN RETURN v_ret || jsonb_build_object('reprocessado', true); END IF;
+  END IF;
+
+  v_ret := public._fn_inv_end_abrir_rodada(v_tenant, v_usuario, p_inventario_id, p_endereco_codigo);
+  IF (v_ret->>'sucesso')::boolean AND v_ret->>'codigo' = 'ENDERECO_ABERTO' AND p_id_operacao IS NOT NULL THEN
+    INSERT INTO public.inventario_operacao (tenant_id, id_operacao, origem, usuario_id, resultado)
+    VALUES (v_tenant, p_id_operacao, 'endereco_abrir', v_usuario, v_ret);
+  END IF;
+  RETURN v_ret;
 END $function$;
 
 -- ---------------------------------------------------------------------

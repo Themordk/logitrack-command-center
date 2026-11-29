@@ -23,6 +23,8 @@ import { ROTULO_ACAO, podeExecutarAcao } from "@/modules/inventario/inventarioSt
 import { AcaoInventarioDialog, TEXTO_RETOMAR_APURACAO } from "@/modules/inventario/components/AcaoInventarioDialog";
 import { MotivoAcaoDialog } from "@/modules/inventario/components/MotivoAcaoDialog";
 import { ApuracaoEnderecoSheet } from "@/modules/inventario/components/ApuracaoEnderecoSheet";
+import { AbrirEnderecoSupervisorDialog } from "@/modules/inventario/components/AbrirEnderecoSupervisorDialog";
+import { FecharMinhaContagemDialog, type ContagemPropria } from "@/modules/inventario/components/FecharMinhaContagemDialog";
 import {
   MODALIDADE_ROTULO, SITUACAO_ENDERECO, TAMANHO_PAGINA_APURACAO, TEXTO_ACAO_ENDERECO, alterarMesmoOperador,
   apuracaoKeys, encerrarContagem, executarAcaoEndereco, fetchApuracao, podeEncerrarContagem, podeSupervisionar,
@@ -61,6 +63,8 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
   const [acaoStatus, setAcaoStatus] = useState<AcaoStatusInventario | null>(null);
   const [confirmarEncerrar, setConfirmarEncerrar] = useState(false);
   const [trocarMesmoOperador, setTrocarMesmoOperador] = useState(false);
+  const [abrirEndereco, setAbrirEndereco] = useState(false);
+  const [fecharMinha, setFecharMinha] = useState<ContagemPropria | null>(null);
 
   useEffect(() => { setPagina(1); }, [situacao, buscaDeb]);
 
@@ -89,6 +93,8 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
   const statusInv = inv ? STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const } : null;
   const emContagem = !!inv && ABERTO_PARA_CONTAGEM.includes(inv.status);
   const emApuracao = inv?.status === "EM_APURACAO";
+  // Abrir endereço só com o inventário recebendo contagem (pausado não abre)
+  const recebendoContagem = inv?.status === "EM_CONTAGEM" || inv?.status === "AGUARDANDO_RECONTAGEM";
   const inventarioAberto = !!inv && (emContagem || emApuracao);
 
   const recarregar = () => {
@@ -102,10 +108,16 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
     if (!supervisor || !inventarioAberto) return null;
     const rotulo = rotuloEnderecoApuracao(e);
     const menu: { a: AcaoEndereco; texto: string }[] = [];
-    if (e.pode_fechar) menu.push({ a: "FECHAR", texto: "Fechar pelo operador" }, { a: "DESCARTAR", texto: "Descartar contagem aberta" });
+    if (e.pode_fechar && !e.aberto_por_mim) menu.push({ a: "FECHAR", texto: "Fechar pelo operador" });
+    if (e.pode_fechar) menu.push({ a: "DESCARTAR", texto: "Descartar contagem aberta" });
     if (e.pode_reabrir) menu.push({ a: "REABRIR", texto: "Reabrir endereço" });
     return (
       <div className="flex items-center justify-end gap-1" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
+        {e.pode_fechar && e.aberto_por_mim && (
+          <Button size="sm" variant="ghost" onClick={() => setFecharMinha({ enderecoId: e.endereco_id, rotulo, partes: e.partes_abertas ?? 0 })}>
+            Fechar
+          </Button>
+        )}
         {e.pode_recontar && <Button size="sm" variant="ghost" onClick={() => pedirAcao("RECONTAR", [e.endereco_id], rotulo)}>Recontar</Button>}
         {e.pode_aceitar && <Button size="sm" variant="ghost" onClick={() => pedirAcao("ACEITAR", [e.endereco_id], rotulo)}>Aceitar</Button>}
         {menu.length > 0 && (
@@ -133,7 +145,8 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
     e.situacao === "AGUARDANDO_RECONTAGEM" && e.proxima_rodada ? `Próxima: ${e.proxima_rodada}ª` : e.rodada_atual ? `${e.rodada_atual}ª` : "—";
 
   const operadoresTexto = (e: ApuracaoEndereco) =>
-    e.situacao === "ABERTO" && e.operador_aberto ? `Com ${e.operador_aberto}` : e.operadores.join(", ") || "—";
+    e.situacao === "ABERTO" && e.aberto_por_mim ? "Com você"
+      : e.situacao === "ABERTO" && e.operador_aberto ? `Com ${e.operador_aberto}` : e.operadores.join(", ") || "—";
 
   const filtrarPor = (s: SituacaoEndereco) => setSituacao((atual) => (atual === s ? "" : s));
 
@@ -168,6 +181,9 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
               <Button size="sm" variant="outline" onClick={() => pedirAcao("RECONTAR", null, "todos os endereços com o supervisor")}>
                 Recontar divergentes
               </Button>
+            )}
+            {supervisor && recebendoContagem && (
+              <Button size="sm" variant="outline" onClick={() => setAbrirEndereco(true)}>Abrir endereço</Button>
             )}
             {emContagem && podeEncerrarContagem(can) && (
               <Button size="sm" onClick={() => setConfirmarEncerrar(true)}>Encerrar contagem</Button>
@@ -341,7 +357,11 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
         enderecoId={aberto}
         podeAgir={supervisor && inventarioAberto}
         onClose={() => setAberto(null)}
-        onAcao={(a, id, rotulo) => pedirAcao(a, [id], rotulo)}
+        onAcao={(a, id, rotulo) => {
+          const linha = enderecos.find((x) => x.endereco_id === id);
+          if (a === "FECHAR" && linha?.aberto_por_mim) setFecharMinha({ enderecoId: id, rotulo, partes: linha.partes_abertas ?? 0 });
+          else pedirAcao(a, [id], rotulo);
+        }}
         onAlterou={recarregar}
       />
 
@@ -402,6 +422,20 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
         }}
       />
 
+      <AbrirEnderecoSupervisorDialog
+        open={abrirEndereco}
+        inventarioId={inventarioId}
+        onClose={() => setAbrirEndereco(false)}
+        onAberto={(mensagem) => { toast.success(mensagem); recarregar(); }}
+      />
+
+      <FecharMinhaContagemDialog
+        inventarioId={inventarioId}
+        alvo={fecharMinha}
+        onClose={() => setFecharMinha(null)}
+        onConcluido={(mensagem) => { toast.success(mensagem); recarregar(); }}
+      />
+
       <AcaoInventarioDialog
         inventario={acaoStatus ? { id: inventarioId, numero: numeroInventario } : null}
         acao={acaoStatus}
@@ -417,6 +451,6 @@ function Vazio({ filtrado }: { filtrado: boolean }) {
   return filtrado ? (
     <EmptyState title="Nenhum endereço com esses filtros." description="Mude a situação ou a busca." />
   ) : (
-    <EmptyState title="Nenhum endereço contado ainda." description="Os endereços aparecem aqui quando um operador abre o primeiro endereço no coletor." />
+    <EmptyState title="Nenhum endereço contado ainda." description="Os endereços aparecem aqui quando um operador abre um endereço no coletor ou quando você usa Abrir endereço." />
   );
 }

@@ -3,7 +3,8 @@
  *
  * Fonte única: rpc_inventario_apuracao (lista, cards, filtros e página no servidor),
  * rpc_inventario_apuracao_endereco (rodadas, itens e partes), rpc_inventario_apuracao_decidir
- * (aceitar / recontar), rpc_inventario_endereco_supervisor (fechar / descartar / reabrir),
+ * (aceitar / recontar), rpc_inventario_endereco_supervisor (fechar / fechar e aceitar / descartar /
+ * reabrir), rpc_inventario_endereco_supervisor_abrir (o supervisor confere o código e abre com o próprio usuário),
  * rpc_inventario_config_recontagem e rpc_inventario_encerrar_contagem. A tela não recalcula
  * situação, diferença nem tolerância.
  */
@@ -39,6 +40,10 @@ export interface ApuracaoEndereco {
   proxima_rodada: number | null;
   operador_aberto: string | null;
   aberto_em: string | null;
+  /** A contagem aberta é do usuário logado (o supervisor abriu na web). */
+  aberto_por_mim?: boolean;
+  /** Leituras válidas na contagem aberta (null quando não há contagem aberta). */
+  partes_abertas?: number | null;
   operadores: string[];
   itens: number;
   itens_divergentes: number;
@@ -171,7 +176,7 @@ export const STATUS_RODADA: Record<RodadaDetalhe["status"], { rotulo: string; to
   SUBSTITUIDO: { rotulo: "Substituída", tom: "neutral" },
 };
 
-export type AcaoEndereco = "ACEITAR" | "RECONTAR" | "FECHAR" | "DESCARTAR" | "REABRIR";
+export type AcaoEndereco = "ACEITAR" | "RECONTAR" | "FECHAR" | "FECHAR_ACEITAR" | "DESCARTAR" | "REABRIR";
 
 export const TEXTO_ACAO_ENDERECO: Record<AcaoEndereco, { titulo: string; corpo: string; botao: string; destrutiva?: boolean }> = {
   ACEITAR: {
@@ -188,6 +193,11 @@ export const TEXTO_ACAO_ENDERECO: Record<AcaoEndereco, { titulo: string; corpo: 
     titulo: "Fechar endereço pelo operador",
     corpo: "Fecha a contagem aberta com o que já foi lido. Produto com saldo que não foi lido conta como zero.",
     botao: "Fechar endereço",
+  },
+  FECHAR_ACEITAR: {
+    titulo: "Fechar e aceitar",
+    corpo: "Fecha a contagem e o que foi lido vira o saldo do endereço agora. Produto com saldo que não foi lido fica com zero.",
+    botao: "Fechar e aceitar",
   },
   DESCARTAR: {
     titulo: "Descartar contagem aberta",
@@ -246,6 +256,45 @@ export function executarAcaoEndereco(inventarioId: string, acao: AcaoEndereco, m
   }
   return chamar("rpc_inventario_endereco_supervisor", {
     p_inventario_id: inventarioId, p_endereco_id: enderecoIds?.[0], p_acao: acao, p_motivo: motivo.trim(),
+  });
+}
+
+/** Endereço conferido pelo supervisor antes de abrir (rpc_inventario_endereco_supervisor_abrir, p_abrir = false). */
+export interface ConferenciaEndereco {
+  endereco: { id: string; codigo: number; descricao: string | null; rotulo: string };
+  situacao: SituacaoEndereco | "NAO_CONTADO";
+  operador_aberto: string | null;
+  aberto_por_mim: boolean;
+  saldo_produtos: number;
+  saldo_quantidade: number;
+  rodada_id?: string;
+  rodada?: number;
+}
+
+/** Só dígitos: o código do endereço é numérico (endereco.codigo_endereco). */
+export function lerCodigoEndereco(texto: string): number | null {
+  const limpo = texto.trim();
+  if (!/^\d{1,15}$/.test(limpo)) return null;
+  return Number(limpo);
+}
+
+export function conferirEnderecoSupervisor(inventarioId: string, codigo: number) {
+  return chamar<ConferenciaEndereco>("rpc_inventario_endereco_supervisor_abrir", {
+    p_inventario_id: inventarioId, p_endereco_codigo: codigo, p_abrir: false,
+  });
+}
+
+export function abrirEnderecoSupervisor(inventarioId: string, codigo: number) {
+  return chamar<ConferenciaEndereco>("rpc_inventario_endereco_supervisor_abrir", {
+    p_inventario_id: inventarioId, p_endereco_codigo: codigo, p_abrir: true,
+  });
+}
+
+/** Fechar a própria contagem: "só fechar" não pede motivo; "fechar e aceitar" pede. */
+export function fecharMinhaContagem(inventarioId: string, enderecoId: string, aceitar: boolean, motivo: string) {
+  return chamar<{ situacao: SituacaoEndereco; itens_aceitos: number }>("rpc_inventario_endereco_supervisor", {
+    p_inventario_id: inventarioId, p_endereco_id: enderecoId, p_acao: aceitar ? "FECHAR_ACEITAR" : "FECHAR",
+    p_motivo: motivo.trim() || null,
   });
 }
 
