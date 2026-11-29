@@ -5,11 +5,11 @@ import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
-import { usePodeCadastrarManual } from "@/lib/cadastroManual";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 
 export function RotasPage() {
   const { tenantId } = useTenant();
-  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.rotas");
+  const acoes = useAcoesCadastro("web.dados-mestres.rotas");
   const crud = useCrud({ table: "rotas", tenantId, orderBy: "descricao" });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -41,7 +41,9 @@ export function RotasPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
-        canCreate={podeCadastrarManual}
+        canCreate={acoes.criar}
+        canEdit={acoes.editar}
+        canDelete={acoes.excluir}
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Nova Rota"

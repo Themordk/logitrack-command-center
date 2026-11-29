@@ -16,7 +16,7 @@ import { ImportarPedidoSaidaModal } from "@/components/erp/ImportarPedidoSaidaMo
 import { ExcluirDocumentosModal } from "@/components/documentos/ExcluirDocumentosModal";
 import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { parseError } from "@/lib/errorMapper";
-import { usePodeCadastrarManual } from "@/lib/cadastroManual";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 import { Button } from "@/components/ui/button";
 
 
@@ -36,7 +36,7 @@ interface DocSaida {
 
 export function SaidasPage() {
   const { tenantId, empresaId, armazemId, usuarioId, empresaVersion } = useTenant();
-  const podeCadastrarManual = usePodeCadastrarManual("web.atividades.saidas");
+  const acoes = useAcoesCadastro("web.atividades.saidas");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -288,16 +288,18 @@ export function SaidasPage() {
                 <RefreshCcw size={14} className={refreshState === "loading" ? "animate-spin" : ""} />
                 Atualizar Dados
               </button>
-              {podeCadastrarManual && (
+              {acoes.criar && (
                 <Button variant="outline" size="sm" onClick={() => setShowCadastro(true)}>
                   <Plus className="h-4 w-4" aria-hidden />
                   Novo documento
                 </Button>
               )}
               <BotaoImportarERP evento="importar.documento_saida" onClick={() => setImportOpen(true)} />
-              <button onClick={() => setShowExcluir(true)} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                <Trash2 size={14} /> Excluir Selecionados ({selected.size})
-              </button>
+              {acoes.excluir && (
+                <button onClick={() => setShowExcluir(true)} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                  <Trash2 size={14} /> Excluir Selecionados ({selected.size})
+                </button>
+              )}
               <button onClick={openModal} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                 <Truck size={14} /> Gerar Onda ({selected.size})
               </button>
