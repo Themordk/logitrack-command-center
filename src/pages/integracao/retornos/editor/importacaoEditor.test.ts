@@ -55,7 +55,7 @@ describe("nós do Importar do ERP", () => {
 
   it("config inicial e saída do Gravar", () => {
     expect(configInicial("logica.confirmar_usuario", [])).toMatchObject({ expira_minutos: 15 });
-    expect(configInicial("acao.gravar_logitrack", [])).toEqual({});
+    expect(configInicial("acao.gravar_logitrack", [])).toEqual({ modo: "campos", campos: [] });
     expect(geraSaida("acao.gravar_logitrack")).toBe(true);
     expect(geraSaida("logica.confirmar_usuario")).toBe(false);
   });

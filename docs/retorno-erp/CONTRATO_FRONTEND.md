@@ -434,3 +434,11 @@ Erros novos para o `errorMapper` (códigos mais longos antes dos prefixos):
 - Botão: `useImportacaoFluxo(evento, aberto)` + `ImportarViaFluxoConteudo` dentro de `ImportarDoERPModal` (config `evento`), `ImportarNfeChaveModal` e `ImportarPedidoSaidaModal`. Tipos de Entrada e Tipos de Saída ganharam o botão (`entidade: "somente_fluxo"`); Subgrupos e Rotas só redirecionam quando não há fluxo.
 - Editor: grupos Estoque e Importar do ERP (Novo fluxo e gatilho; importação só imediato), formulários `FormImportacao`, Testar com "Código no ERP" (`importacao_testar`), contexto vazio por entidade, saída do Gravar em `saidasAnteriores`.
 - Cadastro de Setores: campo `codigo_erp`.
+
+### 6.7 Gravar no LogiTrack com os campos do cadastro (29/11/2026)
+- **Fonte única:** a documentação da API (`integracao.api_doc` POST da rota do evento + `api_doc_enum`), a mesma do site para desenvolvedores. `integracao_retorno_importacao_contrato(p_evento)` devolve `{evento, rota, endpoint, documentado, doc_atualizado_em, campos[]}`; cada campo traz `nome, caminho, tipo, formato, descricao, obrigatorio, obrigatorio_importacao, obrigatorio_efetivo, padrao, valores[], lista, campos[]` (`itens[].lotes[].lote` vira árvore).
+- **Chaves opcionais em `api_doc.campos`:** `obrigatorio_importacao` (obrigatório só no botão; ex.: `tipo_controle`), `enum` (categoria de `api_doc_enum`), `padrao`.
+- **Config do nó:** `{ modo: "campos", campos: CampoMapeado[] }` (mesmo formato do Montar payload). `{ modo: "payload", corpo_de }` continua aceito.
+- **Publicar:** `GRAVAR_CAMPO_OBRIGATORIO` (um por campo, com `campo`) e `GRAVAR_SEM_CONTRATO`.
+- **Execução:** o dispatcher monta o corpo, tira os vazios (a API aplica os padrões) e recusa antes do POST se um obrigatório veio vazio (`resultado.campos_vazios`). Sem `previa_de`, o Confirmar mostra o corpo do Gravar.
+- **Tela:** `FormImportacao` (CamposDoCadastro) + `contratoGravar.ts` (regras espelhadas do dispatcher) + `useContratoImportacao`.

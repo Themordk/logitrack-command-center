@@ -152,7 +152,11 @@ export interface ConfigConfirmarUsuario {
   expira_minutos?: number;
 }
 export interface ConfigGravarLogitrack {
-  /** Id do nó payload que monta o corpo enviado à API do LogiTrack. */
+  /** "campos" = campos do cadastro vindos da documentação da API (padrão); "payload" = corpo pronto de um Montar payload. */
+  modo?: "campos" | "payload";
+  /** Mapeamento campo a campo (modo "campos"), no mesmo formato do Montar payload. */
+  campos?: CampoMapeado[];
+  /** Modo "payload": id do nó Montar payload; vazio = último payload montado. */
   corpo_de?: string;
 }
 

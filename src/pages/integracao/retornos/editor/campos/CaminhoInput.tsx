@@ -11,9 +11,11 @@ interface Props {
   className?: string;
   "aria-label"?: string;
   id?: string;
+  /** Campo obrigatório vazio: borda vermelha e aria-invalid. */
+  invalido?: boolean;
 }
 
-export function CaminhoInput({ value, onChange, placeholder = "ex.: documento.codigo_erp", className, id, ...rest }: Props) {
+export function CaminhoInput({ value, onChange, placeholder = "ex.: documento.codigo_erp", className, id, invalido, ...rest }: Props) {
   const { caminhos, somenteLeitura } = usePainel();
   const [aberto, setAberto] = useState(false);
   const [ativo, setAtivo] = useState(0);
@@ -31,6 +33,7 @@ export function CaminhoInput({ value, onChange, placeholder = "ex.: documento.co
           <Input
             id={id}
             aria-label={rest["aria-label"]}
+            aria-invalid={invalido || undefined}
             value={value}
             disabled={somenteLeitura}
             placeholder={placeholder}
@@ -47,7 +50,7 @@ export function CaminhoInput({ value, onChange, placeholder = "ex.: documento.co
               const c = e.dataTransfer.getData(MIME_CAMINHO);
               if (c) { e.preventDefault(); onChange(c); }
             }}
-            className="h-9 rounded-lg bg-secondary/40 font-mono text-xs leading-normal"
+            className={cn("h-9 rounded-lg bg-secondary/40 font-mono text-xs leading-normal", invalido && "border-danger focus-visible:ring-danger")}
           />
         </div>
       </PopoverTrigger>

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { ContratoImportacao } from "./editor/contratoGravar";
 import type {
   Catalogo, Combinador, Contexto, Definicao, Destino, DestinoEntrada, DispatcherBody,
   DispatcherExecutarResposta, DispatcherInterativoResposta, DispatcherTestarResposta, DocumentoRecente,
@@ -128,6 +129,9 @@ export const confirmarImportacao = (execucaoId: string) =>
   rpc<Importacao>("integracao_retorno_importacao_confirmar", { p_execucao_id: execucaoId });
 export const cancelarImportacao = (execucaoId: string) =>
   rpc<Importacao>("integracao_retorno_importacao_cancelar", { p_execucao_id: execucaoId });
+/** Campos do cadastro do botão (documentação da API: integracao.api_doc), usados pelo nó Gravar no LogiTrack. */
+export const contratoImportacao = (evento: EventoImportacao) =>
+  rpc<ContratoImportacao>("integracao_retorno_importacao_contrato", { p_evento: evento });
 /** Teste do editor: cria a execução de teste/simulação; depois chame invokeDispatcher({acao:"executar"}). */
 export const testarImportacao = (
   fluxoId: string, parametros: ParametrosImportacao, modo: "teste" | "simulacao", usarRascunho = true,

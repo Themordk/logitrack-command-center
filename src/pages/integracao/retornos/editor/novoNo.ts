@@ -89,7 +89,8 @@ export function configInicial(tipo: TipoNo, nodes: FluxoNode[], catalogo?: Catal
       return { titulo: "Falha no retorno ao ERP", mensagem: "Documento {{documento.numero}}: {{erro.mensagem}}", cor: "red" };
     case "logica.confirmar_usuario":
       return { titulo: "Confirmar importação", mensagem: "Confira os dados antes de gravar no LogiTrack.", expira_minutos: 15 };
-    case "acao.gravar_logitrack": return {};
+    // Os campos do cadastro entram quando o formulário abre e lê a documentação da API.
+    case "acao.gravar_logitrack": return { modo: "campos", campos: [] };
     case "gatilho.evento": return { evento: null, modo: "imediato", filtros: [] };
     case "gatilho.manual": return { entidade: "documento_saida", filtros: [] };
     default: return {};

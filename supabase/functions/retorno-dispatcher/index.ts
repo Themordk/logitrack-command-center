@@ -13,8 +13,8 @@
 // =============================================================================
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import {
-  avaliarFiltros, classificarFalhaOmie, criarMapa, Definicao, Destino, lerJsonSeguro, MapaItem, mascararRequisicao,
-  montarPayload, montarRequisicao, No, Obj, omieDetAlterado, omieItensCorte, omieParamRecebimento,
+  avaliarFiltros, CampoContrato, classificarFalhaOmie, criarMapa, Definicao, Destino, faltasNoCorpo, lerJsonSeguro,
+  limparVazios, MapaItem, mascararRequisicao, modoGravar, montarPayload, montarRequisicao, No, Obj, omieDetAlterado, omieItensCorte, omieParamRecebimento,
   omieParamTrocarEtapa, proximaTentativa, renderTemplate, statusRetentavel, truncar, urlPermitida,
   variaveisVaziasNoCaminho,
 } from "./motor.ts";
@@ -260,7 +260,12 @@ async function executarNo(
       const ate = new Date(Date.now() + minutos * 60_000);
       const previaDe = String(cfg.previa_de ?? "");
       const saidasObj = (estado.saidas as Obj) ?? {};
-      const previa = previaDe ? saidasObj[previaDe] : estado.ultimo_payload;
+      // 29/11: Gravar com os campos do cadastro monta o próprio corpo; a prévia mostra exatamente o que será gravado.
+      const gravar = (p.definicao?.nos ?? []).find((n) => n.tipo === "acao.gravar_logitrack");
+      const gravarCampos = gravar && modoGravar((gravar.config ?? {}) as Obj) === "campos";
+      const previa = previaDe && previaDe !== gravar?.id
+        ? saidasObj[previaDe]
+        : gravarCampos ? await corpoGravarCampos((gravar!.config ?? {}) as Obj, entrada, mapa) : estado.ultimo_payload;
       estado.previa = previa ?? null;
       estado.confirmacao = {
         no_id: no.id,
@@ -274,7 +279,7 @@ async function executarNo(
     }
 
     case "acao.gravar_logitrack":
-      return await executarGravar(sb, p, no, cfg, estado, semEfeitosNoWms, base);
+      return await executarGravar(sb, p, no, cfg, entrada, estado, mapa, semEfeitosNoWms, base);
 
     case "acao.atualizar_documento": {
       // S1: o nó declara o resultado da integração deste caminho; sem declaração, o banco deduz pelos envios.
@@ -311,21 +316,44 @@ async function executarNo(
 // "Gravar no LogiTrack": POST na própria API (integration-gateway) com a chave da conexão ERP
 // da empresa. Mesmo contrato, validação, idempotência e log da API pública.
 // ---------------------------------------------------------------------------
+/** Corpo do Gravar no modo "campos": mesmo motor do Montar payload, sem os campos vazios (a API aplica os padrões). */
+async function corpoGravarCampos(cfg: Obj, entrada: Obj, mapa: (d: string, v: unknown) => unknown): Promise<unknown> {
+  return limparVazios(await montarPayload({ modo: "mapeamento", campos: cfg.campos ?? [] }, entrada, mapa));
+}
+
 async function executarGravar(
-  sb: SupabaseClient, p: Pacote, no: No, cfg: Obj, estado: Obj, semEfeitosNoWms: boolean,
-  base: (extra: Partial<Passo>) => Passo,
+  sb: SupabaseClient, p: Pacote, no: No, cfg: Obj, entrada: Obj, estado: Obj, mapa: (d: string, v: unknown) => unknown,
+  semEfeitosNoWms: boolean, base: (extra: Partial<Passo>) => Passo,
 ): Promise<ResultadoNo> {
   const imp = (p.contexto?.importacao ?? {}) as Obj;
   const rota = String(imp.rota ?? "").replace(/^\/+/, "");
   if (!rota) return { tipo: "seguir", saida: "erro", passo: base({ status: "erro", saida: "erro", erro: "Este fluxo não é de um botão Importar do ERP (sem rota de gravação)." }) };
   const saidasObj = (estado.saidas as Obj) ?? {};
-  const corpo = cfg.corpo_de ? saidasObj[String(cfg.corpo_de)] : estado.ultimo_payload;
+  const porCampos = modoGravar(cfg) === "campos";
+  const corpo = porCampos
+    ? await corpoGravarCampos(cfg, entrada, mapa)
+    : cfg.corpo_de ? saidasObj[String(cfg.corpo_de)] : estado.ultimo_payload;
   const url = `${SUPABASE_URL}/functions/v1/${GATEWAY_SLUG}/${rota}`;
   const corpoTxt = JSON.stringify(corpo ?? null);
   const idem = `${p.id}:${no.id}`.slice(0, 100);
   const requestLog = { metodo: "POST", url, headers: { "Content-Type": "application/json", "x-api-key": "***", "Idempotency-Key": idem, "X-Request-Id": p.id }, corpo: truncar(corpoTxt, 20000) };
   if (corpo === null || corpo === undefined || typeof corpo !== "object") {
-    return { tipo: "seguir", saida: "erro", passo: base({ status: "erro", saida: "erro", request: requestLog, erro: "Nada para gravar: monte o registro com um nó Montar payload antes de Gravar no LogiTrack." }) };
+    return { tipo: "seguir", saida: "erro", passo: base({ status: "erro", saida: "erro", request: requestLog, erro: "Nada para gravar: preencha os campos do cadastro no nó Gravar no LogiTrack ou monte o registro com um Montar payload antes." }) };
+  }
+  if (porCampos) {
+    // Obrigatórios vindos da documentação da API (fonte única). Recusa antes do POST com o nome do campo.
+    const { data: contrato, error: errContrato } = await sb.rpc("integracao_retorno_importacao_contrato", { p_evento: String(imp.evento ?? "") });
+    if (errContrato) {
+      return { tipo: "seguir", saida: "erro", passo: base({ status: "erro", saida: "erro", request: requestLog, erro: `Não foi possível ler os campos do cadastro na documentação da API: ${errContrato.message}` }) };
+    }
+    const faltas = faltasNoCorpo(corpo, ((contrato as Obj | null)?.campos as CampoContrato[]) ?? []);
+    if (faltas.length) {
+      const lista = faltas.slice(0, 10).join(", ") + (faltas.length > 10 ? ` e mais ${faltas.length - 10}` : "");
+      return {
+        tipo: "seguir", saida: "erro",
+        passo: base({ status: "erro", saida: "erro", request: requestLog, resultado: { campos_vazios: faltas }, erro: `Campos obrigatórios vazios no registro: ${lista}. Confira se o ERP devolveu esses dados ou o mapeamento no nó Gravar no LogiTrack.` }),
+      };
+    }
   }
   if (semEfeitosNoWms) {
     return {
