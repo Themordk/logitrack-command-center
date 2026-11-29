@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -302,9 +304,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
               <div className="min-w-0">
                 <p className="font-mono text-heading-sm text-foreground">{produto.sku ?? produto.ean}</p>
                 {produto.descricao && <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{produto.descricao}</p>}
-                <p className="mt-1 text-body text-muted-foreground">
-                  Embalagem {produto.embalagem}{produto.fator > 1 ? ` · ${fmt(produto.fator)} UN cada` : ""}
-                </p>
+                {produto.fator <= 1 && <p className="mt-1 text-body text-muted-foreground">Embalagem {produto.embalagem}</p>}
               </div>
               {/* Ação terciária: trocar o produto lido (leitura errada) */}
               <button
@@ -316,8 +316,24 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 Trocar produto
               </button>
             </div>
+            {/* Embalagem com mais de 1 unidade: destaque de atenção para o operador não contar caixa como unidade */}
+            {produto.fator > 1 && (
+              <div role="alert" className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-heading-sm text-warning">
+                    Embalagem {produto.embalagem}: cada 1 = <span className="font-mono tabular-nums">{fmt(produto.fator)} UN</span>
+                  </p>
+                  <p className="mt-0.5 text-body text-foreground">
+                    Você leu o código da {produto.embalagem}, não o da unidade. Informe quantas {produto.embalagem} contou.
+                  </p>
+                </div>
+              </div>
+            )}
             <label className="flex flex-col gap-1">
-              <span className="text-body font-medium text-foreground">Quantidade em {produto.embalagem}</span>
+              <span className={cn("text-body font-medium", produto.fator > 1 ? "text-warning" : "text-foreground")}>
+                Quantidade em {produto.embalagem}
+              </span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -330,7 +346,9 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 className="h-14 w-full rounded-md border border-input bg-background text-center font-mono text-heading tabular-nums text-foreground outline-none focus:ring-2 focus:ring-ring"
               />
               {produto.fator > 1 && qtdValida && (
-                <span className="text-center text-body text-muted-foreground">= {fmt(qtd * produto.fator)} UN</span>
+                <span className="text-center font-mono text-heading-sm tabular-nums text-warning">
+                  {fmt(qtd)} {produto.embalagem} = {fmt(qtd * produto.fator)} UN
+                </span>
               )}
             </label>
             {pedeLote && (
