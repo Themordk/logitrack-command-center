@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { formatDate } from "@/utils/dateTime";
 import { Loader2, ArrowDownToLine, ShieldAlert, Eye, Ban, ChevronLeft, ChevronRight } from "lucide-react";
 import { parseError } from "@/lib/errorMapper";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 
 interface Abastecimento {
@@ -55,6 +56,7 @@ interface AbastecimentoPageProps {
 
 export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
   const { tenantId, empresaId } = useTenant();
+  const pode = usePodeExecutar();
   const todayStr = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" });
   const [filterDateFrom, setFilterDateFrom] = useState(todayStr);
   const [filterDateTo, setFilterDateTo] = useState(todayStr);
@@ -128,10 +130,7 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
   };
 
   const handleCancelar = async (id: string) => {
-    const { error } = await (supabase as any)
-      .from("abastecimento")
-      .update({ status: "CANCELADO" })
-      .eq("id", id);
+    const { error } = await (supabase as any).rpc("rpc_abastecimento_cancelar", { p_abastecimento_id: id });
     if (error) { toast.error(parseError(error, "abastecimento-page").title); return; }
     toast.success("Abastecimento cancelado");
     fetchData();
@@ -150,16 +149,18 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
           <h1 className="text-2xl font-bold text-foreground">Abastecimento</h1>
           <p className="text-sm text-muted-foreground">Geração e acompanhamento de abastecimento Pulmão → Picking</p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => openGerarModal("PREVENTIVO")} className="gap-2">
-            <ShieldAlert size={16} />
-            Gerar Preventivo
-          </Button>
-          <Button onClick={() => openGerarModal("CORRETIVO")} variant="secondary" className="gap-2">
-            <ArrowDownToLine size={16} />
-            Gerar Corretivo
-          </Button>
-        </div>
+        {pode(ACAO.abastecimentoGerar) && (
+          <div className="flex gap-2">
+            <Button onClick={() => openGerarModal("PREVENTIVO")} className="gap-2">
+              <ShieldAlert size={16} />
+              Gerar Preventivo
+            </Button>
+            <Button onClick={() => openGerarModal("CORRETIVO")} variant="secondary" className="gap-2">
+              <ArrowDownToLine size={16} />
+              Gerar Corretivo
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -233,7 +234,7 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
                       <Button size="sm" variant="ghost" onClick={() => handleVerTarefas(row.id)} title="Ver tarefas">
                         <Eye size={14} />
                       </Button>
-                      {row.status === "GERADO" && (
+                      {row.status === "GERADO" && pode(ACAO.abastecimentoCancelar) && (
                         <Button size="sm" variant="ghost" onClick={() => handleCancelar(row.id)} title="Cancelar">
                           <Ban size={14} className="text-destructive" />
                         </Button>

@@ -8,6 +8,9 @@ import { Loader2, ChevronLeft, ChevronRight, Search, Plus, Eye, MoreHorizontal, 
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/utils/dateTime";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
+import { Button } from "@/components/ui/button";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
 
 
@@ -53,6 +56,8 @@ interface Props { onNavigate: (path: string) => void; }
 
 export function InventarioPage({ onNavigate }: Props) {
   const { tenantId, usuarioId, empresaId, armazemId } = useTenant();
+  const pode = usePodeExecutar();
+  const { can } = usePermissions();
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -145,10 +150,10 @@ export function InventarioPage({ onNavigate }: Props) {
           throw new Error(rpcResult.mensagem || "Erro ao finalizar o inventário.");
         }
       } else {
-        const { error } = await (supabase as any)
-          .from("inventario")
-          .update({ status: newStatus })
-          .eq("id", invId);
+        const { error } = await (supabase as any).rpc("rpc_inventario_liberar_ou_pausar", {
+          p_inventario_id: invId,
+          p_status: newStatus,
+        });
         if (error) throw error;
       }
       toast.success(`Inventário ${label} com sucesso!`);
@@ -169,10 +174,12 @@ export function InventarioPage({ onNavigate }: Props) {
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between">
         <h1 className="text-lg font-bold text-foreground">Inventários</h1>
-        <button onClick={() => onNavigate("/atividades/inventario/novo")} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors">
-          <Plus size={16} />
-          Novo Inventário
-        </button>
+        {can("web.atividades.inventario", "CREATE") && (
+          <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
+            <Plus className="h-4 w-4" aria-hidden />
+            Novo inventário
+          </Button>
+        )}
       </div>
 
       {/* Filters */}
@@ -280,35 +287,43 @@ export function InventarioPage({ onNavigate }: Props) {
                               <button onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)} className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center" title="Visualizar">
                                 <Eye size={13} />
                               </button>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === inv.id ? null : inv.id); }}
-                                className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center"
-                                title="Opções"
-                              >
-                                <MoreHorizontal size={13} />
-                              </button>
+                              {(pode(ACAO.inventarioLiberar) || pode(ACAO.inventarioPausar) || pode(ACAO.inventarioFinalizar)) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === inv.id ? null : inv.id); }}
+                                  className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center"
+                                  title="Opções"
+                                >
+                                  <MoreHorizontal size={13} />
+                                </button>
+                              )}
                               {openMenuId === inv.id && (
                                 <>
                                   <div className="fixed inset-0 z-20" onClick={() => setOpenMenuId(null)} />
                                   <div className="absolute right-0 top-8 z-30 w-48 bg-popover border border-border rounded-lg shadow-lg py-1">
-                                    <button
-                                      onClick={() => handleChangeStatus(inv.id, "EM_CONTAGEM", "liberado")}
-                                      className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                    >
-                                      <Play size={12} className="text-blue-400" /> Liberar Inventário
-                                    </button>
-                                    <button
-                                      onClick={() => handleChangeStatus(inv.id, "EM_ANALISE", "pausado")}
-                                      className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                    >
-                                      <Pause size={12} className="text-yellow-400" /> Pausar Inventário
-                                    </button>
-                                    <button
-                                      onClick={() => handleChangeStatus(inv.id, "FINALIZADO", "finalizado")}
-                                      className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                    >
-                                      <CheckCircle size={12} className="text-green-400" /> Finalizar Inventário
-                                    </button>
+                                    {pode(ACAO.inventarioLiberar) && (
+                                      <button
+                                        onClick={() => handleChangeStatus(inv.id, "EM_CONTAGEM", "liberado")}
+                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
+                                      >
+                                        <Play size={12} className="text-blue-400" /> Liberar Inventário
+                                      </button>
+                                    )}
+                                    {pode(ACAO.inventarioPausar) && (
+                                      <button
+                                        onClick={() => handleChangeStatus(inv.id, "EM_ANALISE", "pausado")}
+                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
+                                      >
+                                        <Pause size={12} className="text-yellow-400" /> Pausar Inventário
+                                      </button>
+                                    )}
+                                    {pode(ACAO.inventarioFinalizar) && (
+                                      <button
+                                        onClick={() => handleChangeStatus(inv.id, "FINALIZADO", "finalizado")}
+                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
+                                      >
+                                        <CheckCircle size={12} className="text-green-400" /> Finalizar Inventário
+                                      </button>
+                                    )}
                                   </div>
                                 </>
                               )}

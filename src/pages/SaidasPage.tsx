@@ -18,6 +18,7 @@ import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { parseError } from "@/lib/errorMapper";
 import { useAcoesCadastro } from "@/lib/acoesCadastro";
 import { Button } from "@/components/ui/button";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 
 interface DocSaida {
@@ -36,6 +37,7 @@ interface DocSaida {
 
 export function SaidasPage() {
   const { tenantId, empresaId, armazemId, usuarioId, empresaVersion } = useTenant();
+  const pode = usePodeExecutar();
   const acoes = useAcoesCadastro("web.atividades.saidas");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
@@ -300,9 +302,12 @@ export function SaidasPage() {
                   <Trash2 size={14} /> Excluir Selecionados ({selected.size})
                 </button>
               )}
-              <button onClick={openModal} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                <Truck size={14} /> Gerar Onda ({selected.size})
-              </button>
+              {pode(ACAO.saidaGerarOnda) && (
+                <Button size="sm" onClick={openModal} disabled={selected.size === 0}>
+                  <Truck className="h-4 w-4" aria-hidden />
+                  Gerar onda ({selected.size})
+                </Button>
+              )}
             </>
           )}
         </div>

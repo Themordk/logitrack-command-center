@@ -23,6 +23,7 @@ import {
   CATEGORIA_BADGE, CATEGORIA_LABEL, ETAPA_LABEL, TIPO_LABEL, TIPO_DOC_LABEL,
   tempoRelativo,
 } from "@/lib/ocorrenciaConstants";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -50,6 +51,7 @@ function urgencyBorder(prioridade: string, status: string) {
 
 export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
   const { tenantId, empresaId, usuarioId } = useTenant();
+  const pode = usePodeExecutar();
   const [page, setPage] = useState(1);
 
   const [filterStatus, setFilterStatus] = useState("");
@@ -259,19 +261,11 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
     }
     setQuickSaving(true);
     try {
-      const patch: any = { status: quickTarget.action, updated_by: usuarioId };
-      if (quickTarget.action === "RESOLVIDA") {
-        patch.resolvido_por = usuarioId;
-        patch.resolvido_em = new Date().toISOString();
-        patch.resolucao = quickText.trim();
-      } else if (quickText.trim()) {
-        patch.observacao = quickText.trim();
-      }
-      const { error } = await (supabase as any)
-        .from("ocorrencia_operacional")
-        .update(patch)
-        .eq("id", quickTarget.id)
-        .eq("tenant_id", tenantId);
+      const { error } = await (supabase as any).rpc("rpc_ocorrencia_operacional_alterar_status", {
+        p_ocorrencia_id: quickTarget.id,
+        p_status: quickTarget.action,
+        p_texto: quickText.trim() || null,
+      });
       if (error) throw error;
       toast.success("Ocorrência atualizada.");
       setQuickTarget(null);
@@ -577,17 +571,17 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="text-xs">
-                            {r.status === "ABERTA" && (
+                            {r.status === "ABERTA" && pode(ACAO.ocorrenciaInvestigar) && (
                               <DropdownMenuItem onClick={() => { setQuickText(""); setQuickTarget({ id: r.id, numero: r.numero_ocorrencia, action: "EM_INVESTIGACAO" }); }}>
                                 <Search size={12} className="mr-2" /> Iniciar investigação
                               </DropdownMenuItem>
                             )}
-                            {r.status === "EM_INVESTIGACAO" && (
+                            {r.status === "EM_INVESTIGACAO" && pode(ACAO.ocorrenciaTratar) && (
                               <DropdownMenuItem onClick={() => { setQuickText(""); setQuickTarget({ id: r.id, numero: r.numero_ocorrencia, action: "EM_TRATAMENTO" }); }}>
                                 <Wrench size={12} className="mr-2" /> Iniciar tratamento
                               </DropdownMenuItem>
                             )}
-                            {["ABERTA", "EM_INVESTIGACAO", "EM_TRATAMENTO"].includes(r.status) && (
+                            {["ABERTA", "EM_INVESTIGACAO", "EM_TRATAMENTO"].includes(r.status) && pode(ACAO.ocorrenciaResolver) && (
                               <DropdownMenuItem onClick={() => { setQuickText(""); setQuickTarget({ id: r.id, numero: r.numero_ocorrencia, action: "RESOLVIDA" }); }}>
                                 <CheckCircle2 size={12} className="mr-2" /> Resolver
                               </DropdownMenuItem>

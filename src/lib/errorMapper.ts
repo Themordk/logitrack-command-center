@@ -14,6 +14,8 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   RETORNO_IMPORTACAO_AMBIGUA: { title: "Há mais de um fluxo de importação ativo para esta tela.", instruction: "Deixe só um ativo em Integração › Retorno ao ERP." },
   RETORNO_IMPORTACAO_VALOR: { title: "Informe o código a buscar no ERP.", instruction: "Use até 200 caracteres." },
   RETORNO_IMPORTACAO_EVENTO_INVALIDO: { title: "Este fluxo não é de um botão Importar do ERP.", instruction: "Escolha um gatilho Importar do ERP." },
+  // Permissão por ação (Operação). Depois de RETORNO_IMPORTACAO_SEM_PERMISSAO, que contém este código.
+  ACAO_SEM_PERMISSAO: { title: "Seu perfil não tem permissão para esta ação.", instruction: "Peça ao administrador para marcar a ação em Configurações › Perfis de Acesso." },
   RETORNO_IMPORTACAO_SEM_PREVIA: { title: "Esta importação não está mais aguardando confirmação.", instruction: "Busque o registro de novo." },
   RETORNO_IMPORTACAO_PREVIA_EXPIRADA: { title: "A prévia expirou.", instruction: "Busque o registro de novo no ERP." },
   RETORNO_IMPORTACAO_REPROCESSAR: { title: "Importações não podem ser reprocessadas.", instruction: "Busque o registro de novo pela tela do cadastro." },
@@ -764,6 +766,16 @@ export function parseError(error: unknown, context?: string): ParsedError {
   // Retorno estruturado das RPCs { sucesso, codigo, mensagem }
   if (error && typeof error === "object" && "codigo" in error) {
     const obj = error as { codigo?: unknown; mensagem?: unknown };
+    // RPC que captura a exceção e devolve { codigo: "ERRO_INTERNO", mensagem: "{\"codigo\":…}" }:
+    // usa o erro de negócio que veio dentro da mensagem (ex.: ACAO_SEM_PERMISSAO).
+    if (typeof obj.mensagem === "string" && obj.mensagem.trimStart().startsWith("{")) {
+      try {
+        const interno = JSON.parse(obj.mensagem) as { codigo?: unknown; mensagem?: unknown };
+        if (typeof interno?.codigo === "string" && interno.codigo !== obj.codigo) return parseError(interno, context);
+      } catch {
+        // mensagem não é JSON
+      }
+    }
     const code = typeof obj.codigo === "string" ? obj.codigo : "";
     const msg = typeof obj.mensagem === "string" ? obj.mensagem : "";
     const mapped = code ? BUSINESS_ERROR_MAP[code] : undefined;

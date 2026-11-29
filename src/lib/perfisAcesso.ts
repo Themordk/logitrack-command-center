@@ -24,10 +24,10 @@ export const ROTULO_ACAO_COLETOR: Record<Acao, string> = {
   EXECUTE: "Executar",
 };
 
-/** Ações que merecem atenção ao conceder: exclusões, cortes e remoções. */
+/** Ações que merecem atenção ao conceder: exclusões, cortes, remoções, cancelamentos e limpezas. */
 export function ehAcaoSensivel(modulo: Pick<Modulo, "codigo">, acao: Acao): boolean {
   if (acao === "DELETE") return true;
-  return acao === "EXECUTE" && /\.(cortar|remover-documento)$/.test(modulo.codigo);
+  return acao === "EXECUTE" && /\.(cortar|remover-documento|cancelar|limpar-separacao(-item)?|limpar-conferencia(-item)?)$/.test(modulo.codigo);
 }
 
 export function ehColetor(modulo: Pick<Modulo, "ambiente">): boolean {
