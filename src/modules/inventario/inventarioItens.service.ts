@@ -29,6 +29,8 @@ export interface InventarioCabecalho {
   finalizado_em: string | null;
   finalizado_por: string | null;
   bloqueia_enderecos: boolean | null;
+  /** Inventário geral por endereço: SALDO | CONTAGENS | UNICA (null = contagem livre ou por tarefa). */
+  modalidade_apuracao?: string | null;
 }
 
 export interface InventarioKpis {
@@ -183,6 +185,7 @@ export const STATUS_INVENTARIO: Record<string, { rotulo: string; tom: Tone }> = 
   EM_CONTAGEM: { rotulo: "Em contagem", tom: "info" },
   AGUARDANDO_RECONTAGEM: { rotulo: "Aguardando recontagem", tom: "warning" },
   EM_ANALISE: { rotulo: "Pausado", tom: "warning" },
+  EM_APURACAO: { rotulo: "Em apuração", tom: "warning" },
   FINALIZADO: { rotulo: "Finalizado", tom: "success" },
   CANCELADO: { rotulo: "Cancelado", tom: "neutral" },
 };

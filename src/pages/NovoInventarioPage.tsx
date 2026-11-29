@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, SectionCard, fmtNumero } from "@/components/ds";
+import { MODALIDADE_OPCOES, paramsApuracao, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
+import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { formatDate } from "@/utils/dateTime";
 import { CRITERIO_ROTATIVO_OPTIONS, CRITERIO_LABELS, type CriterioRotativo } from "@/modules/inventario/criterios";
 
@@ -132,6 +134,11 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   const [dataPlanejada, setDataPlanejada] = useState(() => toISODate(todayFortaleza()));
   const [tipoExecucao, setTipoExecucao] = useState("");
   const [bloquearMov, setBloquearMov] = useState(false);
+  // Inventário geral por endereço: como apurar as diferenças (decidido na criação, não muda depois)
+  const [modalidade, setModalidade] = useState<ModalidadeApuracao>("SALDO");
+  const [tolPct, setTolPct] = useState("");
+  const [tolUn, setTolUn] = useState("");
+  const [mesmoOperador, setMesmoOperador] = useState(false);
 
   // --- Escopo ROTATIVO
   const [criterio, setCriterio] = useState<"" | CriterioRotativo>("");
@@ -335,8 +342,9 @@ export function NovoInventarioPage({ onNavigate }: Props) {
       if (!criterio) return false;
       if (!periodoAnalise) return false;
     }
+    if (tipo === "GERAL" && !toleranciaValida(tolPct, tolUn)) return false;
     return true;
-  }, [tipo, tipoExecucao, zonaId, enderecoId, produtoId, grupoId, criterio, periodoAnalise]);
+  }, [tipo, tipoExecucao, zonaId, enderecoId, produtoId, grupoId, criterio, periodoAnalise, tolPct, tolUn]);
 
   const mapError = (err: unknown): string => {
     // Mensagem do banco vale mais que o texto genérico (ex.: INVENTARIO_SOBREPOSTO diz qual inventário está aberto)
@@ -392,6 +400,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
           ? resolvePeriodo(periodoAnalise).inicio : null,
         p_data_fim_analise: tipo === "ROTATIVO"
           ? resolvePeriodo(periodoAnalise).fim : null,
+        ...paramsApuracao(tipo, modalidade, tolPct, tolUn, mesmoOperador),
       };
       const { data, error } = await supabase.rpc("fn_criar_inventario_v2" as any, payload);
       if (error) throw error;
@@ -623,10 +632,55 @@ export function NovoInventarioPage({ onNavigate }: Props) {
           {tipo && (
             <SectionCard title="Escopo">
               {tipo === "GERAL" && (
-                <p className="flex items-start gap-2 text-body-sm text-foreground">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  Contagem livre: o operador lê qualquer endereço e produto no coletor. Nenhuma tarefa é gerada antes.
-                </p>
+                <div className="flex flex-col gap-4">
+                  <p className="flex items-start gap-2 text-body-sm text-foreground">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    Contagem por endereço: o operador abre um endereço no coletor, lê os produtos e fecha o endereço antes de abrir outro.
+                  </p>
+                  <fieldset>
+                    <legend className={labelClass}>Como apurar as diferenças</legend>
+                    <div className="mt-1 flex flex-col">
+                      {MODALIDADE_OPCOES.map((m) => (
+                        <label key={m.value} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+                          <input
+                            type="radio" name="modalidade" value={m.value}
+                            checked={modalidade === m.value}
+                            onChange={() => setModalidade(m.value)}
+                            className="mt-0.5 h-4 w-4 accent-primary"
+                          />
+                          <span className="flex flex-col">
+                            <span className="text-body text-foreground">{m.label}</span>
+                            <span className="text-body-sm text-muted-foreground">{m.descricao}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className={ajudaClass}>Não muda depois de criado.</p>
+                  </fieldset>
+                  {modalidade !== "UNICA" && (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="inv-tol-pct" className={labelClass}>Tolerância em %</label>
+                          <input id="inv-tol-pct" type="number" min={0} max={100} step="0.01" inputMode="decimal" value={tolPct} placeholder="0"
+                            onChange={(e) => setTolPct(e.target.value)} className={cn(inputClass, "tabular-nums")} />
+                        </div>
+                        <div>
+                          <label htmlFor="inv-tol-un" className={labelClass}>Tolerância em unidades</label>
+                          <input id="inv-tol-un" type="number" min={0} step="1" inputMode="decimal" value={tolUn} placeholder="0"
+                            onChange={(e) => setTolUn(e.target.value)} className={cn(inputClass, "tabular-nums")} />
+                        </div>
+                      </div>
+                      <p className={cn(ajudaClass, "-mt-2", !toleranciaValida(tolPct, tolUn) && "text-danger")}>
+                        {toleranciaValida(tolPct, tolUn)
+                          ? "Diferença até esse limite é aceita sem recontagem. Vale a que for maior. Em branco = 0 (precisa bater exato)."
+                          : "Use de 0 a 100% e unidades a partir de 0."}
+                      </p>
+                      <Toggle id="inv-mesmo-operador" checked={mesmoOperador} onChange={setMesmoOperador}
+                        label="Permitir que o mesmo operador reconte o endereço" />
+                    </>
+                  )}
+                </div>
               )}
 
               {tipo === "ROTATIVO" && (
@@ -750,6 +804,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
               {linhaResumo("Tipo", tipoLabel)}
               {linhaResumo("Execução", execLabel)}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Critério", CRITERIO_LABELS[criterio] || criterio)}
+              {tipo === "GERAL" && linhaResumo("Apuração", MODALIDADE_ROTULO[modalidade])}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Período", periodoLabel)}
               {!contextoCarregando && !resumo.erro && (
                 <>

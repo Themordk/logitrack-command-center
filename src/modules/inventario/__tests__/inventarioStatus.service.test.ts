@@ -64,3 +64,14 @@ describe("lerCobertura", () => {
     expect(lerCobertura(undefined)).toBeNull();
   });
 });
+
+describe("acoesDoStatus · inventário por endereço", () => {
+  it("em contagem não oferece Finalizar (só depois de encerrar a contagem)", () => {
+    expect(acoesDoStatus("EM_CONTAGEM", true)).toEqual(["PAUSAR", "ENCERRAR", "CANCELAR"]);
+    expect(acoesDoStatus("EM_ANALISE", true)).toEqual(["RETOMAR", "ENCERRAR", "CANCELAR"]);
+  });
+  it("em apuração: finalizar, encerrar com pendências ou cancelar", () => {
+    expect(acoesDoStatus("EM_APURACAO", true)).toEqual(["FINALIZAR", "ENCERRAR", "CANCELAR"]);
+    expect(acoesDoStatus("EM_APURACAO")).toEqual(["FINALIZAR", "ENCERRAR", "CANCELAR"]);
+  });
+});

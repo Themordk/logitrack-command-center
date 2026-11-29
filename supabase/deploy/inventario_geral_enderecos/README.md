@@ -56,6 +56,7 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 4. `migrations/20261130090300_inv_enderecos_supervisor.sql` (confere o md5 das duas funções da Onda 2 antes)
 5. `migrations/20261130090400_inv_enderecos_criacao.sql` (troca por trecho, com âncora conferida)
 6. `migrations/20261130090500_inv_enderecos_permissao.sql`
+7. `migrations/20261130090600_inv_enderecos_web.sql` (lista com a modalidade; itens devolvem a modalidade)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
@@ -71,7 +72,7 @@ no fim. Resultado em 30/11/2026: **40/40**; regressão Onda 1 **20/20** e Onda 2
 ## Reversão
 
 `99_reversao.sql` (recusa se houver inventário por endereço aberto). Testada em transação desfeita:
-9/9 funções voltam idênticas à cópia, nenhuma função nova fica, permissão de execução de
+as funções voltam idênticas à cópia, nenhuma função nova fica, permissão de execução de
 `fn_criar_inventario_v2` igual à anterior.
 
 ## Pendências conhecidas

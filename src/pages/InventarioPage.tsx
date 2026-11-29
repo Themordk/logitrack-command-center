@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { formatDate } from "@/utils/dateTime";
 import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
 import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
+import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { EXECUCAO_INVENTARIO, STATUS_INVENTARIO, TIPO_INVENTARIO } from "@/modules/inventario/inventarioItens.service";
 import {
   ROTULO_ACAO,
@@ -50,6 +51,7 @@ interface Inventario {
   dias_aberto: number | null;
   prazo_alerta_dias: number | null;
   prazo_excedido: boolean | null;
+  modalidade_apuracao?: string | null;
 }
 
 interface Props {
@@ -91,7 +93,7 @@ export function InventarioPage({ onNavigate }: Props) {
       let q = supabase
         .from("vw_inventario_lista")
         .select(
-          "id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, total_itens, total_divergencias, acuracidade, criado_por_nome, dias_aberto, prazo_alerta_dias, prazo_excedido",
+          "id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, total_itens, total_divergencias, acuracidade, criado_por_nome, dias_aberto, prazo_alerta_dias, prazo_excedido, modalidade_apuracao",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId!)
@@ -141,6 +143,12 @@ export function InventarioPage({ onNavigate }: Props) {
   const verItens = (inv: Inventario) =>
     onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`);
 
+  const verApuracao = (inv: Inventario) =>
+    onNavigate(`/atividades/inventario/${inv.id}/apuracao?numero=${inv.numero_inventario}`);
+
+  /** Inventário geral por endereço abre na apuração; os demais, nos itens. */
+  const abrir = (inv: Inventario) => (inv.modalidade_apuracao ? verApuracao(inv) : verItens(inv));
+
   const limparFiltros = () => {
     setDataDe(hojeLocal());
     setDataAte(hojeLocal());
@@ -154,7 +162,7 @@ export function InventarioPage({ onNavigate }: Props) {
   }, [lista.error]);
 
   const menuAcoes = (inv: Inventario) => {
-    const acoes = acoesDoStatus(inv.status).filter(podeAcao);
+    const acoes = acoesDoStatus(inv.status, !!inv.modalidade_apuracao).filter(podeAcao);
     const comuns = acoes.filter((a) => !acaoDeSupervisao(a));
     const supervisao = acoes.filter(acaoDeSupervisao);
     return (
@@ -165,6 +173,7 @@ export function InventarioPage({ onNavigate }: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
+          {inv.modalidade_apuracao && <DropdownMenuItem onSelect={() => verApuracao(inv)}>Apuração por endereço</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => verItens(inv)}>Ver itens</DropdownMenuItem>
           {comuns.length > 0 && <DropdownMenuSeparator />}
           {comuns.map((a) => (
@@ -198,7 +207,7 @@ export function InventarioPage({ onNavigate }: Props) {
   const tipoTexto = (inv: Inventario) =>
     `${TIPO_INVENTARIO[inv.tipo_inventario] ?? inv.tipo_inventario}${
       inv.tipo_inventario === "ROTATIVO" && inv.criterio_selecao ? ` · ${CRITERIO_LABELS[inv.criterio_selecao] ?? inv.criterio_selecao}` : ""
-    }`;
+    }${inv.modalidade_apuracao ? ` · ${MODALIDADE_ROTULO[inv.modalidade_apuracao as ModalidadeApuracao] ?? inv.modalidade_apuracao}` : ""}`;
 
   return (
     <div className="space-y-6">
@@ -278,8 +287,8 @@ export function InventarioPage({ onNavigate }: Props) {
                 key={inv.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => verItens(inv)}
-                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && verItens(inv)}
+                onClick={() => abrir(inv)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && abrir(inv)}
                 className="rounded-lg border border-border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -343,7 +352,7 @@ export function InventarioPage({ onNavigate }: Props) {
               inventarios.map((inv) => {
                 const divergencias = Number(inv.total_divergencias ?? 0);
                 return (
-                  <TableRow key={inv.id} className="cursor-pointer text-body-sm hover:bg-muted/50" onClick={() => verItens(inv)}>
+                  <TableRow key={inv.id} className="cursor-pointer text-body-sm hover:bg-muted/50" onClick={() => abrir(inv)}>
                     <TableCell className="font-mono font-medium text-primary">{inv.numero_inventario}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {tipoTexto(inv)}

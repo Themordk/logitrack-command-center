@@ -237,7 +237,8 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
 
   // ---------------- Ações de status (mesmo diálogo da lista) ----------------
   const [acao, setAcao] = useState<AcaoStatusInventario | null>(null);
-  const acoesStatus = acoesDoStatus(inv?.status).filter(podeAcao);
+  const porEndereco = !!inv?.modalidade_apuracao;
+  const acoesStatus = acoesDoStatus(inv?.status, porEndereco).filter(podeAcao);
 
   // ---------------- Render ----------------
   const statusInv = inv ? STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const } : null;
@@ -334,7 +335,12 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
             <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
               Voltar à lista
             </Button>
-            {aberto && podeSupervisao && (
+            {porEndereco && (
+              <Button size="sm" onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/apuracao?numero=${inv?.numero ?? numeroInventario}`)}>
+                Apuração por endereço
+              </Button>
+            )}
+            {aberto && podeSupervisao && !porEndereco && (
               <Button variant="outline" size="sm" onClick={abrirZerar}>
                 Zerar não contados
               </Button>

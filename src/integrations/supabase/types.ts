@@ -9716,6 +9716,7 @@ export type Database = {
           descricao: string | null
           dias_aberto: number | null
           empresa_id: string | null
+          modalidade_apuracao: string | null
           id: string | null
           numero_inventario: number | null
           observacao: string | null

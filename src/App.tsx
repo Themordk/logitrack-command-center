@@ -68,6 +68,7 @@ import { FluxoExpedicaoPage } from "./pages/FluxoExpedicaoPage";
 import { MontagemCargaPage } from "./pages/MontagemCargaPage";
 import { InventarioPage } from "./pages/InventarioPage";
 import { InventarioItensPage } from "./pages/InventarioItensPage";
+import { InventarioApuracaoPage } from "./pages/InventarioApuracaoPage";
 import { InventarioExecucaoPage } from "./pages/InventarioExecucaoPage";
 import { NovoInventarioPage } from "./pages/NovoInventarioPage";
 import { PerfisAcessoPage } from "./pages/PerfisAcessoPage";
@@ -471,6 +472,12 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
         const tarefaId = params.get("tarefa_id") || "";
         const sku = decodeURIComponent(params.get("sku") || "");
         return <InventarioExecucaoPage onNavigate={onNavigate} inventarioId={invId} numeroInventario={numero} tarefaId={tarefaId} sku={sku} />;
+      }
+      // Dynamic route: /atividades/inventario/:id/apuracao (inventário geral por endereço)
+      const invApuracaoMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/apuracao/);
+      if (invApuracaoMatch) {
+        const params = new URLSearchParams(queryString || "");
+        return <InventarioApuracaoPage onNavigate={onNavigate} inventarioId={invApuracaoMatch[1]} numeroInventario={Number(params.get("numero") || "0")} />;
       }
       // Dynamic route: /atividades/inventario/:id/itens
       const invItensMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/itens/);

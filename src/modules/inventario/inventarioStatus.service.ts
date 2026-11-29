@@ -30,11 +30,18 @@ export interface CoberturaGeral {
 
 export const MOTIVO_MINIMO = 5;
 
-const ABERTOS = ["CRIADO", "GERANDO_TAREFAS", "EM_CONTAGEM", "AGUARDANDO_RECONTAGEM", "EM_ANALISE"];
+const ABERTOS = ["CRIADO", "GERANDO_TAREFAS", "EM_CONTAGEM", "AGUARDANDO_RECONTAGEM", "EM_ANALISE", "EM_APURACAO"];
 
-/** Ações oferecidas na tela para cada status (o servidor decide de novo). */
-export function acoesDoStatus(status: string | null | undefined): AcaoStatusInventario[] {
+/**
+ * Ações oferecidas na tela para cada status (o servidor decide de novo).
+ * Inventário por endereço só finaliza em apuração (depois de encerrar a contagem).
+ */
+export function acoesDoStatus(status: string | null | undefined, porEndereco = false): AcaoStatusInventario[] {
+  if (porEndereco && (status === "EM_CONTAGEM" || status === "AGUARDANDO_RECONTAGEM")) return ["PAUSAR", "ENCERRAR", "CANCELAR"];
+  if (porEndereco && status === "EM_ANALISE") return ["RETOMAR", "ENCERRAR", "CANCELAR"];
   switch (status) {
+    case "EM_APURACAO":
+      return ["FINALIZAR", "ENCERRAR", "CANCELAR"];
     case "CRIADO":
     case "GERANDO_TAREFAS":
       return ["CANCELAR"];

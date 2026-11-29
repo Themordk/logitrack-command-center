@@ -1,7 +1,7 @@
--- Reversão do inventário geral por endereço (migrations 20261130090000 … 20261130090500).
+-- Reversão do inventário geral por endereço (migrations 20261130090000 … 20261130090600).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
--- Devolve as nove funções à definição guardada em integracao.bkp_funcao_definicao
+-- Devolve as dez funções à definição guardada em integracao.bkp_funcao_definicao
 -- (estado da Onda 2), tira as RPCs e funções novas e o gatilho de configuração.
 -- Ficam, sem uso: o valor EM_APURACAO do enum (Postgres não remove valor de enum),
 -- as colunas novas de inventario, as tabelas inventario_endereco_rodada,
@@ -67,13 +67,35 @@ BEGIN
     EXECUTE r.definicao;
     n := n + 1;
   END LOOP;
-  IF n <> 9 THEN
-    RAISE EXCEPTION 'Reversão: esperadas 9 definições guardadas, encontradas %', n;
+  IF n <> 10 THEN
+    RAISE EXCEPTION 'Reversão: esperadas 10 definições guardadas, encontradas %', n;
   END IF;
 END
 $do$;
 REVOKE ALL ON FUNCTION public.fn_criar_inventario_v2(uuid,uuid,uuid,uuid,text,enum_tipo_inventario,enum_execucao_inventario,boolean,date,uuid,uuid,uuid,uuid,enum_criterio_selecao_inventario,enum_curva,integer,boolean,date,date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fn_criar_inventario_v2(uuid,uuid,uuid,uuid,text,enum_tipo_inventario,enum_execucao_inventario,boolean,date,uuid,uuid,uuid,uuid,enum_criterio_selecao_inventario,enum_curva,integer,boolean,date,date) TO authenticated, service_role;
+
+-- 4) Lista de inventários como a Onda 2 deixou (sem modalidade; "Em apuração" não existia)
+DROP VIEW IF EXISTS public.vw_inventario_lista;
+CREATE VIEW public.vw_inventario_lista WITH (security_invoker = true) AS
+ SELECT i.id, i.tenant_id, i.empresa_id, i.armazem_id, i.numero_inventario, i.tipo_inventario, i.descricao, i.status,
+    i.criado_em, i.criado_por, i.total_itens, i.total_divergencias, i.acuracidade, i.origem, i.tipo_execucao, i.observacao,
+    u.login AS criado_por_nome,
+        CASE
+            WHEN i.status = ANY (ARRAY['CRIADO'::enum_status_inventario, 'GERANDO_TAREFAS'::enum_status_inventario, 'EM_CONTAGEM'::enum_status_inventario, 'AGUARDANDO_RECONTAGEM'::enum_status_inventario, 'EM_ANALISE'::enum_status_inventario]) THEN floor(EXTRACT(epoch FROM now() - COALESCE(i.iniciado_em, i.criado_em)) / 86400::numeric)::integer
+            ELSE NULL::integer
+        END AS dias_aberto,
+    COALESCE(cfg.prazo, 7) AS prazo_alerta_dias,
+    (i.status = ANY (ARRAY['CRIADO'::enum_status_inventario, 'GERANDO_TAREFAS'::enum_status_inventario, 'EM_CONTAGEM'::enum_status_inventario, 'AGUARDANDO_RECONTAGEM'::enum_status_inventario, 'EM_ANALISE'::enum_status_inventario])) AND (now() - COALESCE(i.iniciado_em, i.criado_em)) > make_interval(days => COALESCE(cfg.prazo, 7)) AS prazo_excedido
+   FROM inventario i
+     LEFT JOIN usuario u ON u.id = i.criado_por
+     LEFT JOIN LATERAL ( SELECT ac.inventario_prazo_alerta_dias AS prazo
+           FROM armazem_config ac
+          WHERE ac.armazem_id = i.armazem_id AND ac.tenant_id = i.tenant_id
+          ORDER BY ac.ativo DESC, ac.updated_at DESC NULLS LAST
+         LIMIT 1) cfg ON true
+  WHERE i.tenant_id = get_current_tenant();
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.vw_inventario_lista TO anon, authenticated, service_role;
 
 COMMIT;
 
