@@ -30,8 +30,8 @@ async function aguardarPrevia() {
 }
 async function montarRotativo(criterio: string) {
   render(comCache(<NovoInventarioPage onNavigate={mocks.navegar} />));
-  fireEvent.change(screen.getByRole("combobox", { name: "Tipo Inventário" }), { target: { value: "ROTATIVO" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de Execução" }), { target: { value: "AUDITORIA" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de inventário" }), { target: { value: "ROTATIVO" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Tipo de execução" }), { target: { value: "AUDITORIA" } });
   const radio = document.querySelector<HTMLInputElement>(`input[value="${criterio}"]`);
   if (!radio) throw new Error("Critério não disponível");
   fireEvent.click(radio);
@@ -61,7 +61,7 @@ describe("Inventário rotativo por período", () => {
     await montarRotativo(criterio);
     const parametros = { p_criterio_selecao: criterio, p_curva: null, p_data_inicio_analise: "2026-10-05", p_data_fim_analise: "2026-11-03" };
     expect(mocks.rpc).toHaveBeenCalledWith("fn_preview_inventario", expect.objectContaining(parametros));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar Inventário" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar inventário" })); });
     expect(mocks.rpc).toHaveBeenCalledWith("fn_criar_inventario_v2", expect.objectContaining(parametros));
     expect(mocks.rpc).toHaveBeenCalledWith("fn_gerar_tarefas_inventario", expect.objectContaining({ p_inventario_id: "i1", p_chunk_size: 200 }));
     expect(mocks.navegar).toHaveBeenCalledWith("/atividades/inventario");
@@ -70,7 +70,7 @@ describe("Inventário rotativo por período", () => {
   it("recalcula a prévia ao alterar período e critério", async () => {
     await montarRotativo("SAIDAS");
     mocks.rpc.mockClear();
-    fireEvent.change(screen.getByRole("combobox", { name: "Período de Análise *" }), { target: { value: "7D" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Período de análise" }), { target: { value: "7D" } });
     await aguardarPrevia();
     expect(mocks.rpc).toHaveBeenCalledWith("fn_preview_inventario", expect.objectContaining({ p_data_inicio_analise: "2026-10-28", p_data_fim_analise: "2026-11-03" }));
     mocks.rpc.mockClear();
@@ -83,7 +83,7 @@ describe("Inventário rotativo por período", () => {
   it("bloqueia criação com zero elegíveis, inclusive SEM_ESTOQUE", async () => {
     mocks.elegiveis = 0;
     await montarRotativo("CORTES");
-    const criar = screen.getByRole("button", { name: "Criar Inventário" });
+    const criar = screen.getByRole("button", { name: "Criar inventário" });
     expect(criar).toBeDisabled();
     fireEvent.click(criar);
     expect(mocks.rpc.mock.calls.some(([nome]) => nome === "fn_criar_inventario_v2")).toBe(false);
@@ -92,20 +92,20 @@ describe("Inventário rotativo por período", () => {
   it.each(["SEM_ITENS_ELEGIVEIS", "CRITERIO_DESCONTINUADO", "PERIODO_INVALIDO"])("mantém campos e não gera tarefas após %s", async codigo => {
     mocks.falha = codigo;
     await montarRotativo("ESTORNOS");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar Inventário" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar inventário" })); });
     expect(mocks.navegar).not.toHaveBeenCalled();
     expect(mocks.rpc.mock.calls.some(([nome]) => nome === "fn_gerar_tarefas_inventario")).toBe(false);
     expect(document.querySelector<HTMLInputElement>('input[value="ESTORNOS"]')?.checked).toBe(true);
-    expect((screen.getByRole("combobox", { name: "Período de Análise *" }) as HTMLSelectElement).value).toBe("30D");
+    expect((screen.getByRole("combobox", { name: "Período de análise" }) as HTMLSelectElement).value).toBe("30D");
   });
 
   it("mantém Geral como contagem livre com período e curva nulos", async () => {
     render(comCache(<NovoInventarioPage onNavigate={mocks.navegar} />));
-    fireEvent.change(screen.getByRole("combobox", { name: "Tipo Inventário" }), { target: { value: "GERAL" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de Execução" }), { target: { value: "AUDITORIA" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de inventário" }), { target: { value: "GERAL" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de execução" }), { target: { value: "AUDITORIA" } });
     await aguardarPrevia();
     mocks.rpc.mockImplementationOnce(async () => ({ data: { sucesso: true, inventario_id: "i2", proximo_passo: "PRONTO" }, error: null }));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar Inventário" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar inventário" })); });
     expect(mocks.rpc).toHaveBeenCalledWith("fn_criar_inventario_v2", expect.objectContaining({ p_curva: null, p_criterio_selecao: null, p_data_inicio_analise: null, p_data_fim_analise: null }));
     expect(mocks.rpc.mock.calls.some(([nome]) => nome === "fn_gerar_tarefas_inventario")).toBe(false);
   });

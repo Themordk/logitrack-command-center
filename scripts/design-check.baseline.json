@@ -1,13 +1,13 @@
 {
   "gerado_em": "2026-11-29",
   "totais": {
-    "cores_de_paleta": 2474,
+    "cores_de_paleta": 2466,
     "cor_fixa_em_classe": 1864,
-    "texto_minusculo": 884,
+    "texto_minusculo": 875,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
     "efeito_decorativo": 15,
-    "titulo_solto": 47
+    "titulo_solto": 45
   },
   "por_arquivo": {
     "cores_de_paleta": {
@@ -119,7 +119,6 @@
       "src/pages/MotivosOcorrenciaPage.tsx": 10,
       "src/pages/MovimentoEntradaPage.tsx": 63,
       "src/pages/MovimentoSaidaPage.tsx": 72,
-      "src/pages/NovoInventarioPage.tsx": 8,
       "src/pages/OcorrenciaDetalhePage.tsx": 28,
       "src/pages/OcorrenciaSlaConfigPage.tsx": 12,
       "src/pages/OcorrenciasOperacionaisPage.tsx": 25,
@@ -460,7 +459,6 @@
       "src/pages/MontagemCargaPage.tsx": 7,
       "src/pages/MovimentoEntradaPage.tsx": 13,
       "src/pages/MovimentoSaidaPage.tsx": 36,
-      "src/pages/NovoInventarioPage.tsx": 9,
       "src/pages/OcorrenciaDetalhePage.tsx": 23,
       "src/pages/OcorrenciaSlaConfigPage.tsx": 1,
       "src/pages/OcorrenciasOperacionaisPage.tsx": 12,
@@ -660,13 +658,11 @@
       "src/pages/HUsPage.tsx": 1,
       "src/pages/ImpressaoConfigPage.tsx": 1,
       "src/pages/Index.tsx": 1,
-      "src/pages/InventarioExecucaoPage.tsx": 1,
       "src/pages/LoginPage.tsx": 1,
       "src/pages/MontagemCargaPage.tsx": 1,
       "src/pages/MovimentoEntradaPage.tsx": 1,
       "src/pages/MovimentoSaidaPage.tsx": 1,
       "src/pages/NotFound.tsx": 1,
-      "src/pages/NovoInventarioPage.tsx": 1,
       "src/pages/OcorrenciaDetalhePage.tsx": 1,
       "src/pages/OcorrenciasOperacionaisPage.tsx": 1,
       "src/pages/OperadoresAtivosPage.tsx": 1,
