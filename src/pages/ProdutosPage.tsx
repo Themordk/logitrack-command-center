@@ -50,6 +50,7 @@ import { useRegrasPadraoProduto, PadraoCampoIndicador } from "@/pages/integracao
 import { CAMPOS_PADRAO_PRODUTO } from "@/pages/integracao/produtoPadroes.types";
 import { getRouteParam, clearRouteParam } from "@/lib/deepLinkParam";
 import { DescricaoCell } from "@/components/DescricaoCell";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 
 const TIPO_PICKING_OPTIONS = [
   { value: "MASTER", label: "Master" },
@@ -708,6 +709,8 @@ function ProdutoDetailModal({
 // ─── Main Produtos Page ────────────────────────────────────────────
 export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const { tenantId, empresaId, armazemId, empresaVersion, usuarioId, usuarioNome } = useTenant();
+  const acoes = useAcoesCadastro("web.dados-mestres.produtos");
+  const podeEditar = acoes.editar;
   const [filterSemEan, setFilterSemEan] = useState(false);
   const [filterSku, setFilterSku] = useState("");
   const [filterDescricao, setFilterDescricao] = useState("");
@@ -749,6 +752,11 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
     const lerProduto = async () => {
       const produtoId = getRouteParam("produto");
       if (!produtoId || !tenantId || !empresaId) return;
+      if (!podeEditar) {
+        toast.warning("Seu perfil não tem permissão para editar produtos. Peça ao administrador a ação Editar em Produtos.");
+        clearRouteParam("produto"); clearRouteParam("aba");
+        return;
+      }
       const aba = getRouteParam("aba");
       try {
         const { data, error } = await supabase.from("produto").select("*").eq("id", produtoId).eq("tenant_id", tenantId).eq("empresa_id", empresaId).maybeSingle();
@@ -762,7 +770,7 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
     void lerProduto();
     window.addEventListener("hashchange", lerProduto);
     return () => { cancelado = true; window.removeEventListener("hashchange", lerProduto); };
-  }, [tenantId, empresaId, empresaVersion]);
+  }, [tenantId, empresaId, empresaVersion, podeEditar]);
   const [deleteItem, setDeleteItem] = useState<any>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [grupoOptions, setGrupoOptions] = useState<{ value: string; label: string }[]>([]);
@@ -1095,6 +1103,9 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
         pageSize={lista.pageSize}
         onPageChange={lista.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={acoes.criar}
+        canEdit={acoes.editar}
+        canDelete={acoes.excluir}
         onEdit={(row) => { setEditItem(stripListagemFields(row)); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Produto"
@@ -1215,7 +1226,7 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
                 <Printer size={12} /> Imprimir Etiquetas ({selectedIds.size})
               </button>
             )}
-            <BotaoImportarERP onClick={() => setImportOpen(true)} />
+            <BotaoImportarERP evento="importar.produto" onClick={() => setImportOpen(true)} />
           </div>
         }
         selectable
@@ -1228,6 +1239,7 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
         onClose={() => setImportOpen(false)}
         onSuccess={() => lista.refresh()}
         config={{
+          evento: "importar.produto",
           titulo: "Importar Produto do ERP",
           labelCampo: "código do produto (SKU)",
           placeholderCampo: "Ex: 4400619",

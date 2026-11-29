@@ -43,6 +43,7 @@ import {
   prefetchItensDetalheEntrada,
   revalidarSeAntigo,
 } from "@/lib/movimentoEntradaDetalheService";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 interface MovimentoEntradaListItem {
   id: string;
@@ -189,6 +190,7 @@ export function MovimentoEntradaPage() {
   const { can } = usePermissions();
   const queryClient = useQueryClient();
   const podeRemoverDoc = can("web.atividades.movimentos.remover-documento", "EXECUTE");
+  const pode = usePodeExecutar();
   const [remocaoDoc, setRemocaoDoc] = useState<DocVinculado | null>(null);
 
   // Liberar erro transporte modal
@@ -568,10 +570,9 @@ export function MovimentoEntradaPage() {
       return;
     }
     try {
-      const { error } = await (supabase as any)
-        .from("movimento_entrada")
-        .update({ status: "GERADO" })
-        .eq("id", movId);
+      const { error } = await (supabase as any).rpc("rpc_movimento_entrada_retirar_conferencia", {
+        p_movimento_entrada_id: movId,
+      });
       if (error) throw error;
       toast.success("Movimento retirado da conferência com sucesso.");
       fetchMovements();
@@ -873,28 +874,39 @@ export function MovimentoEntradaPage() {
                         <button className="p-1 rounded hover:bg-secondary text-muted-foreground mt-0.5"><MoreVertical size={14} /></button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56">
-                        <DropdownMenuItem onClick={() => handleMenuAction("liberar_conferencia", mov.id, statusMov)}>
-                          <Unlock size={14} className="mr-2" /> Liberar para conferência
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleMenuAction("retirar_conferencia", mov.id, statusMov)}>
-                          <Lock size={14} className="mr-2" /> Retirar de conferência
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleMenuAction("liberar_armazenagem", mov.id, statusMov)}>
-                          <Package size={14} className="mr-2" /> Liberar armazenagem
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleMenuAction("liberar_erro_transporte", mov.id, statusMov)}>
-                          <Truck size={14} className="mr-2" /> Liberar recebimento com erro no transporte
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setResponsaveisMov({ id: mov.id, numero: mov.numero_movimento ?? null })}>
-                          <UserCog size={14} className="mr-2" /> Responsáveis
-                        </DropdownMenuItem>
+                        {pode(ACAO.movLiberarConferencia) && (
+                          <DropdownMenuItem onClick={() => handleMenuAction("liberar_conferencia", mov.id, statusMov)}>
+                            <Unlock size={14} className="mr-2" /> Liberar para conferência
+                          </DropdownMenuItem>
+                        )}
+                        {pode(ACAO.movRetirarConferencia) && (
+                          <DropdownMenuItem onClick={() => handleMenuAction("retirar_conferencia", mov.id, statusMov)}>
+                            <Lock size={14} className="mr-2" /> Retirar de conferência
+                          </DropdownMenuItem>
+                        )}
+                        {pode(ACAO.movLiberarArmazenagem) && (
+                          <DropdownMenuItem onClick={() => handleMenuAction("liberar_armazenagem", mov.id, statusMov)}>
+                            <Package size={14} className="mr-2" /> Liberar armazenagem
+                          </DropdownMenuItem>
+                        )}
+                        {pode(ACAO.movLiberarErroTransporte) && (
+                          <DropdownMenuItem onClick={() => handleMenuAction("liberar_erro_transporte", mov.id, statusMov)}>
+                            <Truck size={14} className="mr-2" /> Liberar recebimento com erro no transporte
+                          </DropdownMenuItem>
+                        )}
+                        {pode(ACAO.movResponsaveis) && (
+                          <DropdownMenuItem onClick={() => setResponsaveisMov({ id: mov.id, numero: mov.numero_movimento ?? null })}>
+                            <UserCog size={14} className="mr-2" /> Responsáveis
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={() => handleMenuAction("atualizar_erp", mov.id, statusMov)}>
                           <RefreshCw size={14} className="mr-2" /> Atualizar ERP
                         </DropdownMenuItem>
-                        
-                        <DropdownMenuItem onClick={() => handleMenuAction("cancelar_movimento", mov.id, statusMov)} className="text-destructive focus:text-destructive">
-                          <Ban size={14} className="mr-2" /> Cancelar movimento
-                        </DropdownMenuItem>
+                        {pode(ACAO.movCancelar) && (
+                          <DropdownMenuItem onClick={() => handleMenuAction("cancelar_movimento", mov.id, statusMov)} className="text-destructive focus:text-destructive">
+                            <Ban size={14} className="mr-2" /> Cancelar movimento
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>

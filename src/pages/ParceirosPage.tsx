@@ -5,9 +5,11 @@ import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 
 export function ParceirosPage() {
   const { tenantId, empresaId, armazemId, empresaVersion } = useTenant();
+  const acoes = useAcoesCadastro("web.dados-mestres.parceiros");
   const crud = useCrud({ table: "parceiro", tenantId, orderBy: "razaosocial", searchFields: ["razaosocial", "nome_fantasia"] });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -66,17 +68,21 @@ export function ParceirosPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={acoes.criar}
+        canEdit={acoes.editar}
+        canDelete={acoes.excluir}
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Parceiro"
         searchPlaceholder="Buscar por razão social ou nome fantasia..."
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.parceiro" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
         onSuccess={() => crud.refresh()}
         config={{
+          evento: "importar.parceiro",
           titulo: "Importar Parceiro do ERP",
           labelCampo: "código do cliente/fornecedor no Omie",
           placeholderCampo: "Ex: 11192937501",

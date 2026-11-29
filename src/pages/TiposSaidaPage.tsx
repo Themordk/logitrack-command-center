@@ -4,12 +4,14 @@ import { useTenant } from "@/contexts/TenantContext";
 import { useCrud } from "@/hooks/useCrud";
 import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
+import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { PADRAO_EXIBICAO_COLETOR } from "@/lib/exibicaoColetor";
 import { MOMENTO_CONFERENCIA_LABEL, MOMENTO_CONFERENCIA_OPCOES, type MomentoConferencia } from "@/lib/momentoConferencia";
 import { Save, Loader2 } from "lucide-react";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 
 const ETAPA_CONCLUSAO_LABEL = { SEPARACAO: "Separação", CONFERENCIA: "Conferência", EMBARQUE: "Embarque" } as const;
 
@@ -27,10 +29,12 @@ function etapaConclusao(t: { realiza_embarque?: boolean | null; realiza_conferen
 
 export function TiposSaidaPage() {
   const { tenantId, empresaId } = useTenant();
+  const acoes = useAcoesCadastro("web.dados-mestres.tipos-saida");
   const crud = useCrud({ table: "tipo_saida", tenantId, orderBy: "descricao" });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [deleteItem, setDeleteItem] = useState<any>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [form, setForm] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
 
@@ -172,9 +176,29 @@ export function TiposSaidaPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => openModal(null)}
+        canCreate={acoes.criar}
+        canEdit={acoes.editar}
+        canDelete={acoes.excluir}
         onEdit={(row) => openModal(row)}
         onDelete={(row) => setDeleteItem(row)}
+        headerActions={<BotaoImportarERP evento="importar.tipo_saida" onClick={() => setImportOpen(true)} />}
         newLabel="Novo Tipo de Saída"
+      />
+
+      <ImportarDoERPModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={() => crud.refresh()}
+        config={{
+          evento: "importar.tipo_saida",
+          titulo: "Importar tipo de saída do ERP",
+          labelCampo: "código do tipo de saída no ERP",
+          placeholderCampo: "Ex: 5.102",
+          tipoCampo: "text",
+          entidade: "somente_fluxo",
+          mensagemSemFluxo:
+            "A importação de tipos de saída usa um fluxo do Retorno ao ERP. Peça ao suporte ou ao administrador para ativar um fluxo com o gatilho Importar do ERP desta tela.",
+        }}
       />
 
       <Sheet open={modalOpen} onOpenChange={(v) => !v && setModalOpen(false)}>

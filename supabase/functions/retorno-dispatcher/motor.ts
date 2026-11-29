@@ -259,6 +259,53 @@ export async function avaliarJsonata(
   return resultado === undefined ? null : resultado;
 }
 
+// ---------------------------------------------------------------------------
+// Gravar no LogiTrack · campos do cadastro (contrato vindo da documentação da API)
+// Espelhado em src/pages/integracao/retornos/editor/contratoGravar.ts (mesmas regras).
+// ---------------------------------------------------------------------------
+export interface CampoContrato {
+  nome: string;
+  obrigatorio_efetivo?: boolean;
+  lista?: boolean;
+  campos?: CampoContrato[];
+}
+
+const vazio = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+
+/** Tira do corpo os campos sem valor (null, texto vazio): a API aplica os padrões dela. Listas vazias também saem. */
+export function limparVazios(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(limparVazios);
+  if (v && typeof v === "object") {
+    const out: Obj = {};
+    for (const [k, x] of Object.entries(v as Obj)) {
+      const limpo = limparVazios(x);
+      if (vazio(limpo) || (Array.isArray(limpo) && limpo.length === 0)) continue;
+      out[k] = limpo;
+    }
+    return out;
+  }
+  return v;
+}
+
+/** Obrigatórios sem valor no corpo montado, com o caminho para a mensagem (ex.: "itens[2].quantidade"). */
+export function faltasNoCorpo(corpo: unknown, contrato: CampoContrato[], prefixo = ""): string[] {
+  const obj = corpo && typeof corpo === "object" && !Array.isArray(corpo) ? corpo as Obj : {};
+  const faltas: string[] = [];
+  for (const c of contrato ?? []) {
+    const v = obj[c.nome];
+    const semValor = vazio(v) || (Array.isArray(v) && v.length === 0);
+    if (c.obrigatorio_efetivo && semValor) faltas.push(`${prefixo}${c.nome}`);
+    if (c.lista && Array.isArray(v)) {
+      v.forEach((item, i) => faltas.push(...faltasNoCorpo(item, c.campos ?? [], `${prefixo}${c.nome}[${i + 1}].`)));
+    }
+  }
+  return faltas;
+}
+
+/** Modo do nó Gravar: "campos" (do cadastro) ou "payload" (corpo pronto de um Montar payload). */
+export const modoGravar = (cfg: Obj): "campos" | "payload" =>
+  cfg.modo === "campos" || (cfg.modo === undefined && Array.isArray(cfg.campos)) ? "campos" : "payload";
+
 export async function montarPayload(cfg: Obj, entrada: Obj, mapa: (d: string, v: unknown) => unknown): Promise<unknown> {
   const modo = String(cfg.modo ?? "jsonata");
   if (modo === "mapeamento") {
