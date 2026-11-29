@@ -26,7 +26,8 @@ export function PageHeader({ title, description, actions, meta, className }: Pag
         </div>
         {description && <p className="mt-1 text-body-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* max-w-full: no celular as ações quebram linha em vez de passar da borda da tela */}
+      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }

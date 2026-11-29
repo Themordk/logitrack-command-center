@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
@@ -121,7 +121,14 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     [queryClient, tenantId, inventarioId],
   );
 
+  // Filtrar sempre busca de novo no servidor, mesmo com os mesmos filtros:
+  // é o jeito de ver as contagens que o coletor acabou de gravar.
   const aplicarFiltros = () => {
+    const mesmos = pagina === 0 && (Object.keys(rascunho) as (keyof Filtros)[]).every((k) => rascunho[k] === filtros[k]);
+    if (mesmos) {
+      void consulta.refetch();
+      return;
+    }
     setPagina(0);
     setFiltros(rascunho);
   };
@@ -245,6 +252,53 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
         .join(" · ")
     : "Carregando…";
 
+  const seloResultado = (item: InventarioItem) => {
+    const res = RESULTADO_ITEM[item.resultado];
+    return (
+      <StatusPill tone={res.tom}>
+        {item.resultado === "PENDENTE" || item.resultado === "EM_RECONTAGEM"
+          ? `${res.rotulo}${item.proxima_contagem && item.proxima_contagem > 1 ? ` · ${item.proxima_contagem}ª` : ""}`
+          : res.rotulo}
+      </StatusPill>
+    );
+  };
+
+  const acoesItem = (item: InventarioItem) => (
+    <div className="flex items-center justify-end gap-1">
+      {item.resultado === "A_RESOLVER" && podeSupervisao && (
+        <Button variant="outline" size="sm" onClick={() => abrirResolver(item)} className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger">
+          Resolver
+        </Button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Ações do item ${item.sku || ""} em ${formatarEndereco(item)}`}>
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem
+            onSelect={() =>
+              onNavigate(`/atividades/inventario/${inventarioId}/execucao?numero=${inv?.numero ?? numeroInventario}&tarefa_id=${item.id}&sku=${encodeURIComponent(item.sku || "")}`)
+            }
+          >
+            Ver contagens
+          </DropdownMenuItem>
+          {item.resultado === "A_RESOLVER" && podeSupervisao && (
+            <DropdownMenuItem onSelect={() => abrirResolver(item)}>Resolver divergência</DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
+  const vazio = (
+    <EmptyState
+      title={semFiltro(filtros) ? "Este inventário ainda não tem itens." : "Nenhum item com esses filtros."}
+      description={semFiltro(filtros) ? "Os itens aparecem quando as tarefas de contagem são geradas." : "Mude ou limpe os filtros para ver os demais itens."}
+    />
+  );
+
   const cabecalhoOrdenavel = (col: OrdenacaoItens, rotulo: string, alinhar: "left" | "right" = "left") => {
     const ativo = ordenar === col;
     const Icone = ativo ? (desc ? ArrowDown : ArrowUp) : ArrowUpDown;
@@ -347,15 +401,15 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       </div>
 
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="grid grid-cols-4 items-end gap-3 sm:flex sm:flex-wrap"
         onSubmit={(e) => {
           e.preventDefault();
           aplicarFiltros();
         }}
       >
-        <div className="flex flex-col gap-1">
+        <div className="col-span-4 flex flex-col gap-1">
           <Label htmlFor="f-sku" className="text-body-sm font-medium">SKU</Label>
-          <Input id="f-sku" value={rascunho.sku} onChange={(e) => setRascunho({ ...rascunho, sku: e.target.value })} className="h-9 w-40" />
+          <Input id="f-sku" value={rascunho.sku} onChange={(e) => setRascunho({ ...rascunho, sku: e.target.value })} className="h-9 w-full sm:w-40" />
         </div>
         {(["rua", "predio", "nivel", "apto"] as const).map((campo) => (
           <div key={campo} className="flex flex-col gap-1">
@@ -367,17 +421,17 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
               inputMode="numeric"
               value={rascunho[campo]}
               onChange={(e) => setRascunho({ ...rascunho, [campo]: e.target.value.replace(/\D/g, "") })}
-              className="h-9 w-20 tabular-nums"
+              className="h-9 w-full tabular-nums sm:w-20"
             />
           </div>
         ))}
-        <div className="flex flex-col gap-1">
+        <div className="col-span-4 flex flex-col gap-1">
           <Label className="text-body-sm font-medium">Resultado</Label>
           <Select
             value={rascunho.resultado || "TODOS"}
             onValueChange={(v) => setRascunho({ ...rascunho, resultado: v === "TODOS" ? "" : (v as FiltroResultado) })}
           >
-            <SelectTrigger className="h-9 w-64" aria-label="Resultado">
+            <SelectTrigger className="h-9 w-full sm:w-64" aria-label="Resultado">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -388,8 +442,8 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
             </SelectContent>
           </Select>
         </div>
-        <Button type="submit" size="sm">Filtrar</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={limparFiltros}>Limpar</Button>
+        <Button type="submit" size="sm" className="col-span-2">Filtrar</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={limparFiltros} className="col-span-2">Limpar</Button>
       </form>
 
       {consulta.isError && (
@@ -400,7 +454,62 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
         </div>
       )}
 
-      <div className="rounded-lg border border-border">
+      {/* Celular: um cartão por item */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {consulta.isLoading ? (
+          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-32 w-full rounded-lg" />)
+        ) : !dados || dados.itens.length === 0 ? (
+          <div className="rounded-lg border border-border">{vazio}</div>
+        ) : (
+          dados.itens.map((item) => (
+            <div key={item.id} className="rounded-lg border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-mono text-body font-medium">{formatarEndereco(item)}</span>
+                {seloResultado(item)}
+              </div>
+              <p className="mt-1 truncate text-body-sm">
+                <span className="font-mono">{item.sku || "—"}</span>
+                <span className="text-muted-foreground"> · {item.descricao || "—"}</span>
+              </p>
+              <dl className="mt-3 grid grid-cols-4 gap-2 text-body-sm">
+                <div>
+                  <dt className="text-caption text-muted-foreground">Esperado</dt>
+                  <dd className="tabular-nums">{formatarQtd(item.esperado)}</dd>
+                </div>
+                <div>
+                  <dt className="text-caption text-muted-foreground">Contagens</dt>
+                  <dd className="tabular-nums">
+                    {[item.c1, item.c2, item.c3].filter((c) => c != null).map((c) => formatarQtd(c)).join(" / ") || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-caption text-muted-foreground">Final</dt>
+                  <dd className="font-medium tabular-nums">{formatarQtd(item.final)}</dd>
+                </div>
+                <div>
+                  <dt className="text-caption text-muted-foreground">Diferença</dt>
+                  <dd
+                    className={cn(
+                      "font-medium tabular-nums",
+                      item.diferenca != null && item.diferenca !== 0 ? "text-danger" : "text-muted-foreground",
+                    )}
+                  >
+                    {formatarDiferenca(item.diferenca)}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <span className="truncate text-caption text-muted-foreground">
+                  {item.contado_por ? `${item.contado_por} · ${formatDateTime(item.contado_em)}` : "Sem contagem"}
+                </span>
+                {acoesItem(item)}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -428,20 +537,16 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
             ) : !dados || dados.itens.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={12}>
-                  <EmptyState
-                    title={semFiltro(filtros) ? "Este inventário ainda não tem itens." : "Nenhum item com esses filtros."}
-                    description={semFiltro(filtros) ? "Os itens aparecem quando as tarefas de contagem são geradas." : "Mude ou limpe os filtros para ver os demais itens."}
-                  />
+                  {vazio}
                 </TableCell>
               </TableRow>
             ) : (
               dados.itens.map((item) => {
-                const res = RESULTADO_ITEM[item.resultado];
                 return (
                   <TableRow key={item.id} className="text-body-sm hover:bg-muted/50">
                     <TableCell className="whitespace-nowrap font-mono">{formatarEndereco(item)}</TableCell>
                     <TableCell className="whitespace-nowrap font-mono">{item.sku || "—"}</TableCell>
-                    <TableCell className="max-w-[280px]"><DescricaoCell text={item.descricao} /></TableCell>
+                    <TableCell className="min-w-[160px] max-w-[220px]"><DescricaoCell text={item.descricao} /></TableCell>
                     <TableCell className="text-right tabular-nums">{formatarQtd(item.esperado)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatarQtd(item.c1)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatarQtd(item.c2)}</TableCell>
@@ -455,34 +560,18 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
                     >
                       {formatarDiferenca(item.diferenca)}
                     </TableCell>
-                    <TableCell>
-                      <StatusPill tone={res.tom}>
-                        {item.resultado === "PENDENTE" || item.resultado === "EM_RECONTAGEM"
-                          ? `${res.rotulo}${item.proxima_contagem && item.proxima_contagem > 1 ? ` · ${item.proxima_contagem}ª` : ""}`
-                          : res.rotulo}
-                      </StatusPill>
+                    <TableCell>{seloResultado(item)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {item.contado_por ? (
+                        <>
+                          <span className="block max-w-[160px] truncate">{item.contado_por}</span>
+                          <span className="block whitespace-nowrap text-caption tabular-nums">{formatDateTime(item.contado_em)}</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {item.contado_por ? `${item.contado_por} · ${formatDateTime(item.contado_em)}` : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {item.resultado === "A_RESOLVER" && podeSupervisao && (
-                          <Button variant="outline" size="sm" onClick={() => abrirResolver(item)} className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger">
-                            Resolver
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            onNavigate(`/atividades/inventario/${inventarioId}/execucao?numero=${inv?.numero ?? numeroInventario}&tarefa_id=${item.id}&sku=${encodeURIComponent(item.sku || "")}`)
-                          }
-                        >
-                          Ver contagens
-                        </Button>
-                      </div>
-                    </TableCell>
+                    <TableCell className="text-right">{acoesItem(item)}</TableCell>
                   </TableRow>
                 );
               })
@@ -490,25 +579,26 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
           </TableBody>
         </Table>
 
-        {dados && dados.total > 0 && (
-          <div className="flex items-center justify-between border-t border-border px-4 py-3">
-            <span className="text-body-sm text-muted-foreground tabular-nums">
-              {fmtNumero(pagina * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min((pagina + 1) * TAMANHO_PAGINA, dados.total))} de {fmtNumero(dados.total)}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => Math.max(0, p - 1))}>
-                Anterior
-              </Button>
-              <span className="text-body-sm text-muted-foreground tabular-nums">
-                {pagina + 1} / {totalPaginas}
-              </span>
-              <Button variant="ghost" size="sm" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
-                Próxima
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {dados && dados.total > 0 && (
+        <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+          <span className="text-body-sm text-muted-foreground tabular-nums">
+            {fmtNumero(pagina * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min((pagina + 1) * TAMANHO_PAGINA, dados.total))} de {fmtNumero(dados.total)}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => Math.max(0, p - 1))}>
+              Anterior
+            </Button>
+            <span className="text-body-sm text-muted-foreground tabular-nums">
+              {pagina + 1} / {totalPaginas}
+            </span>
+            <Button variant="ghost" size="sm" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+              Próxima
+            </Button>
+          </div>
+        </div>
+      )}
 
       <AlertDialog open={!!resolverItem} onOpenChange={(o) => { if (!o && !resolvendo) setResolverItem(null); }}>
         <AlertDialogContent>

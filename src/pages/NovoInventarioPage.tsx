@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
@@ -100,6 +101,9 @@ interface Props { onNavigate: (path: string) => void; }
 
 export function NovoInventarioPage({ onNavigate }: Props) {
   const { tenantId, empresaId, armazemId, armazemNome, armazemLoading, armazemErro, usuarioId } = useTenant();
+  const queryClient = useQueryClient();
+  // A lista de inventários fica em cache; depois de criar (mesmo se a geração falhar), ela busca de novo
+  const atualizarLista = () => queryClient.invalidateQueries({ queryKey: ["inventarios-list"] });
 
   // Nome da empresa para exibir no card de contexto do resumo
   const [empresaNome, setEmpresaNome] = useState<string | null>(null);
@@ -397,7 +401,8 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
       if (proximoPasso === 'PRONTO') {
         // Inventário GERAL: contagem livre — não gerar tarefas
-        toast.success("Inventário geral criado! Pronto para contagem livre no coletor.");
+        toast.success("Inventário geral criado. Pronto para a contagem livre no coletor.");
+        atualizarLista();
         onNavigate("/atividades/inventario");
       } else {
         // Demais tipos: loop de geração de tarefas (fluxo original)
@@ -431,9 +436,11 @@ export function NovoInventarioPage({ onNavigate }: Props) {
           if (!finalizado && geradasChunk === 0) throw new Error("LOOP_SEM_PROGRESSO");
         }
         toast.success(`Inventário criado com ${acumulado} ${acumulado === 1 ? "tarefa" : "tarefas"}.`);
+        atualizarLista();
         onNavigate("/atividades/inventario");
       }
     } catch (err: unknown) {
+      atualizarLista();
       const msg = mapError(err);
       setSaveError(msg);
       toast.error(msg);

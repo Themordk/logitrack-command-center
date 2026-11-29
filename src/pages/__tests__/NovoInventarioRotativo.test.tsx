@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), navegar: vi.fn(), toastErro: vi.fn(), elegiveis: 3, falha: "" }));
 vi.mock("@/contexts/TenantContext", () => ({ useTenant: () => ({
@@ -20,11 +22,14 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
 
 import { NovoInventarioPage } from "@/pages/NovoInventarioPage";
 
+// A tela avisa a lista de inventários pelo cache de consultas depois de criar
+const comCache = (ui: ReactElement) => <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>;
+
 async function aguardarPrevia() {
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
 }
 async function montarRotativo(criterio: string) {
-  render(<NovoInventarioPage onNavigate={mocks.navegar} />);
+  render(comCache(<NovoInventarioPage onNavigate={mocks.navegar} />));
   fireEvent.change(screen.getByRole("combobox", { name: "Tipo Inventário" }), { target: { value: "ROTATIVO" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Tipo de Execução" }), { target: { value: "AUDITORIA" } });
   const radio = document.querySelector<HTMLInputElement>(`input[value="${criterio}"]`);
@@ -95,7 +100,7 @@ describe("Inventário rotativo por período", () => {
   });
 
   it("mantém Geral como contagem livre com período e curva nulos", async () => {
-    render(<NovoInventarioPage onNavigate={mocks.navegar} />);
+    render(comCache(<NovoInventarioPage onNavigate={mocks.navegar} />));
     fireEvent.change(screen.getByRole("combobox", { name: "Tipo Inventário" }), { target: { value: "GERAL" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Tipo de Execução" }), { target: { value: "AUDITORIA" } });
     await aguardarPrevia();
