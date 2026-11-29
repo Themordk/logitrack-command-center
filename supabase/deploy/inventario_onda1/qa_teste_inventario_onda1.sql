@@ -69,6 +69,14 @@ BEGIN
     v_casos := v_casos || jsonb_build_object('caso', '00 · arranjo: inventário por produto com 4 tarefas', 'ok', ok, 'retorno', r);
     IF NOT ok THEN RAISE EXCEPTION 'QA: arranjo falhou %', r; END IF;
 
+    -- ---------------- tela de itens: nada contado ainda ----------------
+    r := rpc_inventario_itens(inv);
+    ok := (r->>'sucesso')::boolean AND (r->'kpis'->>'pendentes')::int = 4 AND (r->>'total')::int = 4
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'itens') x WHERE x->>'c1' IS NOT NULL OR x->>'resultado' <> 'PENDENTE');
+    v_casos := v_casos || jsonb_build_object('caso', 'T1 · itens: não contado aparece sem 1ª contagem (não como 0) e como pendente', 'ok', ok,
+                                             'retorno', r->'kpis');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
     -- ---------------- ponto 1: número da contagem decidido no servidor ----------------
     r := fn_inventario_registrar_contagem(t, tk[1], ua, 2, 0, ends[1]);
     SELECT count(*) INTO n FROM tarefa_execucao WHERE tarefa_id = tk[1];
@@ -159,6 +167,17 @@ BEGIN
                                              'retorno', jsonb_build_array(r->>'codigo', st));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
+    r := rpc_inventario_itens(inv, p_resultado => 'DIVERGENTES');
+    ok := (r->>'total')::int = 2 AND (r->'kpis'->>'a_resolver')::int = 1
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(r->'itens') x
+                       WHERE (x->>'id')::uuid = tk[3] AND x->>'resultado' = 'A_RESOLVER'
+                         AND (x->>'c1')::numeric = 11 AND (x->>'c2')::numeric = 12 AND (x->>'c3')::numeric = 13 AND x->>'final' IS NULL)
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(r->'itens') x
+                       WHERE (x->>'id')::uuid = tk[2] AND x->>'resultado' = 'SOBRA' AND (x->>'diferenca')::numeric = 2);
+    v_casos := v_casos || jsonb_build_object('caso', 'T2 · itens: divergente mostra as 3 contagens e "a resolver"; sobra com diferença +2', 'ok', ok,
+                                             'retorno', r->'kpis');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
     r := rpc_inventario_resolver_divergencia(tk[3], 12, '  ');
     r2 := rpc_inventario_resolver_divergencia(tk[1], 12, 'QA item que não é divergente');
     ok := r->>'codigo' = 'MOTIVO_OBRIGATORIO' AND r2->>'codigo' = 'TAREFA_NAO_DIVERGENTE';
@@ -174,6 +193,21 @@ BEGIN
           AND EXISTS (SELECT 1 FROM inventario_evento ev WHERE ev.inventario_id = inv AND ev.evento = 'DIVERGENCIA_RESOLVIDA' AND ev.usuario_id = ua);
     v_casos := v_casos || jsonb_build_object('caso', '5c · supervisor resolve: ajuste +2, evento gravado, inventário finaliza', 'ok', ok,
                                              'retorno', jsonb_build_array(r->>'codigo', r->'dados'->>'ajuste', st));
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    r := rpc_inventario_itens(inv, p_ordenar => 'diferenca', p_desc => true, p_limit => 1);
+    ok := (r->'kpis'->>'conformes')::int = 2 AND (r->'kpis'->>'sobras')::int = 2 AND (r->'kpis'->>'acuracidade')::numeric = 50
+          AND (r->'kpis'->>'unidades_sobra')::numeric = 4 AND (r->>'total')::int = 4 AND jsonb_array_length(r->'itens') = 1
+          AND (r->'itens'->0->>'diferenca')::numeric = 2 AND r->'inventario'->>'status' = 'FINALIZADO';
+    v_casos := v_casos || jsonb_build_object('caso', 'T3 · itens: indicadores (2 conformes, 2 sobras, 50%), ordenação e página no servidor', 'ok', ok,
+                                             'retorno', r->'kpis');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+    r := rpc_inventario_itens(inv);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', ua_auth, 'role', 'authenticated')::text, true);
+    ok := r->>'codigo' = 'SEM_SESSAO';
+    v_casos := v_casos || jsonb_build_object('caso', 'T4 · itens: sessão de fora do tenant não lê o inventário', 'ok', ok, 'retorno', r->>'codigo');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- ---------------- ponto 4: finalizado não volta ----------------

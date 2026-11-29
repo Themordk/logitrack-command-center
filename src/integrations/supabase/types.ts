@@ -10840,6 +10840,22 @@ export type Database = {
         Args: { p_acao: string; p_inventario_id: string; p_motivo?: string }
         Returns: Json
       }
+      rpc_inventario_itens: {
+        Args: {
+          p_apto?: number
+          p_desc?: boolean
+          p_inventario_id: string
+          p_limit?: number
+          p_nivel?: number
+          p_offset?: number
+          p_ordenar?: string
+          p_predio?: number
+          p_resultado?: string
+          p_rua?: number
+          p_sku?: string
+        }
+        Returns: Json
+      }
       rpc_inventario_resolver_divergencia: {
         Args: { p_motivo: string; p_quantidade: number; p_tarefa_id: string }
         Returns: Json

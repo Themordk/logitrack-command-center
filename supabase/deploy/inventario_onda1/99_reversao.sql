@@ -8,6 +8,7 @@
 BEGIN;
 
 -- 1) RPCs e gatilhos novos
+DROP FUNCTION IF EXISTS public.rpc_inventario_itens(uuid, text, integer, integer, integer, integer, text, text, boolean, integer, integer);
 DROP FUNCTION IF EXISTS public.rpc_inventario_resolver_divergencia(uuid, numeric, text);
 DROP FUNCTION IF EXISTS public.rpc_inventario_alterar_status(uuid, text, text);
 DROP TRIGGER IF EXISTS trg_inventario_validar_status ON public.inventario;

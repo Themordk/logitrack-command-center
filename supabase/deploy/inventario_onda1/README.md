@@ -13,6 +13,8 @@ da integração do inventário com o ERP. Risco: alto (mexe em contagem e em aju
 | 4 | "Liberar"/"Pausar" gravavam status direto na tabela | `rpc_inventario_alterar_status` (PAUSAR, RETOMAR, FINALIZAR) + gatilho que recusa transição fora da regra; histórico em `inventario_evento` |
 | 5 | Três contagens diferentes: sem ajuste e sem resolução; inventário finalizava assim mesmo | `rpc_inventario_resolver_divergencia` (quantidade final + motivo); inventário só finaliza sem divergência aberta |
 
+| 6 | Tela de itens lia a view `inventario_item_resumo`, que mostrava a 3ª contagem na coluna "Divergência", escondia a 3ª contagem, mostrava 0 para item não contado e oferecia "Zerar" em inventário finalizado | `rpc_inventario_itens`: esperado, 1ª/2ª/3ª, final, diferença com sinal, resultado (conforme, sobra, falta, a resolver, em recontagem, não contado), quem contou e quando, KPIs e filtros no servidor; "Zerar" só com inventário em contagem |
+
 Também muda: tarefa CANCELADA passa a contar como encerrada para finalizar o inventário.
 
 ## Ordem de aplicação
@@ -23,9 +25,11 @@ Banco (nesta ordem), depois o frontend:
 2. `migrations/20261129130100_inventario_onda1_status.sql`
 3. `migrations/20261129130200_inventario_onda1_contagem.sql`
 4. `migrations/20261129130300_inventario_onda1_divergencia.sql`
-5. Frontend: `InventarioPage`, `InventarioItensPage`, coletor (`InventarioProdutoPage`, `InventarioLivreProdutoPage`), `useOfflineSync`, `errorMapper`, `inventarioOperacao`.
+5. `migrations/20261129140000_inventario_onda1_itens.sql`
+6. Frontend: `InventarioPage`, `InventarioItensPage` (+ `modules/inventario/inventarioItens.service`), coletor (`InventarioProdutoPage`, `InventarioLivreProdutoPage`), `useOfflineSync`, `errorMapper`, `inventarioOperacao`.
 
-O frontend antigo continua funcionando com o banco novo (os parâmetros novos têm default), exceto
+O frontend antigo continua funcionando com o banco novo (os parâmetros novos têm default; a view
+`inventario_item_resumo` não é alterada), exceto
 "Liberar/Pausar" da web, que passa a ser recusado pelo gatilho quando tentar uma transição proibida.
 Por isso o banco vai primeiro e o frontend logo em seguida.
 
@@ -52,6 +56,9 @@ remove o que a Onda 1 criou. Ajustes feitos por resolução de divergência cont
 |---|---|---|---|
 | 29/11/2026 | QA (`pwynobnbftqcqygjtrdk`) | Migrations 1 a 4 aplicadas | OK |
 | 29/11/2026 | QA | `qa.fn_teste_inventario_onda1()` | 16 casos, 0 falhas |
+| 29/11/2026 | QA | Migration 5 (`rpc_inventario_itens`) aplicada; bateria com 20 casos | 20 ok, 0 falhas |
+| 29/11/2026 | QA | `rpc_relatorio_inventario` criada no QA (faltava; já existe em produção) | Relatório abre no preview |
+| 29/11/2026 | QA | Inventário 101 pela função nova | Esperado 1, contagens 8/6/6, final 6, diferença +5, sobra |
 | 29/11/2026 | QA | Reversão executada dentro de transação desfeita | 3 funções restauradas, hashes iguais aos de produção |
 | 29/11/2026 | QA | Chamada como `authenticated` (RLS) | Sessão ok; `inventario_operacao` e auxiliares bloqueadas |
 | 29/11/2026 | Local | `tsc`, `vitest` (657 testes), `vite build` | OK (2 erros de tipo pré-existentes em `transferenciaService.test.ts`) |

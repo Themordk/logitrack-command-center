@@ -1,24 +1,45 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
-import { toast } from "sonner";
-import { Loader2, ChevronLeft, ChevronRight, Search, ArrowLeft, Eye, Eraser, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-} from "@/components/ui/alert-dialog";
-import { DescricaoCell } from "@/components/DescricaoCell";
+import { cn } from "@/lib/utils";
+import { novaChaveOperacao } from "@/lib/inventarioOperacao";
+import { formatDateTime } from "@/utils/dateTime";
+import { EmptyState, KpiCard, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { DescricaoCell } from "@/components/DescricaoCell";
+import {
+  OPCOES_FILTRO_RESULTADO,
+  RESULTADO_ITEM,
+  STATUS_INVENTARIO,
+  descreverTipo,
+  fetchInventarioItens,
+  formatarDiferenca,
+  formatarEndereco,
+  formatarQtd,
+  inventarioAberto,
+  type FiltroResultado,
+  type InventarioItem,
+  type OrdenacaoItens,
+} from "@/modules/inventario/inventarioItens.service";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -26,133 +47,92 @@ interface Props {
   numeroInventario: number;
 }
 
-interface ItemResumo {
-  id: string | null;
-  sku: string | null;
-  referencia: string | null;
-  descricao: string | null;
-  rua: number | null;
-  predio: number | null;
-  nivel: number | null;
-  apto: number | null;
-  quantidade_requerida: number | null;
-  primeira_contagem: number | null;
-  segunda_contagem: number | null;
-  saldo_final: number | null;
-  divergência: number | null;
-  status: string | null;
+interface Filtros {
+  sku: string;
+  rua: string;
+  predio: string;
+  nivel: string;
+  apto: string;
+  resultado: FiltroResultado | "";
 }
 
-const STATUS_COLOR: Record<string, string> = {
-  ATRIBUIDA: "bg-muted text-muted-foreground border-border",
-  EM_ANDAMENTO: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  DIVERGENTE: "bg-red-500/15 text-red-400 border-red-500/30",
-  CONCLUIDA: "bg-green-500/15 text-green-400 border-green-500/30",
-  AUDITADA: "bg-green-500/15 text-green-400 border-green-500/30",
-};
+const FILTROS_VAZIOS: Filtros = { sku: "", rua: "", predio: "", nivel: "", apto: "", resultado: "" };
+const TAMANHO_PAGINA = 30;
+const semFiltro = (f: Filtros) => Object.values(f).every((v) => v === "");
+const inteiro = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v));
 
 export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario }: Props) {
   const { tenantId, usuarioId } = useTenant();
-  const [zerarOpen, setZerarOpen] = useState(false);
-  const [zerando, setZerando] = useState(false);
-  // Onda 1 (2026-11-29): supervisor define a quantidade final de item com três contagens diferentes
-  const [resolverItem, setResolverItem] = useState<ItemResumo | null>(null);
+  const queryClient = useQueryClient();
+
+  const [rascunho, setRascunho] = useState<Filtros>(FILTROS_VAZIOS);
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
+  const [pagina, setPagina] = useState(0);
+  const [ordenar, setOrdenar] = useState<OrdenacaoItens>("endereco");
+  const [desc, setDesc] = useState(false);
+
+  const consulta = useQuery({
+    queryKey: ["inventario-itens", tenantId, inventarioId, filtros, pagina, ordenar, desc],
+    enabled: !!tenantId && !!inventarioId,
+    staleTime: 0,
+    queryFn: () =>
+      fetchInventarioItens({
+        inventarioId,
+        sku: filtros.sku.trim() || undefined,
+        rua: inteiro(filtros.rua),
+        predio: inteiro(filtros.predio),
+        nivel: inteiro(filtros.nivel),
+        apto: inteiro(filtros.apto),
+        resultado: filtros.resultado || undefined,
+        ordenar,
+        desc,
+        pagina,
+        tamanho: TAMANHO_PAGINA,
+      }),
+  });
+
+  const dados = consulta.data;
+  const inv = dados?.inventario;
+  const kpis = dados?.kpis;
+  const aberto = inventarioAberto(inv?.status);
+  const totalPaginas = dados ? Math.max(1, Math.ceil(dados.total / TAMANHO_PAGINA)) : 1;
+  const recarregar = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ["inventario-itens", tenantId, inventarioId] }),
+    [queryClient, tenantId, inventarioId],
+  );
+
+  const aplicarFiltros = () => {
+    setPagina(0);
+    setFiltros(rascunho);
+  };
+  const limparFiltros = () => {
+    setRascunho(FILTROS_VAZIOS);
+    setFiltros(FILTROS_VAZIOS);
+    setPagina(0);
+  };
+  const ordenarPor = (col: OrdenacaoItens) => {
+    if (ordenar === col) setDesc((d) => !d);
+    else {
+      setOrdenar(col);
+      setDesc(col === "diferenca");
+    }
+    setPagina(0);
+  };
+
+  // ---------------- Resolver divergência (Onda 1) ----------------
+  const [resolverItem, setResolverItem] = useState<InventarioItem | null>(null);
   const [resolverQtd, setResolverQtd] = useState("");
   const [resolverMotivo, setResolverMotivo] = useState("");
   const [resolvendo, setResolvendo] = useState(false);
-  const [itens, setItens] = useState<ItemResumo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const pageSize = 30;
 
-  // Filters
-  const [fSku, setFSku] = useState("");
-  const [fRua, setFRua] = useState("");
-  const [fPredio, setFPredio] = useState("");
-  const [fNivel, setFNivel] = useState("");
-  const [fApto, setFApto] = useState("");
-  const [fNaoContados, setFNaoContados] = useState("");
-  const [fDivergentes, setFDivergentes] = useState("");
-  const [fStatus, setFStatus] = useState("");
-
-  // Sort
-  const [sortKey, setSortKey] = useState<string>("sku");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-
-  const toggleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir(d => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
-    setPage(1);
-  };
-
-  const fetchItens = useCallback(async () => {
-    if (!tenantId || !inventarioId) return;
-    setLoading(true);
-    try {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      let query = (supabase as any)
-        .from("inventario_item_resumo")
-        .select("*", { count: "exact" })
-        .eq("inventario_id", inventarioId)
-        .range(from, to);
-
-      if (fSku) query = query.ilike("sku", `%${fSku}%`);
-      if (fRua) query = query.eq("rua", Number(fRua));
-      if (fPredio) query = query.eq("predio", Number(fPredio));
-      if (fNivel) query = query.eq("nivel", Number(fNivel));
-      if (fApto) query = query.eq("apto", Number(fApto));
-
-      // Filter by não contados
-      if (fNaoContados === "1") query = query.is("primeira_contagem", null);
-      if (fNaoContados === "2") query = query.is("segunda_contagem", null);
-      if (fNaoContados === "saldo") query = query.is("saldo_final", null);
-
-      // Filter by divergentes (col name has cedilla → quote in or())
-      if (fDivergentes === "SIM") {
-        query = query.or('status.eq.DIVERGENTE,"divergência".gt.0');
-      }
-      if (fDivergentes === "NAO") {
-        query = query.in("status", ["CONCLUIDA", "AUDITADA"]).or('"divergência".eq.0,"divergência".is.null');
-      }
-
-      // Status filter
-      if (fStatus) query = query.eq("status", fStatus);
-
-      // Sort
-      query = query.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
-
-      const { data, error, count } = await query;
-      if (error) throw error;
-      setItens(data || []);
-      setTotal(count || 0);
-    } catch (err: any) {
-      toast.error(parseError(err, "inventario-itens-page").title);
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId, inventarioId, page, fSku, fRua, fPredio, fNivel, fApto, fNaoContados, fDivergentes, fStatus, sortKey, sortDir]);
-
-  useEffect(() => { fetchItens(); }, [fetchItens]);
-
-  const handleSearch = () => { setPage(1); fetchItens(); };
-  const totalPages = Math.ceil(total / pageSize);
-  const inputClass = "h-8 px-2 rounded-md border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-primary";
-
-  const abrirResolver = (item: ItemResumo) => {
+  const abrirResolver = (item: InventarioItem) => {
     setResolverItem(item);
     setResolverQtd("");
     setResolverMotivo("");
   };
 
   const handleResolver = async () => {
-    if (!resolverItem?.id) return;
+    if (!resolverItem) return;
     const qtd = Number(resolverQtd.replace(",", "."));
     if (resolverQtd.trim() === "" || Number.isNaN(qtd) || qtd < 0) {
       toast.error("Informe a quantidade final (zero ou mais).");
@@ -177,7 +157,7 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       }
       toast.success(r.mensagem || "Divergência resolvida.");
       setResolverItem(null);
-      fetchItens();
+      recarregar();
     } catch (err: unknown) {
       toast.error(parseError(err, "inventario-resolver-divergencia").title);
     } finally {
@@ -185,295 +165,351 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     }
   };
 
-  const handleZerar = useCallback(async (contagem: 1 | 2) => {
+  // ---------------- Zerar não contados (só inventário em contagem) ----------------
+  const [zerarOpen, setZerarOpen] = useState(false);
+  const [zerando, setZerando] = useState(false);
+
+  const handleZerar = async (contagem: 1 | 2) => {
     if (!tenantId || !usuarioId || !inventarioId) {
-      toast.error("Sessão inválida.");
+      toast.error("Sessão inválida. Recarregue a página.");
       return;
     }
     setZerando(true);
     try {
-      // Buscar tarefas alvo do inventário com os mesmos filtros visuais
-      let q = (supabase as any)
+      let consultaTarefas = supabase
         .from("tarefa")
-        .select("id, id_local_origem, status, produto_id, produto:produto_id(sku)")
+        .select("id, id_local_origem, produto:produto_id(sku)")
         .eq("tenant_id", tenantId)
-        .eq("id_documento_origem", inventarioId)
-        .eq("status", contagem === 1 ? "ATRIBUIDA" : "EM_ANDAMENTO");
-
-      if (fRua) {/* filtrado client-side abaixo via endereco */}
-      // Filtros de endereço aplicados via join: refazemos via id_local_origem -> endereco
-      const { data: tarefas, error } = await q;
+        .eq("id_documento_origem", inventarioId);
+      // 1ª contagem: tarefa ainda não iniciada. 2ª: já contada uma vez, aguardando a recontagem.
+      consultaTarefas =
+        contagem === 1
+          ? consultaTarefas.in("status", ["CRIADA", "ATRIBUIDA"])
+          : consultaTarefas.eq("status", "EM_ANDAMENTO").eq("contagem_inventario", 2);
+      const { data: tarefas, error } = await consultaTarefas;
       if (error) throw error;
 
-      // Filtros adicionais client-side (SKU / endereço) — busca endereço/produto se necessário
-      let lista: any[] = tarefas || [];
-      if (fSku) {
-        lista = lista.filter((t: any) => (t.produto?.sku || "").toLowerCase().includes(fSku.toLowerCase()));
-      }
-      if (fRua || fPredio || fNivel || fApto) {
-        const ids = Array.from(new Set(lista.map((t: any) => t.id_local_origem).filter(Boolean)));
-        if (ids.length > 0) {
-          const { data: ends } = await (supabase as any)
+      type Linha = { id: string; id_local_origem: string | null; produto: { sku: string | null } | null };
+      type End = { id: string; rua: number | null; predio: number | null; nivel: number | null; apto: number | null };
+      const f = filtros;
+      let lista = (tarefas || []) as unknown as Linha[];
+      if (f.sku) lista = lista.filter((t) => (t.produto?.sku || "").toLowerCase().includes(f.sku.toLowerCase()));
+
+      const filtraEndereco = [f.rua, f.predio, f.nivel, f.apto].some((v) => inteiro(v) != null);
+      if (filtraEndereco && lista.length > 0) {
+        const ids = Array.from(new Set(lista.map((t) => t.id_local_origem).filter((v): v is string => !!v)));
+        const porId = new Map<string, End>();
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data: ends, error: errEnd } = await supabase
             .from("endereco")
             .select("id, rua, predio, nivel, apto")
-            .in("id", ids);
-          const byId = new Map((ends || []).map((e: any) => [e.id, e]));
-          lista = lista.filter((t: any) => {
-            const e: any = byId.get(t.id_local_origem);
-            if (!e) return false;
-            if (fRua && Number(e.rua) !== Number(fRua)) return false;
-            if (fPredio && Number(e.predio) !== Number(fPredio)) return false;
-            if (fNivel && Number(e.nivel) !== Number(fNivel)) return false;
-            if (fApto && Number(e.apto) !== Number(fApto)) return false;
-            return true;
-          });
+            .in("id", ids.slice(i, i + 200));
+          if (errEnd) throw errEnd;
+          ((ends || []) as End[]).forEach((e) => porId.set(e.id, e));
         }
+        lista = lista.filter((t) => {
+          const e = t.id_local_origem ? porId.get(t.id_local_origem) : undefined;
+          if (!e) return false;
+          if (inteiro(f.rua) != null && Number(e.rua) !== inteiro(f.rua)) return false;
+          if (inteiro(f.predio) != null && Number(e.predio) !== inteiro(f.predio)) return false;
+          if (inteiro(f.nivel) != null && Number(e.nivel) !== inteiro(f.nivel)) return false;
+          if (inteiro(f.apto) != null && Number(e.apto) !== inteiro(f.apto)) return false;
+          return true;
+        });
       }
 
       if (lista.length === 0) {
-        toast.info("Nenhum item elegível para zerar.");
+        toast.info("Nenhum item sem contagem nessa contagem.");
         setZerarOpen(false);
         return;
       }
 
       let ok = 0;
-      let fail = 0;
-      const chunk = 10;
-      for (let i = 0; i < lista.length; i += chunk) {
-        const slice = lista.slice(i, i + chunk);
-        const results = await Promise.allSettled(slice.map((t: any) =>
-          (supabase as any).rpc("fn_inventario_registrar_contagem", {
-            p_tenant_id: tenantId,
-            p_tarefa_id: t.id,
-            p_usuario: usuarioId,
-            p_contagem: contagem,
-            p_quantidade: 0,
-            p_endereco_origem_id: t.id_local_origem,
-          })
-        ));
-        results.forEach(r => {
-          if (r.status !== "fulfilled" || (r.value as any)?.error) { fail++; return; }
-          const rpcResult = parseRpcResult((r.value as any)?.data);
-          if (rpcResult.sucesso) ok++;
-          else fail++;
+      let falha = 0;
+      for (let i = 0; i < lista.length; i += 10) {
+        const resultados = await Promise.allSettled(
+          lista.slice(i, i + 10).map((t) =>
+            supabase.rpc("fn_inventario_registrar_contagem", {
+              p_tenant_id: tenantId,
+              p_tarefa_id: t.id,
+              p_usuario: usuarioId,
+              p_contagem: contagem,
+              p_quantidade: 0,
+              p_endereco_origem_id: t.id_local_origem ?? undefined,
+              p_id_operacao: novaChaveOperacao(),
+            }),
+          ),
+        );
+        resultados.forEach((r) => {
+          if (r.status !== "fulfilled" || r.value.error) return void falha++;
+          if (parseRpcResult(r.value.data).sucesso) ok++;
+          else falha++;
         });
       }
-
-      if (fail === 0) toast.success(`${ok} ${ok === 1 ? "item zerado" : "itens zerados"} na ${contagem}ª contagem.`);
-      else toast.warning(`${ok} sucesso, ${fail} falha(s).`);
+      if (falha === 0) toast.success(`${fmtNumero(ok)} ${ok === 1 ? "item registrado" : "itens registrados"} com 0 na ${contagem}ª contagem.`);
+      else toast.warning(`${fmtNumero(ok)} registrados, ${fmtNumero(falha)} com falha. Atualize a lista e confira.`);
       setZerarOpen(false);
-      fetchItens();
-    } catch (err: any) {
-      toast.error((() => { const p = parseError(err, "inventario-itens-page"); return (!p.errorCode && p.title === "Ocorreu um erro inesperado.") ? "Falha ao zerar itens." : p.title; })());
+      recarregar();
+    } catch (err: unknown) {
+      toast.error(parseError(err, "inventario-itens-page").title);
     } finally {
       setZerando(false);
     }
-  }, [tenantId, usuarioId, inventarioId, fSku, fRua, fPredio, fNivel, fApto, fetchItens]);
+  };
 
+  // ---------------- Render ----------------
+  const statusInv = inv ? STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const } : null;
+  const contexto = inv
+    ? [
+        descreverTipo(inv.tipo, inv.execucao),
+        inv.descricao || null,
+        inv.criado_em ? `criado em ${formatDateTime(inv.criado_em)}${inv.criado_por ? ` por ${inv.criado_por}` : ""}` : null,
+        inv.finalizado_em ? `finalizado em ${formatDateTime(inv.finalizado_em)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Carregando…";
+
+  const cabecalhoOrdenavel = (col: OrdenacaoItens, rotulo: string, alinhar: "left" | "right" = "left") => {
+    const ativo = ordenar === col;
+    const Icone = ativo ? (desc ? ArrowDown : ArrowUp) : ArrowUpDown;
+    return (
+      <TableHead className={cn("text-caption font-medium text-muted-foreground", alinhar === "right" && "text-right")}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => ordenarPor(col)}
+          className={cn(
+            "gap-1 px-2 text-caption font-medium text-muted-foreground hover:text-foreground",
+            alinhar === "right" ? "-mr-2 flex-row-reverse" : "-ml-2",
+            ativo && "text-foreground",
+          )}
+          aria-label={`Ordenar por ${rotulo.toLowerCase()}`}
+        >
+          <span>{rotulo}</span>
+          <Icone className="h-4 w-4" aria-hidden />
+        </Button>
+      </TableHead>
+    );
+  };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-3 animate-fade-in">
-      {/* Header */}
-      <div className="shrink-0 flex items-center gap-3">
-        <button onClick={() => onNavigate("/atividades/inventario")} className="w-8 h-8 rounded-lg hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={18} />
-        </button>
-        <h1 className="text-lg font-bold text-foreground">Itens do Inventário #{numeroInventario}</h1>
-      </div>
-
-      {/* Filters */}
-      <div className="shrink-0 flex items-end gap-3 flex-wrap">
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">SKU</label>
-          <input value={fSku} onChange={e => setFSku(e.target.value)} placeholder="SKU" className={cn(inputClass, "w-28")} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Rua</label>
-          <input type="number" value={fRua} onChange={e => setFRua(e.target.value)} className={cn(inputClass, "w-16")} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Prédio</label>
-          <input type="number" value={fPredio} onChange={e => setFPredio(e.target.value)} className={cn(inputClass, "w-16")} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Nível</label>
-          <input type="number" value={fNivel} onChange={e => setFNivel(e.target.value)} className={cn(inputClass, "w-16")} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Apto</label>
-          <input type="number" value={fApto} onChange={e => setFApto(e.target.value)} className={cn(inputClass, "w-16")} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Não Contados</label>
-          <select value={fNaoContados} onChange={e => setFNaoContados(e.target.value)} className={cn(inputClass, "w-36")}>
-            <option value="">Todos</option>
-            <option value="1">1ª Contagem</option>
-            <option value="2">2ª Contagem</option>
-            <option value="saldo">Saldo Final</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Divergentes</label>
-          <select value={fDivergentes} onChange={e => setFDivergentes(e.target.value)} className={cn(inputClass, "w-28")}>
-            <option value="">Todos</option>
-            <option value="SIM">Sim</option>
-            <option value="NAO">Não</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Status</label>
-          <select value={fStatus} onChange={e => setFStatus(e.target.value)} className={cn(inputClass, "w-40")}>
-            <option value="">Todos</option>
-            <option value="ATRIBUIDA">Atribuída (não contado)</option>
-            <option value="EM_ANDAMENTO">Em andamento</option>
-            <option value="DIVERGENTE">Divergente</option>
-            <option value="CONCLUIDA">Concluída</option>
-            <option value="AUDITADA">Auditada</option>
-          </select>
-        </div>
-        <button onClick={handleSearch} className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 flex items-center gap-1">
-          <Search size={12} /> Filtrar
-        </button>
-        <button
-          onClick={() => setZerarOpen(true)}
-          className="h-8 px-3 rounded-md border border-border bg-secondary/40 text-xs font-medium text-foreground hover:bg-secondary flex items-center gap-1"
-        >
-          <Eraser size={12} /> Zerar não contados
-        </button>
-      </div>
-
-      {/* Table */}
-      <div className="card-surface flex flex-col flex-1 min-h-0 overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={20} className="animate-spin text-primary" />
-            <span className="ml-3 text-sm text-muted-foreground">Carregando...</span>
-          </div>
-        ) : (
-          <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex-1 min-h-0 overflow-auto">
-              <table className="w-full">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-border bg-secondary/30">
-                    {([
-                      { key: "sku", label: "SKU", align: "left" },
-                      { key: "referencia", label: "Referência", align: "left" },
-                      { key: "descricao", label: "Descrição", align: "left" },
-                      { key: "rua", label: "Rua", align: "right" },
-                      { key: "predio", label: "Prédio", align: "right" },
-                      { key: "nivel", label: "Nível", align: "right" },
-                      { key: "apto", label: "Apto", align: "right" },
-                      { key: "quantidade_requerida", label: "Qtd Requerida", align: "right" },
-                      { key: "primeira_contagem", label: "1ª Contagem", align: "right" },
-                      { key: "segunda_contagem", label: "2ª Contagem", align: "right" },
-                      { key: "saldo_final", label: "Saldo Final", align: "right" },
-                      { key: "divergência", label: "Divergência", align: "right" },
-                      { key: "status", label: "Status", align: "left" },
-                    ] as const).map(col => {
-                      const active = sortKey === col.key;
-                      const Icon = active ? (sortDir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
-                      return (
-                        <th key={col.key} className={cn("px-3 py-3 text-xs font-semibold text-muted-foreground uppercase", col.align === "right" ? "text-right" : "text-left")}>
-                          <button
-                            type="button"
-                            onClick={() => toggleSort(col.key)}
-                            className={cn("inline-flex items-center gap-1 hover:text-foreground transition-colors", col.align === "right" && "flex-row-reverse", active && "text-primary")}
-                          >
-                            <span>{col.label}</span>
-                            <Icon size={11} />
-                          </button>
-                        </th>
-                      );
-                    })}
-                    <th className="px-3 py-3 text-right text-xs font-semibold text-muted-foreground uppercase">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {itens.length === 0 ? (
-                    <tr><td colSpan={14} className="px-4 py-12 text-center text-sm text-muted-foreground">Nenhum item encontrado.</td></tr>
-                  ) : itens.map((item, idx) => {
-                    const statusInfo = STATUS_COLOR[item.status || ""] || "";
-                    return (
-                      <tr key={`${item.sku}-${idx}`} className={cn("border-b border-border/50 hover:bg-secondary/30 transition-colors", idx % 2 !== 0 && "bg-secondary/10")}>
-                        <td className="px-3 py-2 text-sm font-mono font-semibold text-primary">{item.sku || "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground">{item.referencia || "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground"><DescricaoCell text={item.descricao} /></td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.rua ?? "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.predio ?? "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.nivel ?? "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.apto ?? "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.quantidade_requerida ?? "—"}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{item.status === "ATRIBUIDA" ? "—" : (item.primeira_contagem ?? "—")}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{(item.status === "ATRIBUIDA" || item.status === "EM_ANDAMENTO") ? "—" : (item.segunda_contagem ?? "—")}</td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground text-right">{(item.status !== "CONCLUIDA" && item.status !== "AUDITADA") ? "—" : (item.saldo_final ?? "—")}</td>
-                        <td className="px-3 py-2 text-sm text-right">
-                          <span className={cn(Number(item.divergência || 0) !== 0 ? "text-red-400 font-semibold" : "text-muted-foreground")}>
-                            {(item.status === "ATRIBUIDA" || item.status === "EM_ANDAMENTO") ? "—" : (item.divergência ?? "—")}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">
-                          {item.status && (
-                            <span className={cn("text-[10px] px-2 py-0.5 rounded-full border whitespace-nowrap", statusInfo)}>
-                              {item.status}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="flex items-center justify-end gap-1">
-                            {item.status === "DIVERGENTE" && item.id && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => abrirResolver(item)}
-                                className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger"
-                                title="Definir a quantidade final deste item"
-                              >
-                                Resolver
-                              </Button>
-                            )}
-                            <button
-                              onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/execucao?numero=${numeroInventario}&tarefa_id=${item.id}&sku=${encodeURIComponent(item.sku || "")}`)}
-                              className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center"
-                              title="Visualizar Execuções"
-                            >
-                              <Eye size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-border">
-                <span className="text-xs text-muted-foreground">
-                  {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)} de {total}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 transition-colors">
-                    <ChevronLeft size={14} />
-                  </button>
-                  {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                    let p: number;
-                    if (totalPages <= 7) p = i + 1;
-                    else if (page <= 4) p = i + 1;
-                    else if (page >= totalPages - 3) p = totalPages - 6 + i;
-                    else p = page - 3 + i;
-                    return (
-                      <button key={p} onClick={() => setPage(p)} className={cn("w-7 h-7 rounded text-xs transition-colors", page === p ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:text-foreground hover:bg-secondary")}>
-                        {p}
-                      </button>
-                    );
-                  })}
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 transition-colors">
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={`Inventário nº ${inv?.numero ?? numeroInventario}`}
+        meta={statusInv && <StatusPill tone={statusInv.tom}>{statusInv.rotulo}</StatusPill>}
+        description={contexto}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
+              Voltar à lista
+            </Button>
+            {aberto && (
+              <Button variant="outline" size="sm" onClick={() => setZerarOpen(true)}>
+                Zerar não contados
+              </Button>
             )}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <KpiCard
+          label="Itens"
+          value={kpis ? fmtNumero(kpis.itens) : "—"}
+          context={kpis && (kpis.pendentes > 0 ? `${fmtNumero(kpis.pendentes)} sem contagem final` : "Todos com contagem final")}
+          loading={consulta.isLoading}
+        />
+        <KpiCard
+          label="Conformes"
+          value={kpis ? fmtNumero(kpis.conformes) : "—"}
+          context="Contado igual ao saldo do sistema"
+          loading={consulta.isLoading}
+        />
+        <KpiCard
+          label="Com diferença"
+          value={kpis ? fmtNumero(kpis.sobras + kpis.faltas) : "—"}
+          tone={kpis && kpis.sobras + kpis.faltas > 0 ? "danger" : undefined}
+          context={kpis && `Sobra +${fmtNumero(kpis.unidades_sobra)} un · falta −${fmtNumero(kpis.unidades_falta)} un`}
+          loading={consulta.isLoading}
+        />
+        <KpiCard
+          label="A resolver"
+          value={kpis ? fmtNumero(kpis.a_resolver) : "—"}
+          tone={kpis && kpis.a_resolver > 0 ? "warning" : undefined}
+          context={kpis && (kpis.a_resolver > 0 ? "Três contagens diferentes; o supervisor define" : "Nenhuma divergência aberta")}
+          loading={consulta.isLoading}
+        />
+        <KpiCard
+          label="Acuracidade"
+          value={kpis?.acuracidade != null ? fmtNumero(kpis.acuracidade, 1) : "—"}
+          unit={kpis?.acuracidade != null ? "%" : undefined}
+          context="Itens conformes entre os já finalizados"
+          loading={consulta.isLoading}
+        />
+      </div>
+
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          aplicarFiltros();
+        }}
+      >
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="f-sku" className="text-body-sm font-medium">SKU</Label>
+          <Input id="f-sku" value={rascunho.sku} onChange={(e) => setRascunho({ ...rascunho, sku: e.target.value })} className="h-9 w-40" />
+        </div>
+        {(["rua", "predio", "nivel", "apto"] as const).map((campo) => (
+          <div key={campo} className="flex flex-col gap-1">
+            <Label htmlFor={`f-${campo}`} className="text-body-sm font-medium">
+              {{ rua: "Rua", predio: "Prédio", nivel: "Nível", apto: "Apto" }[campo]}
+            </Label>
+            <Input
+              id={`f-${campo}`}
+              inputMode="numeric"
+              value={rascunho[campo]}
+              onChange={(e) => setRascunho({ ...rascunho, [campo]: e.target.value.replace(/\D/g, "") })}
+              className="h-9 w-20 tabular-nums"
+            />
+          </div>
+        ))}
+        <div className="flex flex-col gap-1">
+          <Label className="text-body-sm font-medium">Resultado</Label>
+          <Select
+            value={rascunho.resultado || "TODOS"}
+            onValueChange={(v) => setRascunho({ ...rascunho, resultado: v === "TODOS" ? "" : (v as FiltroResultado) })}
+          >
+            <SelectTrigger className="h-9 w-64" aria-label="Resultado">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TODOS">Todos</SelectItem>
+              {OPCOES_FILTRO_RESULTADO.map((o) => (
+                <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button type="submit" size="sm">Filtrar</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={limparFiltros}>Limpar</Button>
+      </form>
+
+      {consulta.isError && (
+        <div role="alert" className="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-body-sm text-danger">
+          {consulta.error instanceof Error && consulta.error.message
+            ? `${consulta.error.message} Atualize a página e tente de novo.`
+            : "Não foi possível carregar os itens. Confira a conexão e atualize a página."}
+        </div>
+      )}
+
+      <div className="rounded-lg border border-border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {cabecalhoOrdenavel("endereco", "Endereço")}
+              {cabecalhoOrdenavel("sku", "SKU")}
+              <TableHead className="text-caption font-medium text-muted-foreground">Descrição</TableHead>
+              {cabecalhoOrdenavel("esperado", "Esperado", "right")}
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">1ª</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">2ª</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">3ª</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Final</TableHead>
+              {cabecalhoOrdenavel("diferenca", "Diferença", "right")}
+              {cabecalhoOrdenavel("resultado", "Resultado")}
+              <TableHead className="text-caption font-medium text-muted-foreground">Última contagem</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {consulta.isLoading ? (
+              Array.from({ length: 6 }, (_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={12}><Skeleton className="h-5 w-full" /></TableCell>
+                </TableRow>
+              ))
+            ) : !dados || dados.itens.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={12}>
+                  <EmptyState
+                    title={semFiltro(filtros) ? "Este inventário ainda não tem itens." : "Nenhum item com esses filtros."}
+                    description={semFiltro(filtros) ? "Os itens aparecem quando as tarefas de contagem são geradas." : "Mude ou limpe os filtros para ver os demais itens."}
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              dados.itens.map((item) => {
+                const res = RESULTADO_ITEM[item.resultado];
+                return (
+                  <TableRow key={item.id} className="text-body-sm hover:bg-muted/50">
+                    <TableCell className="whitespace-nowrap font-mono">{formatarEndereco(item)}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono">{item.sku || "—"}</TableCell>
+                    <TableCell className="max-w-[280px]"><DescricaoCell text={item.descricao} /></TableCell>
+                    <TableCell className="text-right tabular-nums">{formatarQtd(item.esperado)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatarQtd(item.c1)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatarQtd(item.c2)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatarQtd(item.c3)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{formatarQtd(item.final)}</TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right font-medium tabular-nums",
+                        item.diferenca != null && item.diferenca !== 0 ? "text-danger" : "text-muted-foreground",
+                      )}
+                    >
+                      {formatarDiferenca(item.diferenca)}
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill tone={res.tom}>
+                        {item.resultado === "PENDENTE" || item.resultado === "EM_RECONTAGEM"
+                          ? `${res.rotulo}${item.proxima_contagem && item.proxima_contagem > 1 ? ` · ${item.proxima_contagem}ª` : ""}`
+                          : res.rotulo}
+                      </StatusPill>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {item.contado_por ? `${item.contado_por} · ${formatDateTime(item.contado_em)}` : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        {item.resultado === "A_RESOLVER" && (
+                          <Button variant="outline" size="sm" onClick={() => abrirResolver(item)} className="border-danger/25 text-danger hover:bg-danger/10 hover:text-danger">
+                            Resolver
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            onNavigate(`/atividades/inventario/${inventarioId}/execucao?numero=${inv?.numero ?? numeroInventario}&tarefa_id=${item.id}&sku=${encodeURIComponent(item.sku || "")}`)
+                          }
+                        >
+                          Ver contagens
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+
+        {dados && dados.total > 0 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-3">
+            <span className="text-body-sm text-muted-foreground tabular-nums">
+              {fmtNumero(pagina * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min((pagina + 1) * TAMANHO_PAGINA, dados.total))} de {fmtNumero(dados.total)}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => Math.max(0, p - 1))}>
+                Anterior
+              </Button>
+              <span className="text-body-sm text-muted-foreground tabular-nums">
+                {pagina + 1} / {totalPaginas}
+              </span>
+              <Button variant="ghost" size="sm" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+                Próxima
+              </Button>
+            </div>
           </div>
         )}
       </div>
@@ -481,10 +517,11 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       <AlertDialog open={!!resolverItem} onOpenChange={(o) => { if (!o && !resolvendo) setResolverItem(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Resolver divergência</AlertDialogTitle>
+            <AlertDialogTitle className="text-heading-sm">Resolver divergência</AlertDialogTitle>
             <AlertDialogDescription>
-              SKU <strong>{resolverItem?.sku || "—"}</strong> · endereço {resolverItem?.rua ?? "—"}-{resolverItem?.predio ?? "—"}-{resolverItem?.nivel ?? "—"}-{resolverItem?.apto ?? "—"}.
-              Esperado: {resolverItem?.quantidade_requerida ?? "—"}. Informe a quantidade final; em inventário de atualização o estoque é ajustado para ela.
+              SKU <span className="font-mono">{resolverItem?.sku || "—"}</span> em <span className="font-mono">{resolverItem ? formatarEndereco(resolverItem) : "—"}</span>.
+              Esperado {formatarQtd(resolverItem?.esperado ?? null)}; contagens {formatarQtd(resolverItem?.c1 ?? null)}, {formatarQtd(resolverItem?.c2 ?? null)} e {formatarQtd(resolverItem?.c3 ?? null)}.
+              Em inventário de atualização o estoque é ajustado para a quantidade final.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-col gap-4">
@@ -527,30 +564,22 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       <AlertDialog open={zerarOpen} onOpenChange={(o) => !zerando && setZerarOpen(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Zerar itens não contados</AlertDialogTitle>
+            <AlertDialogTitle className="text-heading-sm">Zerar não contados</AlertDialogTitle>
             <AlertDialogDescription>
-              Em qual contagem os itens ainda não contados devem ser registrados com quantidade <strong>0</strong>?
-              Os filtros atuais (SKU, Rua, Prédio, Nível, Apto) serão aplicados à seleção.
+              Os itens ainda sem contagem serão registrados com quantidade 0 na contagem escolhida. Os filtros de SKU e endereço
+              aplicados valem para a seleção.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel disabled={zerando}>Cancelar</AlertDialogCancel>
-            <button
-              disabled={zerando}
-              onClick={() => handleZerar(1)}
-              className="h-10 px-4 rounded-md border border-border bg-secondary text-sm font-medium hover:bg-secondary/80 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {zerando && <Loader2 size={14} className="animate-spin" />}
-              1ª Contagem
-            </button>
-            <button
-              disabled={zerando}
-              onClick={() => handleZerar(2)}
-              className="h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {zerando && <Loader2 size={14} className="animate-spin" />}
-              2ª Contagem
-            </button>
+            <Button variant="outline" disabled={zerando} onClick={() => handleZerar(1)}>
+              {zerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              Zerar na 1ª contagem
+            </Button>
+            <Button disabled={zerando} onClick={() => handleZerar(2)}>
+              {zerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              Zerar na 2ª contagem
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

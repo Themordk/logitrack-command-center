@@ -1,13 +1,13 @@
 {
-  "gerado_em": "2026-11-28",
+  "gerado_em": "2026-11-29",
   "totais": {
-    "cores_de_paleta": 2509,
+    "cores_de_paleta": 2496,
     "cor_fixa_em_classe": 1864,
-    "texto_minusculo": 899,
+    "texto_minusculo": 890,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
     "efeito_decorativo": 15,
-    "titulo_solto": 49
+    "titulo_solto": 48
   },
   "por_arquivo": {
     "cores_de_paleta": {
@@ -115,7 +115,6 @@
       "src/pages/EtiquetaTemplatesPage.tsx": 9,
       "src/pages/FluxoExpedicaoPage.tsx": 16,
       "src/pages/HUsPage.tsx": 9,
-      "src/pages/InventarioItensPage.tsx": 13,
       "src/pages/InventarioPage.tsx": 22,
       "src/pages/MontagemCargaPage.tsx": 12,
       "src/pages/MotivosOcorrenciaPage.tsx": 10,
@@ -459,7 +458,6 @@
       "src/pages/EtiquetaTemplatesPage.tsx": 41,
       "src/pages/FluxoExpedicaoPage.tsx": 15,
       "src/pages/HUsPage.tsx": 6,
-      "src/pages/InventarioItensPage.tsx": 9,
       "src/pages/InventarioPage.tsx": 6,
       "src/pages/MontagemCargaPage.tsx": 7,
       "src/pages/MovimentoEntradaPage.tsx": 13,
@@ -665,7 +663,6 @@
       "src/pages/ImpressaoConfigPage.tsx": 1,
       "src/pages/Index.tsx": 1,
       "src/pages/InventarioExecucaoPage.tsx": 1,
-      "src/pages/InventarioItensPage.tsx": 1,
       "src/pages/InventarioPage.tsx": 1,
       "src/pages/LoginPage.tsx": 1,
       "src/pages/MontagemCargaPage.tsx": 1,
