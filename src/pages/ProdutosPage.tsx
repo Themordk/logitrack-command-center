@@ -50,6 +50,7 @@ import { useRegrasPadraoProduto, PadraoCampoIndicador } from "@/pages/integracao
 import { CAMPOS_PADRAO_PRODUTO } from "@/pages/integracao/produtoPadroes.types";
 import { getRouteParam, clearRouteParam } from "@/lib/deepLinkParam";
 import { DescricaoCell } from "@/components/DescricaoCell";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
 
 const TIPO_PICKING_OPTIONS = [
   { value: "MASTER", label: "Master" },
@@ -708,6 +709,7 @@ function ProdutoDetailModal({
 // ─── Main Produtos Page ────────────────────────────────────────────
 export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const { tenantId, empresaId, armazemId, empresaVersion, usuarioId, usuarioNome } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.produtos");
   const [filterSemEan, setFilterSemEan] = useState(false);
   const [filterSku, setFilterSku] = useState("");
   const [filterDescricao, setFilterDescricao] = useState("");
@@ -1095,6 +1097,7 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
         pageSize={lista.pageSize}
         onPageChange={lista.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={podeCadastrarManual}
         onEdit={(row) => { setEditItem(stripListagemFields(row)); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Produto"

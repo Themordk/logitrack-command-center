@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { PADRAO_EXIBICAO_COLETOR } from "@/lib/exibicaoColetor";
 import { MOMENTO_CONFERENCIA_LABEL, MOMENTO_CONFERENCIA_OPCOES, type MomentoConferencia } from "@/lib/momentoConferencia";
 import { Save, Loader2 } from "lucide-react";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
 
 const ETAPA_CONCLUSAO_LABEL = { SEPARACAO: "Separação", CONFERENCIA: "Conferência", EMBARQUE: "Embarque" } as const;
 
@@ -28,6 +29,7 @@ function etapaConclusao(t: { realiza_embarque?: boolean | null; realiza_conferen
 
 export function TiposSaidaPage() {
   const { tenantId, empresaId } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.tipos-saida");
   const crud = useCrud({ table: "tipo_saida", tenantId, orderBy: "descricao" });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -174,6 +176,7 @@ export function TiposSaidaPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => openModal(null)}
+        canCreate={podeCadastrarManual}
         onEdit={(row) => openModal(row)}
         onDelete={(row) => setDeleteItem(row)}
         headerActions={<BotaoImportarERP evento="importar.tipo_saida" onClick={() => setImportOpen(true)} />}

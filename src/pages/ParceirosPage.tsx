@@ -5,9 +5,11 @@ import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
 
 export function ParceirosPage() {
   const { tenantId, empresaId, armazemId, empresaVersion } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.parceiros");
   const crud = useCrud({ table: "parceiro", tenantId, orderBy: "razaosocial", searchFields: ["razaosocial", "nome_fantasia"] });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -66,6 +68,7 @@ export function ParceirosPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={podeCadastrarManual}
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Parceiro"

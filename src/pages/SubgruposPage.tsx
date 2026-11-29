@@ -5,9 +5,11 @@ import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
 
 export function SubgruposPage() {
   const { tenantId, empresaId } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.subgrupos");
   const crud = useCrud({
     table: "subgrupo_produto",
     tenantId,
@@ -64,6 +66,7 @@ export function SubgruposPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={podeCadastrarManual}
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Subgrupo"

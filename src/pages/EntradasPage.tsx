@@ -15,6 +15,8 @@ import { ImportarNfeChaveModal } from "@/components/erp/ImportarNfeChaveModal";
 import { ExcluirDocumentosModal } from "@/components/documentos/ExcluirDocumentosModal";
 import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { parseError } from "@/lib/errorMapper";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
+import { Button } from "@/components/ui/button";
 
 
 
@@ -35,6 +37,7 @@ interface DocEntry {
 
 export function EntradasPage() {
   const { tenantId, empresaId, armazemId, usuarioId, empresaVersion } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.atividades.entradas");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -319,13 +322,12 @@ export function EntradasPage() {
                 <RefreshCcw size={14} className={refreshState === "loading" ? "animate-spin" : ""} />
                 Atualizar Dados
               </button>
-              <button
-                onClick={() => setShowCadastro(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors"
-              >
-                <Plus size={14} />
-                Novo Documento
-              </button>
+              {podeCadastrarManual && (
+                <Button variant="outline" size="sm" onClick={() => setShowCadastro(true)}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Novo documento
+                </Button>
+              )}
               <BotaoImportarERP evento="importar.documento_entrada" onClick={() => setImportOpen(true)} />
               <button
                 onClick={() => setShowExcluir(true)}

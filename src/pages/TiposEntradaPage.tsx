@@ -7,9 +7,11 @@ import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarD
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Save, Loader2 } from "lucide-react";
+import { usePodeCadastrarManual } from "@/lib/cadastroManual";
 
 export function TiposEntradaPage() {
   const { tenantId, empresaId } = useTenant();
+  const podeCadastrarManual = usePodeCadastrarManual("web.dados-mestres.tipos-entrada");
   const crud = useCrud({ table: "tipo_entrada", tenantId, orderBy: "descricao", filters: { empresa_id: empresaId } });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -85,6 +87,7 @@ export function TiposEntradaPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => openModal(null)}
+        canCreate={podeCadastrarManual}
         onEdit={(row) => openModal(row)}
         onDelete={(row) => setDeleteItem(row)}
         headerActions={<BotaoImportarERP evento="importar.tipo_entrada" onClick={() => setImportOpen(true)} />}
