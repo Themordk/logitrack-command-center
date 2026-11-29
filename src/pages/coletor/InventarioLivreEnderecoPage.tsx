@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
-import { ActionButton } from "@/components/coletor/ActionButton";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { MapPin } from "lucide-react";
@@ -79,7 +78,7 @@ export function InventarioLivreEnderecoPage({ onNavigate }: Props) {
         }
       } catch { /* ignore */ }
 
-      toast.success("Endereço confirmado!");
+      toast.success("Endereço confirmado.");
       onNavigate("/coletor/inventario/livre/produto");
     } catch (err: unknown) {
       result.showError(err, { context: "inventario-livre-endereco", onClose: () => setLastScanned("") });
@@ -90,55 +89,37 @@ export function InventarioLivreEnderecoPage({ onNavigate }: Props) {
 
   return (
     <ColetorLayout
-      title={`Inventário #${numero} — Contagem Livre`}
+      title={`Inventário nº ${numero}`}
       onNavigate={onNavigate}
       showBack
       backPath="/coletor/inventario"
     >
-      <div className="flex flex-col gap-3 flex-1">
-        {/* Badge */}
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
-            Contagem Livre
-          </span>
-          {loading && <span className="text-xs text-[hsl(213,31%,55%)]">Validando...</span>}
-        </div>
-
-        {/* Info card */}
-        <div className="bg-[hsl(222,40%,12%)] rounded-2xl border border-[hsl(222,35%,22%)] p-4 space-y-1">
-          <div className="flex items-center gap-2 mb-1">
-            <MapPin size={18} className="text-[hsl(217,91%,60%)]" />
-            <span className="text-sm font-bold text-white">Escanear Endereço</span>
+      {/* Tela de execução: sem botão de saída. A seta volta para a lista de inventários,
+          onde fica "Sair da etapa" (mesmo padrão da separação e da conferência). */}
+      <div className="flex flex-1 flex-col gap-3">
+        <div className="rounded-2xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] p-4">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-5 w-5 text-[hsl(217,91%,60%)]" aria-hidden />
+            <span className="text-base font-semibold text-white">Contagem livre</span>
           </div>
-          <p className="text-xs text-[hsl(213,31%,55%)]">
-            Escaneie qualquer endereço do armazém
-          </p>
+          <p className="mt-1 text-sm text-[hsl(213,31%,70%)]">Leia qualquer endereço do armazém e depois os produtos dele.</p>
         </div>
 
-        {/* Scan */}
         <ScanField
-          label="Escanear Endereço"
+          label="Ler endereço"
           lastScanned={lastScanned}
           onScan={handleScan}
-          placeholder="Escaneie o código de barras do endereço"
+          placeholder="Código de barras do endereço"
         />
+        {loading && <p className="text-sm text-[hsl(213,31%,70%)]">Validando o endereço…</p>}
 
-        {/* Session summary */}
-        <div className="bg-[hsl(222,40%,12%)] rounded-2xl border border-[hsl(222,35%,22%)] p-3">
-          <p className="text-xs text-[hsl(213,31%,55%)]">
-            Endereços contados nesta sessão:{" "}
-            <span className="font-bold text-[hsl(213,31%,91%)]">{contados}</span>
-          </p>
+        <div className="flex items-center justify-between rounded-2xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] p-4">
+          <span className="text-sm text-[hsl(213,31%,70%)]">Endereços contados nesta sessão</span>
+          <span className="font-mono text-xl font-semibold tabular-nums text-white">{contados}</span>
         </div>
-
-        {/* End session */}
-        <ActionButton onClick={() => onNavigate("/coletor/inventario")} variant="secondary">
-          Encerrar Sessão
-        </ActionButton>
       </div>
 
       <ResultDialog {...result.dialogProps} />
     </ColetorLayout>
   );
 }
-
