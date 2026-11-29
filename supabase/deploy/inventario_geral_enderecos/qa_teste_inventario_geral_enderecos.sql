@@ -418,6 +418,21 @@ BEGIN
     v_casos := v_casos || jsonb_build_object('caso', '29 · encerrar contagem: inventário em apuração, coletor não abre mais endereços, histórico grava', 'ok', ok, 'retorno', r->'dados');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
+    -- retomar a contagem a partir da apuração (sem finalizar)
+    r2 := qa._ie_sql(o1a, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'RETOMAR', 'QA')$q$, inv));
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'RETOMAR', 'QA')$q$, inv));
+    ok := r->>'codigo' = 'STATUS_ALTERADO' AND r2->>'codigo' = 'SEM_PERMISSAO'
+          AND (SELECT status::text FROM inventario WHERE id = inv) = 'EM_CONTAGEM'
+          AND (SELECT contagem_encerrada_em IS NULL AND contagem_encerrada_por IS NULL FROM inventario WHERE id = inv)
+          AND qa._ie_sit(inv, ends[1]) = 'CONCLUIDO';
+    r2 := qa._ie_abrir(o2a, inv, cods[8]);
+    ok := ok AND (r2->>'sucesso')::boolean;
+    v_casos := v_casos || jsonb_build_object('caso', '29b · retomar em apuração: volta para em contagem, coletor abre outro endereço, concluídos continuam concluídos; operador sem permissão não retoma', 'ok', ok,
+                                             'retorno', jsonb_build_array(r->>'codigo', r->>'mensagem', r2->>'codigo', r2->>'mensagem'));
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_endereco_supervisor(%L, %L, 'DESCARTAR', 'QA volta ao roteiro')$q$, inv, ends[8]));
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L)', inv));
+
     r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'FINALIZAR', 'QA fecha o inventário A')$q$, inv));
     ok := r->>'codigo' = 'STATUS_ALTERADO' AND (SELECT status::text FROM inventario WHERE id = inv) = 'FINALIZADO'
           AND (SELECT total_itens FROM inventario WHERE id = inv) = 9;

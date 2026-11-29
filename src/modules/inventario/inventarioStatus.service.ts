@@ -34,11 +34,13 @@ const ABERTOS = ["CRIADO", "GERANDO_TAREFAS", "EM_CONTAGEM", "AGUARDANDO_RECONTA
 
 /**
  * Ações oferecidas na tela para cada status (o servidor decide de novo).
- * Inventário por endereço só finaliza em apuração (depois de encerrar a contagem).
+ * Inventário por endereço só finaliza em apuração (depois de encerrar a contagem);
+ * em apuração ele também pode retomar a contagem para os operadores abrirem outros endereços.
  */
 export function acoesDoStatus(status: string | null | undefined, porEndereco = false): AcaoStatusInventario[] {
   if (porEndereco && (status === "EM_CONTAGEM" || status === "AGUARDANDO_RECONTAGEM")) return ["PAUSAR", "ENCERRAR", "CANCELAR"];
   if (porEndereco && status === "EM_ANALISE") return ["RETOMAR", "ENCERRAR", "CANCELAR"];
+  if (porEndereco && status === "EM_APURACAO") return ["RETOMAR", "FINALIZAR", "ENCERRAR", "CANCELAR"];
   switch (status) {
     case "EM_APURACAO":
       return ["FINALIZAR", "ENCERRAR", "CANCELAR"];

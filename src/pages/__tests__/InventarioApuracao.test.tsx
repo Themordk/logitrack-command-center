@@ -83,6 +83,21 @@ describe("Apuração do inventário geral por endereço", () => {
     expect(botoes(/^Encerrar contagem$/)).toHaveLength(0);
   });
 
+  it("em apuração, Retomar contagem devolve o inventário aos operadores sem finalizar", async () => {
+    mocks.rpc.mockImplementation(async (nome: string) =>
+      nome === "rpc_inventario_apuracao" ? { data: apuracao("EM_APURACAO"), error: null }
+        : { data: { sucesso: true, codigo: "STATUS_ALTERADO", mensagem: "Contagem retomada." }, error: null });
+    await montar();
+    expect(botoes(/^Retomar contagem$/)).toHaveLength(1);
+    await clicar(botoes(/^Retomar contagem$/)[0]);
+    expect(document.body.textContent).toContain("Os endereços já concluídos continuam concluídos");
+    const confirmar = botoes(/^Retomar contagem$/).find((b) => b.closest("[role='dialog']"));
+    await clicar(confirmar);
+    await esperar(() => mocks.rpc.mock.calls.some((c) => c[0] === "rpc_inventario_alterar_status"));
+    const chamada = mocks.rpc.mock.calls.find((c) => c[0] === "rpc_inventario_alterar_status");
+    expect(chamada?.[1]).toMatchObject({ p_acao: "RETOMAR" });
+  });
+
   it("aceitar um endereço pede motivo e chama o banco só com aquele endereço", async () => {
     await montar();
     await clicar(botoes(/^Aceitar$/)[0]);

@@ -70,8 +70,8 @@ describe("acoesDoStatus · inventário por endereço", () => {
     expect(acoesDoStatus("EM_CONTAGEM", true)).toEqual(["PAUSAR", "ENCERRAR", "CANCELAR"]);
     expect(acoesDoStatus("EM_ANALISE", true)).toEqual(["RETOMAR", "ENCERRAR", "CANCELAR"]);
   });
-  it("em apuração: finalizar, encerrar com pendências ou cancelar", () => {
-    expect(acoesDoStatus("EM_APURACAO", true)).toEqual(["FINALIZAR", "ENCERRAR", "CANCELAR"]);
+  it("em apuração: retomar a contagem, finalizar, encerrar com pendências ou cancelar", () => {
+    expect(acoesDoStatus("EM_APURACAO", true)).toEqual(["RETOMAR", "FINALIZAR", "ENCERRAR", "CANCELAR"]);
     expect(acoesDoStatus("EM_APURACAO")).toEqual(["FINALIZAR", "ENCERRAR", "CANCELAR"]);
   });
 });

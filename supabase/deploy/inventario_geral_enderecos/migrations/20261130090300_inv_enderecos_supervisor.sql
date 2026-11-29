@@ -89,15 +89,19 @@ BEGIN
       RETURN jsonb_build_object('sucesso', false, 'codigo', 'ACAO_INVALIDA_PARA_STATUS',
         'mensagem', format('Só dá para pausar inventário em contagem. Status atual: %s.', v_inv.status));
     END IF;
-    IF v_acao = 'RETOMAR' AND v_inv.status <> 'EM_ANALISE' THEN
+    IF v_acao = 'RETOMAR' AND NOT (v_inv.status = 'EM_ANALISE' OR (v_por_endereco AND v_inv.status = 'EM_APURACAO')) THEN
       RETURN jsonb_build_object('sucesso', false, 'codigo', 'ACAO_INVALIDA_PARA_STATUS',
-        'mensagem', format('Só dá para retomar inventário pausado. Status atual: %s.', v_inv.status));
+        'mensagem', format('Só dá para retomar inventário pausado (ou, no inventário por endereço, em apuração). Status atual: %s.', v_inv.status));
     END IF;
     v_para := CASE v_acao WHEN 'PAUSAR' THEN 'EM_ANALISE' ELSE 'EM_CONTAGEM' END;
-    UPDATE public.inventario SET status = v_para::enum_status_inventario, updated_at = now(), updated_by = v_usuario
+    UPDATE public.inventario SET status = v_para::enum_status_inventario, updated_at = now(), updated_by = v_usuario,
+           contagem_encerrada_em = CASE WHEN v_acao = 'RETOMAR' THEN NULL ELSE contagem_encerrada_em END,
+           contagem_encerrada_por = CASE WHEN v_acao = 'RETOMAR' THEN NULL ELSE contagem_encerrada_por END
      WHERE id = p_inventario_id;
     RETURN jsonb_build_object('sucesso', true, 'codigo', 'STATUS_ALTERADO', 'status_anterior', v_inv.status, 'status_novo', v_para,
-      'mensagem', CASE v_para WHEN 'EM_ANALISE' THEN 'Inventário pausado.' ELSE 'Inventário retomado.' END);
+      'mensagem', CASE WHEN v_para = 'EM_ANALISE' THEN 'Inventário pausado.'
+                       WHEN v_inv.status = 'EM_APURACAO' THEN 'Contagem retomada. Os operadores voltam a abrir endereços no coletor.'
+                       ELSE 'Inventário retomado.' END);
   END IF;
 
   IF v_acao = 'CANCELAR' THEN

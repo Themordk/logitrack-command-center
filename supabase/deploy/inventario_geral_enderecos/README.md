@@ -27,6 +27,9 @@ modalidade (os antigos) continua na contagem livre, sem mudança.
 - "Encerrar contagem do inventário" (permissão **Inventário · Encerrar contagem**) leva para
   `EM_APURACAO`; só com nenhum endereço aberto. Finalizar o inventário por endereço só a partir de
   `EM_APURACAO`.
+- Em `EM_APURACAO`, `rpc_inventario_alterar_status(…, 'RETOMAR')` (permissão Inventário · Liberar)
+  devolve o inventário para `EM_CONTAGEM` sem finalizar e limpa `contagem_encerrada_em/por`: os
+  operadores voltam a abrir endereços; concluídos e decisões já tomadas continuam valendo.
 - O ajuste de estoque sai quando o valor final é decidido (mesmo motor de sempre:
   `processar_movimento_estoque`, uma vez por item).
 
@@ -65,9 +68,9 @@ acima: em produção basta aplicar os seis arquivos.
 ## Teste (só QA)
 
 `qa_teste_inventario_geral_enderecos.sql` cria `qa.fn_teste_inventario_geral_enderecos()`:
-40 casos, todos com o papel `authenticated` e a sessão de usuários reais (supervisor e três
+41 casos, todos com o papel `authenticated` e a sessão de usuários reais (supervisor e três
 operadores do tenant corelogitrack; um usuário do qa-lms-alfa para o isolamento). Tudo é desfeito
-no fim. Resultado em 30/11/2026: **40/40**; regressão Onda 1 **20/20** e Onda 2 **23/23**.
+no fim. Resultado em 30/11/2026: **41/41**; regressão Onda 1 **20/20** e Onda 2 **23/23**.
 
 ## Reversão
 

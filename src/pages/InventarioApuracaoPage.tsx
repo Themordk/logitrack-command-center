@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { STATUS_INVENTARIO } from "@/modules/inventario/inventarioItens.service";
 import { ROTULO_ACAO, podeExecutarAcao } from "@/modules/inventario/inventarioStatus.service";
-import { AcaoInventarioDialog } from "@/modules/inventario/components/AcaoInventarioDialog";
+import { AcaoInventarioDialog, TEXTO_RETOMAR_APURACAO } from "@/modules/inventario/components/AcaoInventarioDialog";
 import { MotivoAcaoDialog } from "@/modules/inventario/components/MotivoAcaoDialog";
 import { ApuracaoEnderecoSheet } from "@/modules/inventario/components/ApuracaoEnderecoSheet";
 import {
@@ -171,6 +171,9 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
             )}
             {emContagem && podeEncerrarContagem(can) && (
               <Button size="sm" onClick={() => setConfirmarEncerrar(true)}>Encerrar contagem</Button>
+            )}
+            {emApuracao && podeExecutarAcao(can, "RETOMAR") && (
+              <Button size="sm" variant="outline" onClick={() => setAcaoStatus("RETOMAR")}>Retomar contagem</Button>
             )}
             {emApuracao && podeExecutarAcao(can, "FINALIZAR") && (
               <Button size="sm" onClick={() => setAcaoStatus("FINALIZAR")}>Finalizar</Button>
@@ -404,6 +407,7 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
         acao={acaoStatus}
         onClose={() => setAcaoStatus(null)}
         onConcluido={recarregar}
+        texto={acaoStatus === "RETOMAR" ? TEXTO_RETOMAR_APURACAO : undefined}
       />
     </div>
   );

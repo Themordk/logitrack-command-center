@@ -34,9 +34,25 @@ interface Props {
   acao: AcaoStatusInventario | null;
   onClose: () => void;
   onConcluido: () => void;
+  /** Troca o texto da ação inicial (ex.: retomar a contagem a partir da apuração). */
+  texto?: TextoAcao;
 }
 
-const TEXTO: Record<AcaoStatusInventario, { titulo: string; corpo: string; botao: string }> = {
+export interface TextoAcao {
+  titulo: string;
+  corpo: string;
+  botao: string;
+}
+
+/** Retomar a contagem de um inventário por endereço que está em apuração. */
+export const TEXTO_RETOMAR_APURACAO: TextoAcao = {
+  titulo: "Retomar contagem",
+  corpo:
+    "O inventário volta para Em contagem e os operadores voltam a abrir endereços no coletor. Os endereços já concluídos continuam concluídos e os que estão com o supervisor continuam aqui na apuração. Para finalizar, encerre a contagem de novo.",
+  botao: "Retomar contagem",
+};
+
+const TEXTO: Record<AcaoStatusInventario, TextoAcao> = {
   PAUSAR: {
     titulo: "Pausar inventário",
     corpo: "O coletor deixa de receber contagens deste inventário até ele ser retomado.",
@@ -71,7 +87,7 @@ const TEXTO: Record<AcaoStatusInventario, { titulo: string; corpo: string; botao
  * (motivo para a cobertura do GERAL) ou recusa com uma saída (pendências, ajuste
  * gravado), o diálogo muda para o próximo passo em vez de só mostrar o erro.
  */
-export function AcaoInventarioDialog({ inventario, acao, onClose, onConcluido }: Props) {
+export function AcaoInventarioDialog({ inventario, acao, onClose, onConcluido, texto: textoInicial }: Props) {
   const [acaoAtual, setAcaoAtual] = useState<AcaoStatusInventario | null>(acao);
   const [motivo, setMotivo] = useState("");
   const [cobertura, setCobertura] = useState<CoberturaGeral | null>(null);
@@ -87,7 +103,7 @@ export function AcaoInventarioDialog({ inventario, acao, onClose, onConcluido }:
 
   if (!inventario || !acaoAtual) return null;
 
-  const texto = TEXTO[acaoAtual];
+  const texto = textoInicial && acaoAtual === acao ? textoInicial : TEXTO[acaoAtual];
   const pedeMotivo = acaoExigeMotivo(acaoAtual) || !!cobertura;
   const motivoOk = motivo.trim().length >= MOTIVO_MINIMO;
   const destrutiva = acaoAtual === "CANCELAR" || acaoAtual === "ENCERRAR";
