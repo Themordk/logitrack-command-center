@@ -231,10 +231,12 @@ export function InventarioPage({ onNavigate }: Props) {
               </TooltipTrigger>
               <TooltipContent>Atualizar</TooltipContent>
             </Tooltip>
-            <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
-              <Plus className="h-4 w-4" aria-hidden />
-              Novo inventário
-            </Button>
+            {can("web.atividades.inventario", "CREATE") && (
+              <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
+                <Plus className="h-4 w-4" aria-hidden />
+                Novo inventário
+              </Button>
+            )}
           </>
         }
       />

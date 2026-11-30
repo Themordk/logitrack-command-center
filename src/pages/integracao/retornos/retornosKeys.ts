@@ -4,6 +4,8 @@ type Id = string | null;
 
 export const retornosKeys = {
   catalogo: () => ["retorno-catalogo"] as const,
+  /** Campos do cadastro (documentação da API, global): sem tenant na chave. */
+  contratoImportacao: (evento: string | null) => ["retornos", "contrato-importacao", evento] as const,
   config: (tenantId: Id, empresaId: Id, empresaVersion = 0) => ["retorno-config", tenantId, empresaId, empresaVersion] as const,
   fluxos: (tenantId: Id, empresaId: Id, incluirArquivados: boolean) => ["retorno-fluxos", tenantId, empresaId, incluirArquivados] as const,
   fluxo: (fluxoId: Id) => ["retorno-fluxo", fluxoId] as const,

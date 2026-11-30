@@ -5,9 +5,11 @@ import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { ImportarDoERPModal, BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
 
 export function SubgruposPage() {
   const { tenantId, empresaId } = useTenant();
+  const acoes = useAcoesCadastro("web.dados-mestres.subgrupos");
   const crud = useCrud({
     table: "subgrupo_produto",
     tenantId,
@@ -64,17 +66,21 @@ export function SubgruposPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
+        canCreate={acoes.criar}
+        canEdit={acoes.editar}
+        canDelete={acoes.excluir}
         onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Subgrupo"
         searchPlaceholder="Buscar subgrupo..."
-        headerActions={<BotaoImportarERP onClick={() => setImportOpen(true)} />}
+        headerActions={<BotaoImportarERP evento="importar.subgrupo_produto" onClick={() => setImportOpen(true)} />}
       />
       <ImportarDoERPModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
         onSuccess={() => crud.refresh()}
         config={{
+          evento: "importar.subgrupo_produto",
           titulo: "Importar Subgrupo de Produto do ERP",
           labelCampo: "código do subgrupo no ERP",
           placeholderCampo: "Ex: 2001",

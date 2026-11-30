@@ -48,6 +48,7 @@ import { DescricaoCell } from "@/components/DescricaoCell";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableTh } from "@/components/tabela/SortableTh";
 import { useCorteAcesso } from "@/hooks/useCorteAcesso";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 interface OndaCarregamentoItem {
   id: string;
@@ -226,6 +227,7 @@ export function MovimentoSaidaPage() {
   const { can: canRemover } = usePermissions();
   const queryClientRemocao = useQueryClient();
   const podeRemoverDoc = canRemover("web.atividades.mov-saida.remover-documento", "EXECUTE");
+  const pode = usePodeExecutar();
   const [remocaoDoc, setRemocaoDoc] = useState<{ id: string; numero: string; parceiro?: string } | null>(null);
   const [activeTab, setActiveTab] = useState("itens");
 
@@ -827,10 +829,10 @@ export function MovimentoSaidaPage() {
     if (!prioridadeDialogId || !prioridadeValue) return;
     setSavingPrioridade(true);
     try {
-      const { error } = await (supabase as any)
-        .from("movimento_saida")
-        .update({ prioridade: prioridadeValue })
-        .eq("id", prioridadeDialogId);
+      const { error } = await (supabase as any).rpc("rpc_onda_definir_prioridade", {
+        p_movimento_saida_id: prioridadeDialogId,
+        p_prioridade: prioridadeValue,
+      });
       if (error) throw error;
       toast.success("Prioridade atualizada!");
       setPrioridadeDialogId(null);
@@ -984,71 +986,85 @@ export function MovimentoSaidaPage() {
                           </button>
                           {actionMenuId === mov.id && (
                             <div className="absolute right-0 top-full mt-1 w-52 rounded-lg border border-border bg-card shadow-elevated z-50 overflow-hidden animate-fade-in">
-                              <button
-                                onClick={(e) => { e.stopPropagation(); handleLiberar(mov.id); }}
-                                disabled={mov.status !== "CRIADA" || !!liberandoId}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
-                              >
-                                {liberandoId === mov.id ? <Loader2 size={13} className="animate-spin" /> : <Unlock size={13} />} Liberar para separação
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionMenuId(null);
-                                  if (!usuarioId) { toast.error("Usuário não identificado na sessão. Faça login novamente."); return; }
-                                  setRetirarConfirm({ id: mov.id, numero: mov.numero_onda });
-                                }}
-                                disabled={(mov.status !== "LIBERADO" && mov.status !== "EM_PICKING") || !!retirandoId}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
-                              >
-                                <Lock size={13} /> Retirar da separação
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionMenuId(null);
-                                  setDeleteConfirmId(mov.id);
-                                }}
-                                className="w-full text-left px-3 py-2 text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2"
-                              >
-                                <Ban size={13} /> Cancelar onda
-                              </button>
-                              <div className="border-t border-border" />
-                              <button
-                                onClick={(e) => { e.stopPropagation(); setActionMenuId(null); setLimparSepDialog(mov.id); }}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
-                              >
-                                <Eraser size={13} /> Limpar Separação Total
-                              </button>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); setActionMenuId(null); setLimparConfDialog(mov.id); }}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
-                              >
-                                <Eraser size={13} /> Limpar Conferência Total
-                              </button>
-                              <div className="border-t border-border" />
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionMenuId(null);
-                                  setPrioridadeValue(mov.prioridade || "NORMAL");
-                                  setPrioridadeDialogId(mov.id);
-                                }}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
-                              >
-                                <Star size={13} /> Prioridade
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionMenuId(null);
-                                  setResponsaveisMov({ id: mov.id, numero: mov.numero_onda });
-                                }}
-                                disabled={!STATUS_ONDA_COM_RESPONSAVEIS.includes(mov.status)}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
-                              >
-                                <UserCog size={13} /> Responsáveis da onda
-                              </button>
+                              {pode(ACAO.ondaLiberar) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); handleLiberar(mov.id); }}
+                                  disabled={mov.status !== "CRIADA" || !!liberandoId}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
+                                >
+                                  {liberandoId === mov.id ? <Loader2 size={13} className="animate-spin" /> : <Unlock size={13} />} Liberar para separação
+                                </button>
+                              )}
+                              {pode(ACAO.ondaRetirar) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActionMenuId(null);
+                                    if (!usuarioId) { toast.error("Usuário não identificado na sessão. Faça login novamente."); return; }
+                                    setRetirarConfirm({ id: mov.id, numero: mov.numero_onda });
+                                  }}
+                                  disabled={(mov.status !== "LIBERADO" && mov.status !== "EM_PICKING") || !!retirandoId}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
+                                >
+                                  <Lock size={13} /> Retirar da separação
+                                </button>
+                              )}
+                              {pode(ACAO.ondaCancelar) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActionMenuId(null);
+                                    setDeleteConfirmId(mov.id);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2"
+                                >
+                                  <Ban size={13} /> Cancelar onda
+                                </button>
+                              )}
+                              {(pode(ACAO.ondaLiberar) || pode(ACAO.ondaRetirar) || pode(ACAO.ondaCancelar)) && (pode(ACAO.ondaLimparSeparacao) || pode(ACAO.ondaLimparConferencia)) && <div className="border-t border-border" />}
+                              {pode(ACAO.ondaLimparSeparacao) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setActionMenuId(null); setLimparSepDialog(mov.id); }}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
+                                >
+                                  <Eraser size={13} /> Limpar Separação Total
+                                </button>
+                              )}
+                              {pode(ACAO.ondaLimparConferencia) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setActionMenuId(null); setLimparConfDialog(mov.id); }}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
+                                >
+                                  <Eraser size={13} /> Limpar Conferência Total
+                                </button>
+                              )}
+                              {(pode(ACAO.ondaLiberar) || pode(ACAO.ondaRetirar) || pode(ACAO.ondaCancelar) || pode(ACAO.ondaLimparSeparacao) || pode(ACAO.ondaLimparConferencia)) && (pode(ACAO.ondaPrioridade) || pode(ACAO.ondaResponsaveis)) && <div className="border-t border-border" />}
+                              {pode(ACAO.ondaPrioridade) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActionMenuId(null);
+                                    setPrioridadeValue(mov.prioridade || "NORMAL");
+                                    setPrioridadeDialogId(mov.id);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary flex items-center gap-2"
+                                >
+                                  <Star size={13} /> Prioridade
+                                </button>
+                              )}
+                              {pode(ACAO.ondaResponsaveis) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActionMenuId(null);
+                                    setResponsaveisMov({ id: mov.id, numero: mov.numero_onda });
+                                  }}
+                                  disabled={!STATUS_ONDA_COM_RESPONSAVEIS.includes(mov.status)}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-2"
+                                >
+                                  <UserCog size={13} /> Responsáveis da onda
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1179,26 +1195,33 @@ export function MovimentoSaidaPage() {
                           {pendencias.filter(p => p.movimento_saida_item_id === item.movimento_item_id || p.movimento_saida_item_id === item.id).map(p => <Tooltip key={p.tarefa_id}><TooltipTrigger asChild><span className="inline-flex ml-1"><ChipPendenciaPicking situacao={p.situacao_saldo} /></span></TooltipTrigger><TooltipContent>{p.endereco || "Sem picking"} · Pulmão: {Number(p.saldo_pulmao).toLocaleString("pt-BR")} un{p.abastecimento_pendente ? " · abastecimento em andamento" : ""}</TooltipContent></Tooltip>)}
                         </td>
                         <td className="px-3 py-2 text-center relative">
-                          <button
-                            onClick={() => setItemActionMenuId(itemActionMenuId === (item.movimento_item_id || i) ? null : (item.movimento_item_id || i))}
-                            className="p-1 rounded hover:bg-secondary"
-                          >
-                            <MoreVertical size={14} className="text-muted-foreground" />
-                          </button>
+                          {(pode(ACAO.ondaLimparSeparacaoItem) || pode(ACAO.ondaLimparConferenciaItem)) && (
+                            <button
+                              onClick={() => setItemActionMenuId(itemActionMenuId === (item.movimento_item_id || i) ? null : (item.movimento_item_id || i))}
+                              className="p-1 rounded hover:bg-secondary"
+                              aria-label="Opções do item"
+                            >
+                              <MoreVertical size={14} className="text-muted-foreground" />
+                            </button>
+                          )}
                           {itemActionMenuId === (item.movimento_item_id || i) && (
                             <div className="absolute right-0 top-full mt-1 w-52 rounded-lg border border-border bg-card shadow-elevated z-50 overflow-hidden animate-fade-in">
-                              <button
-                                onClick={() => { setItemActionMenuId(null); setLimparSepItemDialog({ movId: selectedId!, produtoId: item.produto_id }); }}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary"
-                              >
-                                Limpar Separação Item
-                              </button>
-                              <button
-                                onClick={() => { setItemActionMenuId(null); setLimparConfItemDialog({ movId: selectedId!, produtoId: item.produto_id }); }}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-secondary"
-                              >
-                                Limpar Conferência Item
-                              </button>
+                              {pode(ACAO.ondaLimparSeparacaoItem) && (
+                                <button
+                                  onClick={() => { setItemActionMenuId(null); setLimparSepItemDialog({ movId: selectedId!, produtoId: item.produto_id }); }}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary"
+                                >
+                                  Limpar Separação Item
+                                </button>
+                              )}
+                              {pode(ACAO.ondaLimparConferenciaItem) && (
+                                <button
+                                  onClick={() => { setItemActionMenuId(null); setLimparConfItemDialog({ movId: selectedId!, produtoId: item.produto_id }); }}
+                                  className="w-full text-left px-3 py-2 text-xs hover:bg-secondary"
+                                >
+                                  Limpar Conferência Item
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1557,7 +1580,7 @@ export function MovimentoSaidaPage() {
 
           {liberarResult?.sucesso && !!liberarResult.avisos?.length && <div className="overflow-x-auto border border-border rounded-lg"><table className="w-full text-xs"><thead className="bg-secondary/40"><tr>{["SKU", "Tipo", "Descrição", "Endereço picking", "Faltante", "Saldo pulmão", "Ação"].map(coluna => <th key={coluna} className="px-3 py-2 text-left">{coluna}</th>)}</tr></thead><tbody>{liberarResult.avisos.map((aviso, idx) => <tr key={`${aviso.produto_id}-${idx}`} className="border-t border-border/40">
             <td className="px-3 py-2 font-mono">{aviso.sku}</td><td className="px-3 py-2"><ChipPendenciaPicking situacao={aviso.tipo} /></td><td className="px-3 py-2">{aviso.descricao}</td><td className="px-3 py-2">{aviso.endereco_picking || "—"}</td><td className="px-3 py-2 text-destructive">{Number(aviso.qtd_faltante).toLocaleString("pt-BR")}</td><td className="px-3 py-2">{Number(aviso.saldo_pulmao).toLocaleString("pt-BR")}</td>
-            <td className="px-3 py-2">{isSemPickingMapeado(aviso.tipo) ? aviso.tarefa_sem_endereco ? <Button size="sm" variant="outline" disabled={!canRemover("web.dados-mestres.produtos", "READ")} onClick={() => abrirPickingProduto(aviso.produto_id)}>Mapear picking</Button> : "Tarefa no endereço com saldo" : aviso.abastecimento_id || abastecimentosGerados.has(`${liberarMovId}:${aviso.produto_id}`) ? <span className="text-[hsl(var(--status-free))]">Abastecimento gerado</span> : aviso.saldo_pulmao > 0 ? <Tooltip><TooltipTrigger asChild><span><Button size="sm" variant="outline" disabled={!aviso.endereco_picking_id || !!abastItemLoading} onClick={() => handleAbastecimentoItem(aviso)}>{abastItemLoading === aviso.produto_id ? <Loader2 size={14} className="animate-spin" /> : "Abastecer"}</Button></span></TooltipTrigger><TooltipContent>{aviso.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip> : <span className="text-destructive">Sem saldo no pulmão</span>}</td>
+            <td className="px-3 py-2">{isSemPickingMapeado(aviso.tipo) ? aviso.tarefa_sem_endereco ? <Button size="sm" variant="outline" disabled={!canRemover("web.dados-mestres.produtos", "READ")} onClick={() => abrirPickingProduto(aviso.produto_id)}>Mapear picking</Button> : "Tarefa no endereço com saldo" : aviso.abastecimento_id || abastecimentosGerados.has(`${liberarMovId}:${aviso.produto_id}`) ? <span className="text-[hsl(var(--status-free))]">Abastecimento gerado</span> : aviso.saldo_pulmao > 0 ? <Tooltip><TooltipTrigger asChild><span><Button size="sm" variant="outline" disabled={!aviso.endereco_picking_id || !!abastItemLoading || !pode(ACAO.ondaAbastecer)} onClick={() => handleAbastecimentoItem(aviso)}>{abastItemLoading === aviso.produto_id ? <Loader2 size={14} className="animate-spin" /> : "Abastecer"}</Button></span></TooltipTrigger><TooltipContent>{!pode(ACAO.ondaAbastecer) ? "Seu perfil não tem permissão para abastecer." : aviso.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip> : <span className="text-destructive">Sem saldo no pulmão</span>}</td>
           </tr>)}</tbody></table></div>}
 
           {/* Ocorrências list from new JSON format */}
@@ -1624,11 +1647,11 @@ export function MovimentoSaidaPage() {
                                 abastecimentosGerados.has(`${liberarMovId}:${oc.produto_id}`) ? <span className="text-[hsl(var(--status-free))]">Abastecimento gerado</span> : oc.saldo_pulmao > 0 ? (
                                   <Tooltip><TooltipTrigger asChild><span><Button variant="outline" size="sm"
                                     onClick={() => handleAbastecimentoItem(oc)}
-                                    disabled={!!abastItemLoading || !oc.endereco_picking_id}
+                                    disabled={!!abastItemLoading || !oc.endereco_picking_id || !pode(ACAO.ondaAbastecer)}
                                     className="px-2 py-1 rounded text-[11px] font-medium bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors disabled:opacity-50"
                                   >
                                     {abastItemLoading === oc.produto_id ? <Loader2 size={12} className="animate-spin inline" /> : "Abastecer"}
-                                  </Button></span></TooltipTrigger><TooltipContent>{oc.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip>
+                                  </Button></span></TooltipTrigger><TooltipContent>{!pode(ACAO.ondaAbastecer) ? "Seu perfil não tem permissão para abastecer." : oc.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip>
                                 ) : (
                                   corteRestrito ? (
                                     <Tooltip><TooltipTrigger asChild><span className="text-[11px] text-muted-foreground">Corte restrito ao supervisor</span></TooltipTrigger><TooltipContent>Seu perfil não tem permissão para cortar itens da onda.</TooltipContent></Tooltip>
@@ -1774,11 +1797,11 @@ export function MovimentoSaidaPage() {
                               abastecimentosGerados.has(`${liberarMovId}:${item.produto_id}`) ? <span className="text-[hsl(var(--status-free))]">Abastecimento gerado</span> : item.saldo_pulmao > 0 ? (
                                 <Tooltip><TooltipTrigger asChild><span><Button variant="outline" size="sm"
                                   onClick={() => handleAbastecimentoItem(item)}
-                                  disabled={!!abastItemLoading || !item.endereco_picking_id}
+                                  disabled={!!abastItemLoading || !item.endereco_picking_id || !pode(ACAO.ondaAbastecer)}
                                   className="px-2 py-1 rounded text-[11px] font-medium bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors disabled:opacity-50"
                                 >
                                   {abastItemLoading === item.produto_id ? <Loader2 size={12} className="animate-spin inline" /> : "Abastecer"}
-                                </Button></span></TooltipTrigger><TooltipContent>{item.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip>
+                                </Button></span></TooltipTrigger><TooltipContent>{!pode(ACAO.ondaAbastecer) ? "Seu perfil não tem permissão para abastecer." : item.endereco_picking_id ? "Abastecer picking" : "Produto sem picking mapeado"}</TooltipContent></Tooltip>
                               ) : (
                                 corteRestrito ? (
                                   <Tooltip><TooltipTrigger asChild><span className="text-[11px] text-muted-foreground">Corte restrito ao supervisor</span></TooltipTrigger><TooltipContent>Seu perfil não tem permissão para cortar itens da onda.</TooltipContent></Tooltip>
@@ -1807,7 +1830,7 @@ export function MovimentoSaidaPage() {
                 </tbody>
               </table>
 
-              {isSaldoInsuficientePicking(liberarResult.tipo_ocorrencia) && (
+              {isSaldoInsuficientePicking(liberarResult.tipo_ocorrencia) && pode(ACAO.ondaAbastecer) && (
                 <div className="mt-4 flex justify-end">
                   <button
                     onClick={handleGerarAbastecimentoPreventivo}

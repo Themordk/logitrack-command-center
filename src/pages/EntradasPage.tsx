@@ -15,6 +15,9 @@ import { ImportarNfeChaveModal } from "@/components/erp/ImportarNfeChaveModal";
 import { ExcluirDocumentosModal } from "@/components/documentos/ExcluirDocumentosModal";
 import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { parseError } from "@/lib/errorMapper";
+import { useAcoesCadastro } from "@/lib/acoesCadastro";
+import { Button } from "@/components/ui/button";
+import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 
 
 
@@ -35,6 +38,8 @@ interface DocEntry {
 
 export function EntradasPage() {
   const { tenantId, empresaId, armazemId, usuarioId, empresaVersion } = useTenant();
+  const pode = usePodeExecutar();
+  const acoes = useAcoesCadastro("web.atividades.entradas");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -319,30 +324,29 @@ export function EntradasPage() {
                 <RefreshCcw size={14} className={refreshState === "loading" ? "animate-spin" : ""} />
                 Atualizar Dados
               </button>
-              <button
-                onClick={() => setShowCadastro(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors"
-              >
-                <Plus size={14} />
-                Novo Documento
-              </button>
-              <BotaoImportarERP onClick={() => setImportOpen(true)} />
-              <button
-                onClick={() => setShowExcluir(true)}
-                disabled={selected.size === 0}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <Trash2 size={14} />
-                Excluir Selecionados ({selected.size})
-              </button>
-              <button
-                onClick={openModal}
-                disabled={selected.size === 0}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <Truck size={14} />
-                Gerar Movimento ({selected.size})
-              </button>
+              {acoes.criar && (
+                <Button variant="outline" size="sm" onClick={() => setShowCadastro(true)}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Novo documento
+                </Button>
+              )}
+              <BotaoImportarERP evento="importar.documento_entrada" onClick={() => setImportOpen(true)} />
+              {acoes.excluir && (
+                <button
+                  onClick={() => setShowExcluir(true)}
+                  disabled={selected.size === 0}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Trash2 size={14} />
+                  Excluir Selecionados ({selected.size})
+                </button>
+              )}
+              {pode(ACAO.entradaGerarMovimento) && (
+                <Button size="sm" onClick={openModal} disabled={selected.size === 0}>
+                  <Truck className="h-4 w-4" aria-hidden />
+                  Gerar movimento ({selected.size})
+                </Button>
+              )}
             </>
           )}
         </div>

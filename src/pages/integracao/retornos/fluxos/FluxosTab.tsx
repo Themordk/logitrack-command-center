@@ -25,6 +25,7 @@ import {
 import { relativeTime } from "../../StatusBar";
 import { StatusRetornoBadge } from "../components/StatusRetornoBadge";
 import { retornosKeys } from "../retornosKeys";
+import { importacaoKeys } from "@/components/erp/useImportacaoFluxo";
 import { arquivarFluxo, ativarFluxo, listarFluxos, listarProvedoresErp, listarMapa, obterFluxo, salvarFluxo, salvarMapa } from "../retornosService";
 import { usePermissaoRetorno } from "../useRetornos";
 import type { FluxoResumo } from "../retornos.types";
@@ -77,6 +78,7 @@ export function FluxosTab({ onNavigate }: Props) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["retorno-fluxos"] }),
         qc.invalidateQueries({ queryKey: ["retorno-config"] }),
+        qc.invalidateQueries({ queryKey: importacaoKeys.todas }),
       ]);
       toast.success(ok);
     } catch (e) {
