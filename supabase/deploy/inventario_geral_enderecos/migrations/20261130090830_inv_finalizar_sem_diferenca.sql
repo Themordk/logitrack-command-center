@@ -6,7 +6,7 @@
 -- (pela mesma regra do botão Finalizar, com a permissão de quem encerrou). Se faltar permissão
 -- de finalizar ou houver qualquer pendência, fica em apuração como antes.
 -- rpc_inventario_alterar_status (FINALIZAR): a conferência de "saldo não contado" passa a valer
--- para todo inventário por endereço (antes só o geral), já filtrada pelo escopo.
+-- para todo inventário por endereço (antes só o geral), já filtrada pelo escopo; o geral antigo continua conferido.
 -- Reversão: supabase/deploy/inventario_geral_enderecos/99_reversao.sql
 -- =====================================================================
 
@@ -52,7 +52,7 @@ BEGIN
   d := pg_get_functiondef('public.rpc_inventario_alterar_status(uuid,text,text)'::regprocedure);
   d := pg_temp.trocar_uma_vez(d,
     E'  IF v_inv.tipo_inventario = \'GERAL\' THEN\n    v_cob := public._fn_inventario_cobertura_geral(v_tenant, p_inventario_id);',
-    E'  IF v_por_endereco THEN\n    v_cob := public._fn_inventario_cobertura_geral(v_tenant, p_inventario_id);',
+    E'  IF v_por_endereco OR v_inv.tipo_inventario = \'GERAL\' THEN\n    v_cob := public._fn_inventario_cobertura_geral(v_tenant, p_inventario_id);',
     'alterar_status (cobertura em todo inventário por endereço)');
   d := pg_temp.trocar_uma_vez(d,
     'SKU(s) não foram contados neste inventário geral. O saldo deles não muda.',
