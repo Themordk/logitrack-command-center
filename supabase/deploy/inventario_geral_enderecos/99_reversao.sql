@@ -44,6 +44,7 @@ DROP FUNCTION IF EXISTS public.rpc_inventario_endereco_supervisor_abrir(uuid, nu
 DROP FUNCTION IF EXISTS public.rpc_inventario_config_recontagem(uuid, boolean, text);
 DROP FUNCTION IF EXISTS public._fn_inv_end_abrir_rodada(uuid, uuid, uuid, numeric);
 DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos(uuid, uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_end_esperados(uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos_escopo(uuid, uuid, uuid, text, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_escopo_json(uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_produto_no_escopo(uuid, uuid);

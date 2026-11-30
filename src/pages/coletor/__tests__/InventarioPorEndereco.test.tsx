@@ -251,13 +251,15 @@ describe("Inventário geral por endereço no coletor", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     const texto = container.textContent || "";
     expect(texto).toContain("Por produto · 123456 · FILTRO AR GOL");
-    expect(texto).toContain("Endereços a contar");
+    // Primeiro a tela diz para onde ir; os demais endereços ficam em "Depois"
+    expect(texto).toContain("Vá para o endereço");
+    expect(texto).toMatch(/Vá para o endereço.*R03-P01-N01-A01.*Confirmar endereço/);
     expect(texto).toContain("1 de 3 concluídos");
-    expect(texto).toContain("A contar");
+    expect(texto).toContain("Depois");
     expect(texto).toContain("Você já contou: outro operador reconta.");
     expect(texto).not.toContain("R01-P01-N01-A01");
     expect(container.querySelector('[aria-label="Endereços esperando recontagem"]')).toBeNull();
-    await clicar(botao(/Ler endereço/)[0]);
+    await clicar(botao(/Confirmar endereço/)[0]);
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(mocks.aviso).toHaveBeenCalledWith(expect.stringContaining("fora da lista"), expect.anything());
   });
@@ -267,11 +269,35 @@ describe("Inventário geral por endereço no coletor", () => {
     sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "PRODUTO", produto_id: "p9", grupo_id: null, subgrupo_id: null, rotulo: "999" }));
     mocks.codigo = "789";
     await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
-    await clicar(botao(/Ler produto/)[0]);
+    // Sem o resumo do servidor, o produto a contar vem do escopo guardado
+    expect(container.querySelector('[aria-label="Produto a contar"]')?.textContent).toContain("999");
+    await clicar(botao(/Confirmar produto/)[0]);
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(mocks.aviso).toHaveBeenCalledWith(expect.stringContaining("não faz parte deste inventário"), expect.anything());
     expect(botao(/^Registrar leitura$/)).toHaveLength(0);
     expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
+  it("contagem: com escopo, depois do endereço mostra o produto a contar e se já foi lido", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "PRODUTO", produto_id: "p1", grupo_id: null, subgrupo_id: null, rotulo: "7130428 · SAPATA" }));
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: rodada.rodada_id, rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [], total_produtos: 0, total_partes: 0,
+          esperados: [{ produto_id: "p1", sku: "7130428", descricao: "SAPATA TRUCK" }] } }, error: null };
+      }
+      return { data: [], error: null };
+    });
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const card = container.querySelector('[aria-label="Produto a contar"]')?.textContent || "";
+    expect(card).toContain("Produto a contar");
+    expect(card).toContain("7130428");
+    expect(card).toContain("SAPATA TRUCK");
+    expect(card).toContain("Ainda não lido");
+    expect(container.textContent).toContain("Endereço confirmado");
+    expect(botao(/Confirmar produto/)).toHaveLength(1);
   });
 
   it("serviço: parâmetros da leitura e rótulo da rodada", () => {

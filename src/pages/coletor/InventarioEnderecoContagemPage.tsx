@@ -136,6 +136,16 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   }, [resumo, fila]);
 
   const totalProdutos = resumo?.total_produtos ?? 0;
+
+  // Inventário com escopo: depois de confirmar o endereço, o destaque é o produto a contar nele
+  const escopo = useMemo(() => lerEscopo(), []);
+  const comEscopo = !!escopo && escopo.tipo !== "GERAL";
+  const lidoPorProduto = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of resumo?.produtos ?? []) m.set(p.produto_id, (m.get(p.produto_id) ?? 0) + Number(p.quantidade ?? 0));
+    return m;
+  }, [resumo]);
+  const esperados = resumo?.esperados ?? [];
   const totalLeituras = (resumo?.total_partes ?? 0) + fila.length;
 
   const limparLeitura = () => {
@@ -295,16 +305,59 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   return (
     <ColetorLayout title={`Inventário nº ${numero}`} onNavigate={onNavigate} showBack backPath={ROTA_ENDERECOS}>
       <div className="flex flex-1 flex-col gap-3">
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-body text-muted-foreground">Endereço</span>
-            <StatusPill tone={rodada.rodada > 1 ? "warning" : "info"} className="h-7 text-body">{rotuloRodada(rodada.rodada)}</StatusPill>
+        {comEscopo ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-body text-muted-foreground">Endereço confirmado</p>
+              <p className="break-all font-mono text-heading-sm text-foreground">{rotuloEndereco(rodada.endereco)}</p>
+            </div>
+            <StatusPill tone={rodada.rodada > 1 ? "warning" : "info"} className="h-7 shrink-0 text-body">{rotuloRodada(rodada.rodada)}</StatusPill>
           </div>
-          <p className="mt-2 break-all font-mono text-heading text-foreground">{rotuloEndereco(rodada.endereco)}</p>
-        </div>
+        ) : (
+          <div className="rounded-lg border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-body text-muted-foreground">Endereço</span>
+              <StatusPill tone={rodada.rodada > 1 ? "warning" : "info"} className="h-7 text-body">{rotuloRodada(rodada.rodada)}</StatusPill>
+            </div>
+            <p className="mt-2 break-all font-mono text-heading text-foreground">{rotuloEndereco(rodada.endereco)}</p>
+          </div>
+        )}
+
+        {!produto && comEscopo && (
+          <section aria-label="Produto a contar" className="rounded-lg border border-primary/40 bg-card p-4">
+            <p className="text-body text-muted-foreground">{esperados.length > 1 ? "Produtos a contar neste endereço" : "Produto a contar"}</p>
+            {esperados.length > 0 ? (
+              <ul className="mt-2 flex flex-col gap-3">
+                {esperados.slice(0, 5).map((e) => {
+                  const qtd = lidoPorProduto.get(e.produto_id);
+                  return (
+                    <li key={e.produto_id} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className={`font-mono text-foreground ${esperados.length > 1 ? "text-heading-sm" : "text-heading"}`}>{e.sku}</p>
+                        <p className="line-clamp-2 text-body text-muted-foreground">{e.descricao}</p>
+                      </div>
+                      <StatusPill tone={qtd ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                        {qtd ? `Lido: ${fmt(qtd)} UN` : "Ainda não lido"}
+                      </StatusPill>
+                    </li>
+                  );
+                })}
+                {esperados.length > 5 && (
+                  <li className="text-body text-muted-foreground">Mais {(esperados.length - 5).toLocaleString("pt-BR")} produto(s) do inventário podem estar aqui.</li>
+                )}
+              </ul>
+            ) : escopo?.tipo === "PRODUTO" && escopo.rotulo ? (
+              <p className="mt-2 break-words font-mono text-heading-sm text-foreground">{escopo.rotulo}</p>
+            ) : (
+              <p className="mt-2 text-body text-foreground">
+                Leia os produtos {escopo?.rotulo ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
+              </p>
+            )}
+          </section>
+        )}
 
         {!produto ? (
-          <ScanField label="Ler produto (EAN)" lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
+          <ScanField label={comEscopo ? "Confirmar produto (EAN)" : "Ler produto (EAN)"} lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
         ) : (
           <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-card p-4">
             <div className="flex items-start justify-between gap-3">

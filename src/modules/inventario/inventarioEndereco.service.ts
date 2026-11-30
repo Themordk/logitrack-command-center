@@ -88,6 +88,16 @@ export interface EnderecoAContar {
   posso_recontar: boolean;
 }
 
+/**
+ * Próximo endereço do roteiro: o primeiro da lista (já na ordem do percurso) que ainda
+ * precisa de contagem e que este operador pode contar. Endereço aberto com outro
+ * operador, com o supervisor ou concluído fica de fora.
+ */
+export function proximoEndereco(lista: EnderecoAContar[] | null | undefined): EnderecoAContar | null {
+  return (lista ?? []).find((e) => !e.fora_da_lista && (
+    e.situacao === "NAO_CONTADO" || (e.situacao === "AGUARDANDO_RECONTAGEM" && e.posso_recontar))) ?? null;
+}
+
 export interface EnderecosAContar {
   escopo: EscopoInventario | null;
   totais?: { total: number; concluidos: number; a_contar: number; fora_da_lista: number };
@@ -122,6 +132,8 @@ export interface ResumoRodada {
   }>;
   total_produtos: number;
   total_partes: number;
+  /** Produto, grupo e subgrupo: o que se espera achar no endereço (sem quantidade). */
+  esperados?: Array<{ produto_id: string; sku: string; descricao: string }>;
 }
 
 export interface FechamentoEndereco { situacao: SituacaoEndereco; rodada: number; proxima_rodada: number | null; itens: number; partes: number }

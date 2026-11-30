@@ -17,7 +17,8 @@
 --   • rpc_inventario_preview_escopo (web) e rpc_coletor_inventario_enderecos_a_contar
 --     (coletor); a situação do coletor devolve o escopo;
 --   • contagem por tarefa (fn_inventario_buscar_tarefas) não entrega inventário por
---     endereço; um inventário geral em apuração também bloqueia a criação de outro.
+--     endereço; um inventário geral em apuração também bloqueia a criação de outro;
+--   • o resumo do endereço aberto devolve os produtos esperados nele (sem quantidade).
 -- Inventários antigos (sem modalidade) seguem no fluxo de tarefas até terminarem.
 -- Reversão: supabase/deploy/inventario_geral_enderecos/99_reversao.sql
 -- =====================================================================
@@ -586,3 +587,39 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', f);
   END LOOP;
 END $$;
+
+-- 9. Contagem do endereço: produtos esperados no endereço (sem quantidade: contagem às cegas)
+--    Produto: sempre o produto do inventário. Grupo/subgrupo: os do escopo com saldo ou picking
+--    no endereço. Geral: nenhum (o operador lê o que achar).
+CREATE OR REPLACE FUNCTION public._fn_inv_end_esperados(p_tenant_id uuid, p_inventario_id uuid, p_endereco_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
+  SELECT coalesce((
+    SELECT jsonb_agg(jsonb_build_object('produto_id', x.id, 'sku', x.sku, 'descricao', x.descricao) ORDER BY x.sku)
+      FROM (
+        SELECT p.id, p.sku, p.descricao
+          FROM public.inventario i
+          JOIN public.produto p ON p.tenant_id = i.tenant_id AND p.empresa_id = i.empresa_id
+         WHERE i.id = p_inventario_id AND i.tenant_id = p_tenant_id AND i.tipo_inventario <> 'GERAL'
+           AND public._fn_inv_no_escopo(i.tipo_inventario::text, i.produto_id, i.grupo_produto_id, i.subgrupo_produto_id,
+                                        p.id, p.grupo_id, p.subgrupo_id)
+           AND (i.tipo_inventario = 'PRODUTO'
+                OR EXISTS (SELECT 1 FROM public.estoque_geral eg
+                            WHERE eg.tenant_id = p_tenant_id AND eg.empresa_id = i.empresa_id
+                              AND eg.endereco_id = p_endereco_id AND eg.produto_id = p.id AND eg.quantidade_total > 0)
+                OR EXISTS (SELECT 1 FROM public.picking_produto pp
+                            WHERE pp.tenant_id = p_tenant_id AND pp.endereco_id = p_endereco_id AND pp.produto_id = p.id AND pp.ativo))
+         ORDER BY p.sku LIMIT 50) x), '[]'::jsonb);
+$function$;
+REVOKE ALL ON FUNCTION public._fn_inv_end_esperados(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+DO $do$
+DECLARE d text;
+BEGIN
+  d := pg_get_functiondef('public.rpc_coletor_inventario_endereco_resumo(uuid)'::regprocedure);
+  d := pg_temp.trocar_uma_vez(d, E'    \'produtos\', v_prod,\n',
+    E'    \'produtos\', v_prod,\n'
+ || E'    \'esperados\', public._fn_inv_end_esperados(v_tenant, v_rod.inventario_id, v_rod.endereco_id),\n',
+    'resumo (esperados)');
+  EXECUTE d;
+END
+$do$;

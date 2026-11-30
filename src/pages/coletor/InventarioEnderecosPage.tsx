@@ -15,7 +15,7 @@ import { useOffline } from "@/contexts/OfflineContext";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
   MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, guardarEscopo, guardarRodada,
-  inventarioEnderecoService, lerRodada, resolverCodigoEndereco, rotuloEndereco, rotuloRodada, textoEscopo,
+  inventarioEnderecoService, lerRodada, proximoEndereco, resolverCodigoEndereco, rotuloEndereco, rotuloRodada, textoEscopo,
   type EnderecoAContar, type EnderecosAContar, type RodadaAberta, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
 import { SITUACAO_ENDERECO } from "@/modules/inventario/inventarioApuracao.service";
@@ -164,21 +164,35 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
   const recontagens = comLista ? [] : sit?.recontagens ?? [];
   const pendentes = (lista?.enderecos ?? []).filter((e) => e.situacao !== "CONCLUIDO");
   const concluidos = (lista?.enderecos ?? []).length - pendentes.length;
+  // Roteiro: com lista, a tela mostra primeiro para onde o operador vai; os demais ficam embaixo
+  const proximo = comLista ? proximoEndereco(lista?.enderecos) : null;
+  const depois = pendentes.filter((e) => e.endereco_id !== proximo?.endereco_id);
 
   return (
     <ColetorLayout title={`Inventário nº ${numero}`} onNavigate={onNavigate} showBack backPath="/coletor/inventario">
       <div className="flex flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-4">
-          <div className="min-w-0">
-            {escopoTexto && <p className="mb-1 break-words text-body font-medium text-foreground">{escopoTexto}</p>}
-            <p className="text-heading-sm text-foreground">{modalidade ? MODALIDADE_ROTULO[modalidade] : "Contagem por endereço"}</p>
-            <p className="mt-1 text-body text-muted-foreground">
-              {modalidade ? MODALIDADE_DICA[modalidade] : "Abra um endereço, leia os produtos e feche o endereço."}
-            </p>
-            {doCache && <p className="mt-1 text-body text-warning">Sem sinal: mostrando o último retrato salvo.</p>}
+        {comLista ? (
+          // Inventário com escopo: o contexto fica numa linha; o destaque é o endereço para onde ir
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="line-clamp-2 text-body text-muted-foreground">{escopoTexto}</p>
+              <p className="text-body text-muted-foreground">{modalidade ? MODALIDADE_ROTULO[modalidade] : "Contagem por endereço"}</p>
+              {doCache && <p className="mt-1 text-body text-warning">Sem sinal: mostrando o último retrato salvo.</p>}
+            </div>
+            <RefreshListButton onRefresh={carregar} />
           </div>
-          <RefreshListButton onRefresh={carregar} />
-        </div>
+        ) : (
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-4">
+            <div className="min-w-0">
+              <p className="text-heading-sm text-foreground">{modalidade ? MODALIDADE_ROTULO[modalidade] : "Contagem por endereço"}</p>
+              <p className="mt-1 text-body text-muted-foreground">
+                {modalidade ? MODALIDADE_DICA[modalidade] : "Abra um endereço, leia os produtos e feche o endereço."}
+              </p>
+              {doCache && <p className="mt-1 text-body text-warning">Sem sinal: mostrando o último retrato salvo.</p>}
+            </div>
+            <RefreshListButton onRefresh={carregar} />
+          </div>
+        )}
 
         {minha ? (
           <div className="rounded-lg border border-primary/40 bg-card p-4">
@@ -187,6 +201,34 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
             <StatusPill tone={minha.rodada > 1 ? "warning" : "info"} className="mt-2 h-7 text-body">{rotuloRodada(minha.rodada)}</StatusPill>
             <p className="mt-2 text-body text-muted-foreground">Feche este endereço antes de abrir outro.</p>
           </div>
+        ) : comLista ? (
+          <>
+            {carregando && !lista ? (
+              <Skeleton className="h-[120px] rounded-lg" />
+            ) : proximo ? (
+              <div className="rounded-lg border border-primary/40 bg-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-body text-muted-foreground">Vá para o endereço</span>
+                  <StatusPill tone={proximo.situacao === "AGUARDANDO_RECONTAGEM" ? "warning" : "info"} className="h-7 text-body">
+                    {proximo.situacao === "AGUARDANDO_RECONTAGEM" ? `${proximo.proxima_rodada ?? 2}ª contagem` : "1ª contagem"}
+                  </StatusPill>
+                </div>
+                <p className="mt-2 break-all font-mono text-heading text-foreground">{proximo.descricao || proximo.codigo}</p>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-heading-sm text-foreground">Nenhum endereço da lista para você agora</p>
+                <p className="mt-1 text-body text-muted-foreground">
+                  Os endereços estão contados, em contagem com outro operador ou com o supervisor. Achou o produto em outro lugar? Leia a etiqueta daquele endereço.
+                </p>
+              </div>
+            )}
+            <ScanField label="Confirmar endereço" lastScanned={lido} onScan={handleScan} disabled={abrindo || carregando}
+              placeholder="Leia a etiqueta do endereço" />
+            {abrindo
+              ? <p className="text-body text-muted-foreground">Abrindo o endereço…</p>
+              : <p className="text-body text-muted-foreground">Está em outro endereço da lista? Leia a etiqueta dele.</p>}
+          </>
         ) : (
           <>
             <ScanField label="Ler endereço" lastScanned={lido} onScan={handleScan} disabled={abrindo || carregando}
@@ -195,7 +237,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
           </>
         )}
 
-        {carregando && !sit ? (
+        {comLista ? null : carregando && !sit ? (
           <div className="grid grid-cols-2 gap-2">
             {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[72px] rounded-lg" />)}
           </div>
@@ -211,20 +253,22 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
         {comLista && lista && (
           <section className="flex flex-col gap-2" aria-label="Endereços a contar">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-heading-sm text-foreground">Endereços a contar</h2>
+              <h2 className="text-heading-sm text-foreground">{proximo || minha ? "Depois" : "Endereços a contar"}</h2>
               <span className="text-body text-muted-foreground tabular-nums">
                 {(lista.totais?.concluidos ?? concluidos).toLocaleString("pt-BR")} de {(lista.totais?.total ?? lista.enderecos.length).toLocaleString("pt-BR")} concluídos
               </span>
             </div>
-            {pendentes.length === 0 ? (
+            {depois.length === 0 ? (
               <p className="rounded-lg border border-border bg-card p-3 text-body text-muted-foreground">
-                Todos os endereços da lista foram contados. Achou o produto em outro lugar? Leia a etiqueta daquele endereço.
+                {pendentes.length === 0
+                  ? "Todos os endereços da lista foram contados. Achou o produto em outro lugar? Leia a etiqueta daquele endereço."
+                  : "Nenhum outro endereço pendente na lista."}
               </p>
             ) : (
-              pendentes.slice(0, LIMITE_LISTA).map((e) => <LinhaEndereco key={e.endereco_id} e={e} />)
+              depois.slice(0, LIMITE_LISTA).map((e) => <LinhaEndereco key={e.endereco_id} e={e} />)
             )}
-            {pendentes.length > LIMITE_LISTA && (
-              <p className="text-body text-muted-foreground">Mais {(pendentes.length - LIMITE_LISTA).toLocaleString("pt-BR")} endereço(s) na lista.</p>
+            {depois.length > LIMITE_LISTA && (
+              <p className="text-body text-muted-foreground">Mais {(depois.length - LIMITE_LISTA).toLocaleString("pt-BR")} endereço(s) na lista.</p>
             )}
           </section>
         )}
