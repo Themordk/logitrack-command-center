@@ -34,6 +34,8 @@ interface ProdutoLido {
   controle: string | null;
 }
 
+const LIMITE_ESPERADOS = 8;
+
 /** Referência do cadastro do produto: código que o operador vê na caixa, ao lado do SKU */
 function Referencia({ valor }: { valor: string | null | undefined }) {
   if (!valor) return null;
@@ -161,6 +163,11 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
     return m;
   }, [resumo]);
   const esperados = resumo?.esperados ?? [];
+  // Os que faltam ler primeiro, depois os já lidos (cada grupo pelo SKU)
+  const esperadosOrdenados = useMemo(
+    () => [...esperados].sort((x, y) => Number(!!lidoPorProduto.get(x.produto_id)) - Number(!!lidoPorProduto.get(y.produto_id))),
+    [esperados, lidoPorProduto],
+  );
   const totalLeituras = (resumo?.total_partes ?? 0) + fila.length;
 
   const limparLeitura = () => {
@@ -338,45 +345,6 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           </div>
         )}
 
-        {!produto && escopoProduto && (
-          <section aria-label="Produto a contar" className="rounded-lg border border-primary/40 bg-card p-4">
-            <p className="text-body text-muted-foreground">{esperados.length > 1 ? "Produtos a contar neste endereço" : "Produto a contar"}</p>
-            {esperados.length > 0 ? (
-              <ul className="mt-2 flex flex-col gap-3">
-                {esperados.slice(0, 5).map((e) => {
-                  const qtd = lidoPorProduto.get(e.produto_id);
-                  return (
-                    <li key={e.produto_id} className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className={`font-mono text-foreground ${esperados.length > 1 ? "text-heading-sm" : "text-heading"}`}>{e.sku}</p>
-                        <Referencia valor={e.referencia} />
-                        <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{e.descricao}</p>
-                      </div>
-                      <StatusPill tone={qtd ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
-                        {qtd ? `Lido: ${fmt(qtd)} UN` : "Ainda não lido"}
-                      </StatusPill>
-                    </li>
-                  );
-                })}
-                {esperados.length > 5 && (
-                  <li className="text-body text-muted-foreground">Mais {(esperados.length - 5).toLocaleString("pt-BR")} produto(s) com saldo neste endereço.</li>
-                )}
-                {leTudo && <li className="text-body text-muted-foreground">Achou outro produto aqui? Leia também.</li>}
-              </ul>
-            ) : leTudo ? (
-              <p className="mt-2 text-body text-foreground">
-                O sistema não tem saldo neste endereço. Leia os produtos que encontrar; se estiver vazio, feche o endereço.
-              </p>
-            ) : escopo?.tipo === "PRODUTO" && escopo.rotulo ? (
-              <p className="mt-2 break-words font-mono text-heading-sm text-foreground">{escopo.rotulo}</p>
-            ) : (
-              <p className="mt-2 text-body text-foreground">
-                Leia os produtos {escopo?.rotulo && escopo.tipo !== "ROTATIVO" ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
-              </p>
-            )}
-          </section>
-        )}
-
         {!produto ? (
           <ScanField label={escopoProduto ? "Confirmar produto (EAN)" : "Ler produto (EAN)"} lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
         ) : (
@@ -457,6 +425,73 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
             {/* Ação principal logo abaixo da quantidade: é o próximo passo natural depois de digitar */}
             <ActionButton onClick={registrar} disabled={!podeRegistrar} loading={registrando}>Registrar leitura</ActionButton>
           </div>
+        )}
+
+        {!produto && escopoProduto && (
+          <section aria-label="Produto a contar"
+            className={`rounded-lg border bg-card p-4 ${esperados.length > 1 ? "border-border" : "border-primary/40"}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-body text-muted-foreground">{esperados.length > 1 ? "Produtos a contar" : "Produto a contar"}</p>
+              {esperados.length > 1 && (
+                <span className="shrink-0 text-body tabular-nums text-muted-foreground">
+                  {fmt(esperados.filter((e) => lidoPorProduto.get(e.produto_id)).length)} de {fmt(esperados.length)} lidos
+                </span>
+              )}
+            </div>
+            {esperados.length === 1 ? (
+              // Um produto: destaque grande para identificar a caixa
+              <>
+              <div className="mt-2 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-heading text-foreground">{esperados[0].sku}</p>
+                  <Referencia valor={esperados[0].referencia} />
+                  <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{esperados[0].descricao}</p>
+                </div>
+                <StatusPill tone={lidoPorProduto.get(esperados[0].produto_id) ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                  {lidoPorProduto.get(esperados[0].produto_id) ? `Lido: ${fmt(lidoPorProduto.get(esperados[0].produto_id) as number)} UN` : "Ainda não lido"}
+                </StatusPill>
+              </div>
+              {leTudo && <p className="mt-2 text-body text-muted-foreground">Achou outro produto aqui? Leia também.</p>}
+              </>
+            ) : esperados.length > 1 ? (
+              // Vários produtos: lista compacta, os que faltam ler primeiro; a leitura fica acima, sempre à vista
+              <ul className="mt-2 flex flex-col divide-y divide-border">
+                {esperadosOrdenados.slice(0, LIMITE_ESPERADOS).map((e) => {
+                  const qtd = lidoPorProduto.get(e.produto_id);
+                  return (
+                    <li key={e.produto_id} className="flex items-center justify-between gap-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-body">
+                          <span className="font-mono font-medium text-foreground">{e.sku}</span>
+                          {e.referencia && e.referencia !== e.sku && (
+                            <span className="text-muted-foreground"> · Ref. <span className="font-mono text-foreground">{e.referencia}</span></span>
+                          )}
+                        </p>
+                        <p className="truncate text-body text-muted-foreground">{e.descricao}</p>
+                      </div>
+                      <StatusPill tone={qtd ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                        {qtd ? `${fmt(qtd)} UN` : "A ler"}
+                      </StatusPill>
+                    </li>
+                  );
+                })}
+                {esperados.length > LIMITE_ESPERADOS && (
+                  <li className="py-2 text-body text-muted-foreground">Mais {fmt(esperados.length - LIMITE_ESPERADOS)} produto(s) com saldo neste endereço.</li>
+                )}
+                {leTudo && <li className="pt-2 text-body text-muted-foreground">Achou outro produto aqui? Leia também.</li>}
+              </ul>
+            ) : leTudo ? (
+              <p className="mt-2 text-body text-foreground">
+                O sistema não tem saldo neste endereço. Leia os produtos que encontrar; se estiver vazio, feche o endereço.
+              </p>
+            ) : escopo?.tipo === "PRODUTO" && escopo.rotulo ? (
+              <p className="mt-2 break-words font-mono text-heading-sm text-foreground">{escopo.rotulo}</p>
+            ) : (
+              <p className="mt-2 text-body text-foreground">
+                Leia os produtos {escopo?.rotulo && escopo.tipo !== "ROTATIVO" ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
+              </p>
+            )}
+          </section>
         )}
 
         <section className="flex flex-col gap-2" aria-label="Leituras deste endereço">

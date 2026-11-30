@@ -322,6 +322,37 @@ describe("Inventário geral por endereço no coletor", () => {
     expect(botao(/Confirmar produto/)).toHaveLength(1);
   });
 
+  it("contagem: vários produtos no endereço ficam numa lista compacta abaixo da leitura, os que faltam primeiro", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R08" }));
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: rodada.rodada_id, rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [{ produto_id: "a", sku: "111", descricao: "A", lote: null, validade: null, quantidade: 5,
+            partes: [{ parte_id: "pt1", embalagem: "UN", fator: 1, quantidade_informada: 5, quantidade: 5, criado_em: "2026-11-30T17:00:00Z" }] }], total_produtos: 1, total_partes: 1,
+          esperados: [
+            { produto_id: "a", sku: "111", referencia: "R-A", descricao: "Produto A" },
+            { produto_id: "b", sku: "222", referencia: "222", descricao: "Produto B" },
+            { produto_id: "c", sku: "333", referencia: null, descricao: "Produto C" },
+          ] } }, error: null };
+      }
+      return { data: [], error: null };
+    });
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const card = container.querySelector('[aria-label="Produto a contar"]') as HTMLElement;
+    expect(card.textContent).toContain("1 de 3 lidos");
+    const itens = Array.from(card.querySelectorAll("li")).map((li) => li.textContent || "");
+    expect(itens[0]).toContain("222");
+    expect(itens[0]).toContain("A ler");
+    expect(itens[0]).not.toContain("Ref.");
+    expect(itens[2]).toContain("111 · Ref. R-A");
+    expect(itens[2]).toContain("5 UN");
+    // A leitura vem antes da lista: não é empurrada para baixo quando a lista cresce
+    const html = container.innerHTML;
+    expect(html.indexOf("Confirmar produto (EAN)")).toBeLessThan(html.indexOf("Produtos a contar"));
+  });
+
   it("contagem: zona sem saldo no endereço pede para ler o que encontrar", async () => {
     sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
     sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R01-P01-N01-A01" }));
