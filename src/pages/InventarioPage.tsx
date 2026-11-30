@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -215,10 +216,21 @@ export function InventarioPage({ onNavigate }: Props) {
         title="Inventários"
         description={armazemNome ?? undefined}
         actions={
-          <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
-            <Plus className="h-4 w-4" aria-hidden />
-            Novo inventário
-          </Button>
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon" variant="ghost" aria-label="Atualizar" disabled={lista.isFetching}
+                  onClick={() => void lista.refetch()}>
+                  <RefreshCw className="h-4 w-4" aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Atualizar</TooltipContent>
+            </Tooltip>
+            <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
+              <Plus className="h-4 w-4" aria-hidden />
+              Novo inventário
+            </Button>
+          </>
         }
       />
 
