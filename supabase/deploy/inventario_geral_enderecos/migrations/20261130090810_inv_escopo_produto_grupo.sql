@@ -594,9 +594,9 @@ END $$;
 CREATE OR REPLACE FUNCTION public._fn_inv_end_esperados(p_tenant_id uuid, p_inventario_id uuid, p_endereco_id uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
   SELECT coalesce((
-    SELECT jsonb_agg(jsonb_build_object('produto_id', x.id, 'sku', x.sku, 'descricao', x.descricao) ORDER BY x.sku)
+    SELECT jsonb_agg(jsonb_build_object('produto_id', x.id, 'sku', x.sku, 'referencia', x.referencia, 'descricao', x.descricao) ORDER BY x.sku)
       FROM (
-        SELECT p.id, p.sku, p.descricao
+        SELECT p.id, p.sku, nullif(btrim(p.referencia), '') AS referencia, p.descricao
           FROM public.inventario i
           JOIN public.produto p ON p.tenant_id = i.tenant_id AND p.empresa_id = i.empresa_id
          WHERE i.id = p_inventario_id AND i.tenant_id = p_tenant_id AND i.tipo_inventario <> 'GERAL'

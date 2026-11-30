@@ -133,7 +133,7 @@ export interface ResumoRodada {
   total_produtos: number;
   total_partes: number;
   /** Produto, grupo e subgrupo: o que se espera achar no endereço (sem quantidade). */
-  esperados?: Array<{ produto_id: string; sku: string; descricao: string }>;
+  esperados?: Array<{ produto_id: string; sku: string; referencia?: string | null; descricao: string }>;
 }
 
 export interface FechamentoEndereco { situacao: SituacaoEndereco; rodada: number; proxima_rodada: number | null; itens: number; partes: number }

@@ -29,8 +29,20 @@ interface ProdutoLido {
   fator: number;
   embalagem: string;
   sku: string | null;
+  referencia: string | null;
   descricao: string | null;
   controle: string | null;
+}
+
+/** Referência do cadastro do produto: código que o operador vê na caixa, ao lado do SKU */
+function Referencia({ valor }: { valor: string | null | undefined }) {
+  if (!valor) return null;
+  return (
+    <p className="mt-1 break-all text-body">
+      <span className="text-muted-foreground">Ref. </span>
+      <span className="font-mono font-medium text-foreground">{valor}</span>
+    </p>
+  );
 }
 
 interface LinhaLeitura {
@@ -167,7 +179,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
       if (!isOnline) {
         const c = await getEanFromCache(codigo);
         if (!c) { avisar("Sem sinal e EAN fora do cache do aparelho. Leia de novo quando o sinal voltar.", limparLeitura); return; }
-        setProduto({ ean: codigo, fator: Number(c.fator) || 1, embalagem: c.embalagem, sku: null, descricao: null, controle: null });
+        setProduto({ ean: codigo, fator: Number(c.fator) || 1, embalagem: c.embalagem, sku: null, referencia: null, descricao: null, controle: null });
         return;
       }
       const { data, error } = await supabase
@@ -182,11 +194,11 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
       if (!emb) { avisar("EAN não cadastrado ou inativo. Confira a etiqueta do produto.", limparLeitura); return; }
       const { data: prods } = await supabase
         .from("produto")
-        .select("id, sku, descricao, tipo_controle, grupo_id, subgrupo_id")
+        .select("id, sku, referencia, descricao, tipo_controle, grupo_id, subgrupo_id")
         .eq("id", emb.produto_id)
         .limit(1);
       const prod = prods?.[0] as
-        | { id: string; sku: string; descricao: string; tipo_controle: string | null; grupo_id: string | null; subgrupo_id: string | null }
+        | { id: string; sku: string; referencia: string | null; descricao: string; tipo_controle: string | null; grupo_id: string | null; subgrupo_id: string | null }
         | undefined;
       // Inventário por produto, grupo ou subgrupo: produto de fora nem chega a ser enviado (o servidor recusa de novo)
       if (prod && !produtoNoEscopo(lerEscopo(), prod)) {
@@ -196,7 +208,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
       void saveEanToCache({ ean: emb.ean, fator: emb.fator, embalagem: emb.embalagem, produto_id: emb.produto_id });
       setProduto({
         ean: emb.ean, fator: Number(emb.fator) || 1, embalagem: emb.embalagem,
-        sku: prod?.sku ?? null, descricao: prod?.descricao ?? null, controle: prod?.tipo_controle ?? null,
+        sku: prod?.sku ?? null, referencia: prod?.referencia?.trim() || null, descricao: prod?.descricao ?? null, controle: prod?.tipo_controle ?? null,
       });
     } catch (e) {
       feedback.error();
@@ -334,7 +346,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                     <li key={e.produto_id} className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className={`font-mono text-foreground ${esperados.length > 1 ? "text-heading-sm" : "text-heading"}`}>{e.sku}</p>
-                        <p className="line-clamp-2 text-body text-muted-foreground">{e.descricao}</p>
+                        <Referencia valor={e.referencia} />
+                        <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{e.descricao}</p>
                       </div>
                       <StatusPill tone={qtd ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
                         {qtd ? `Lido: ${fmt(qtd)} UN` : "Ainda não lido"}
@@ -363,6 +376,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-mono text-heading-sm text-foreground">{produto.sku ?? produto.ean}</p>
+                <Referencia valor={produto.referencia} />
                 {produto.descricao && <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{produto.descricao}</p>}
                 {produto.fator <= 1 && <p className="mt-1 text-body text-muted-foreground">Embalagem {produto.embalagem}</p>}
               </div>

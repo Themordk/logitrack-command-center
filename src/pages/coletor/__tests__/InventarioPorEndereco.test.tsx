@@ -285,7 +285,7 @@ describe("Inventário geral por endereço no coletor", () => {
       if (nome === "rpc_coletor_inventario_endereco_resumo") {
         return { data: { sucesso: true, dados: { rodada_id: rodada.rodada_id, rodada: 1, status: "ABERTO", endereco: rodada.endereco,
           produtos: [], total_produtos: 0, total_partes: 0,
-          esperados: [{ produto_id: "p1", sku: "7130428", descricao: "SAPATA TRUCK" }] } }, error: null };
+          esperados: [{ produto_id: "p1", sku: "7130428", referencia: "CN1740", descricao: "SAPATA TRUCK" }] } }, error: null };
       }
       return { data: [], error: null };
     });
@@ -295,6 +295,7 @@ describe("Inventário geral por endereço no coletor", () => {
     expect(card).toContain("Produto a contar");
     expect(card).toContain("7130428");
     expect(card).toContain("SAPATA TRUCK");
+    expect(card).toContain("Ref. CN1740");
     expect(card).toContain("Ainda não lido");
     expect(container.textContent).toContain("Endereço confirmado");
     expect(botao(/Confirmar produto/)).toHaveLength(1);
