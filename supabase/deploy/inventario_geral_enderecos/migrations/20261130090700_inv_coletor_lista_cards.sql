@@ -3,7 +3,7 @@
 --
 --   rpc_coletor_inventario_cards(p_inventario_ids)  uma chamada para a lista inteira:
 --     tipo de execução (Atualização / Auditoria), descrição, data planejada, escopo
---     (produto, endereço, grupo ou zona), critério do rotativo, modalidade de apuração e
+--     (produto, endereço, grupo, subgrupo ou zona), critério do rotativo, modalidade de apuração e
 --     o andamento: por tarefa (itens contados e pendentes por contagem) ou, no inventário
 --     por endereço, endereços concluídos / para recontar / em contagem / com o supervisor.
 --   Contagem às cegas: nada aqui devolve saldo do sistema.
@@ -55,11 +55,14 @@ BEGIN
            'curva', inv.curva,
            'modalidade_apuracao', inv.modalidade_apuracao,
            'escopo', CASE inv.tipo_inventario::text
-                       WHEN 'PRODUTO' THEN (SELECT concat_ws(' · ', p.sku, p.descricao) FROM public.produto p WHERE p.id = inv.produto_id)
                        WHEN 'ENDERECO' THEN (SELECT public._fn_inv_end_rotulo(inv.endereco_id) WHERE inv.endereco_id IS NOT NULL)
-                       WHEN 'GRUPO_PRODUTO' THEN (SELECT g.descricao FROM public.grupo_produto g WHERE g.id = inv.grupo_produto_id)
                        WHEN 'ZONA' THEN (SELECT z.descricao FROM public.zona_atividade z WHERE z.id = inv.zona_atividade_id)
+                       WHEN 'GERAL' THEN NULL
+                       WHEN 'ROTATIVO' THEN NULL
+                       ELSE public._fn_inv_escopo_json(inv.id)->>'rotulo'
                      END,
+           'enderecos_sugeridos', CASE WHEN inv.modalidade_apuracao IS NOT NULL AND inv.tipo_inventario <> 'GERAL'
+                                       THEN (SELECT count(*) FROM public._fn_inv_end_sugeridos(v_tenant, inv.id)) END,
            'itens_total', coalesce(tar.total, 0),
            'itens_concluidos', coalesce(tar.concluidos, 0),
            'itens_divergentes', coalesce(tar.divergentes, 0),

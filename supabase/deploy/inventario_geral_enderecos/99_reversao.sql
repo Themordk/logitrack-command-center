@@ -1,10 +1,11 @@
--- Reversão do inventário geral por endereço (migrations 20261130090000 … 20261130090600).
+-- Reversão do inventário por endereço (migrations 20261130090000 … 20261130090810).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
--- Devolve as dez funções à definição guardada em integracao.bkp_funcao_definicao
+-- Devolve as treze funções à definição guardada em integracao.bkp_funcao_definicao
 -- (estado da Onda 2), tira as RPCs e funções novas e o gatilho de configuração.
--- Ficam, sem uso: o valor EM_APURACAO do enum (Postgres não remove valor de enum),
--- as colunas novas de inventario, as tabelas inventario_endereco_rodada,
+-- Ficam, sem uso: os valores EM_APURACAO e SUBGRUPO_PRODUTO dos enums (Postgres não
+-- remove valor de enum), as colunas novas de inventario (inclusive subgrupo_produto_id e
+-- os checks de modalidade/subgrupo), as tabelas inventario_endereco_rodada,
 -- inventario_contagem_parte e inventario_endereco_item (histórico das contagens),
 -- os eventos/origens novos aceitos nos checks e a permissão "Inventário · Encerrar
 -- contagem". Ajustes de estoque feitos nesse período continuam no estoque e no ledger.
@@ -26,6 +27,8 @@ $do$;
 
 -- 1) Funções novas
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_cards(uuid[]);
+DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_enderecos_a_contar(uuid);
+DROP FUNCTION IF EXISTS public.rpc_inventario_preview_escopo(uuid, text, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_enderecos_situacao(uuid);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_endereco_abrir(uuid, numeric, uuid);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_endereco_parte(uuid, text, numeric, text, date, date, uuid);
@@ -40,6 +43,11 @@ DROP FUNCTION IF EXISTS public.rpc_inventario_endereco_supervisor(uuid, uuid, te
 DROP FUNCTION IF EXISTS public.rpc_inventario_endereco_supervisor_abrir(uuid, numeric, boolean);
 DROP FUNCTION IF EXISTS public.rpc_inventario_config_recontagem(uuid, boolean, text);
 DROP FUNCTION IF EXISTS public._fn_inv_end_abrir_rodada(uuid, uuid, uuid, numeric);
+DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos(uuid, uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos_escopo(uuid, uuid, uuid, text, uuid, uuid, uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_escopo_json(uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_produto_no_escopo(uuid, uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_no_escopo(text, uuid, uuid, uuid, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_descartar_abertos(uuid, uuid, uuid, text);
 DROP FUNCTION IF EXISTS public._fn_inv_end_liberar_todos(uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_aceitar_item(uuid, uuid, uuid);
@@ -57,6 +65,7 @@ DROP TRIGGER IF EXISTS trg_inventario_apuracao_imutavel ON public.inventario;
 DROP FUNCTION IF EXISTS public.tg_inventario_apuracao_imutavel();
 
 -- 2) fn_criar_inventario_v2 volta para a assinatura de 19 parâmetros
+DROP FUNCTION IF EXISTS public.fn_criar_inventario_v2(uuid,uuid,uuid,uuid,text,enum_tipo_inventario,enum_execucao_inventario,boolean,date,uuid,uuid,uuid,uuid,enum_criterio_selecao_inventario,enum_curva,integer,boolean,date,date,text,numeric,numeric,boolean,uuid);
 DROP FUNCTION IF EXISTS public.fn_criar_inventario_v2(uuid,uuid,uuid,uuid,text,enum_tipo_inventario,enum_execucao_inventario,boolean,date,uuid,uuid,uuid,uuid,enum_criterio_selecao_inventario,enum_curva,integer,boolean,date,date,text,numeric,numeric,boolean);
 
 -- 3) Funções trocadas: volta ao que estava antes deste pacote
@@ -70,8 +79,8 @@ BEGIN
     EXECUTE r.definicao;
     n := n + 1;
   END LOOP;
-  IF n <> 10 THEN
-    RAISE EXCEPTION 'Reversão: esperadas 10 definições guardadas, encontradas %', n;
+  IF n <> 13 THEN
+    RAISE EXCEPTION 'Reversão: esperadas 13 definições guardadas, encontradas %', n;
   END IF;
 END
 $do$;

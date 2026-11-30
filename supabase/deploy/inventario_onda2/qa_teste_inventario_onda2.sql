@@ -17,6 +17,21 @@ BEGIN
   RETURN NEW;
 END $function$;
 
+-- Inventário por produto criado como no fluxo antigo (por tarefa), como os que já estavam
+-- abertos antes da contagem por endereço com escopo. Só para bateria: desliga os gatilhos de status e de configuração
+-- só durante o UPDATE (a bateria desfaz tudo no fim).
+CREATE OR REPLACE FUNCTION qa._inv_como_legado(p_inventario_id uuid)
+RETURNS void LANGUAGE plpgsql AS $f$
+BEGIN
+  ALTER TABLE public.inventario DISABLE TRIGGER trg_inventario_apuracao_imutavel,
+    DISABLE TRIGGER trg_inventario_validar_status, DISABLE TRIGGER trg_inventario_registrar_status;
+  UPDATE public.inventario SET modalidade_apuracao = NULL, tolerancia_pct = 0, tolerancia_unidades = 0, status = 'CRIADO'
+   WHERE id = p_inventario_id;
+  ALTER TABLE public.inventario ENABLE TRIGGER trg_inventario_apuracao_imutavel,
+    ENABLE TRIGGER trg_inventario_validar_status, ENABLE TRIGGER trg_inventario_registrar_status;
+END $f$;
+REVOKE ALL ON FUNCTION qa._inv_como_legado(uuid) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION qa.fn_teste_inventario_onda2()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -82,6 +97,7 @@ BEGIN
     r := fn_criar_inventario_v2(t, emp, arm, ua, 'QA onda 2 · 1', 'PRODUTO', 'ATUALIZACAO', false, NULL, NULL, NULL, prods[1],
                                 NULL, NULL, NULL, NULL, false, NULL, NULL)::jsonb;
     inv := (r->>'inventario_id')::uuid;
+    PERFORM qa._inv_como_legado(inv);
     r := fn_gerar_tarefas_inventario(t, inv, 200)::jsonb;
     SELECT count(*) INTO n FROM tarefa x WHERE x.id_documento_origem = inv;
     ok := n = 4;
@@ -106,6 +122,7 @@ BEGIN
     r := fn_criar_inventario_v2(t, emp, arm, ua, 'QA onda 2 · auditoria', 'PRODUTO', 'AUDITORIA', false, NULL, NULL, NULL, prods[1],
                                 NULL, NULL, NULL, NULL, false, NULL, NULL)::jsonb;
     inv2 := (r->>'inventario_id')::uuid;
+    PERFORM qa._inv_como_legado(inv2);
     r2 := fn_gerar_tarefas_inventario(t, inv2, 200)::jsonb;
     ok := (r->>'sucesso')::boolean AND (r2->>'sucesso')::boolean;
     v_casos := v_casos || jsonb_build_object('caso', '8c · auditoria no mesmo escopo continua permitida (não mexe no estoque)', 'ok', ok,
@@ -170,6 +187,7 @@ BEGIN
     r := fn_criar_inventario_v2(t, emp, arm, ua, 'QA onda 2 · 3', 'PRODUTO', 'ATUALIZACAO', false, NULL, NULL, NULL, prods[1],
                                 NULL, NULL, NULL, NULL, false, NULL, NULL)::jsonb;
     inv3 := (r->>'inventario_id')::uuid;
+    PERFORM qa._inv_como_legado(inv3);
     r := fn_gerar_tarefas_inventario(t, inv3, 200)::jsonb;
     SELECT array_agg(x.id ORDER BY array_position(ends, x.id_local_origem)) INTO tk
       FROM tarefa x WHERE x.id_documento_origem = inv3;

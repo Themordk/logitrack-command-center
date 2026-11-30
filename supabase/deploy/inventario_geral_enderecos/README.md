@@ -1,8 +1,23 @@
 # Inventário geral por endereço — banco
 
 Plano aprovado em 29/11/2026 ("Plano contagem por endereço", aba do documento do inventário).
-Vale só para inventário **GERAL criado com uma modalidade de apuração**. Inventário geral sem
-modalidade (os antigos) continua na contagem livre, sem mudança.
+Vale para inventário **geral, por produto, por grupo e por subgrupo de produto** criado com uma
+modalidade de apuração. Produto, grupo e subgrupo sempre nascem assim (padrão: contagem × saldo,
+tolerância 0, outro operador reconta — plano "Rotativo · produto e grupo", aprovado em 29/11/2026).
+Inventário sem modalidade (geral antigo, zona, endereço, rotativo por critério e os de produto/grupo
+que já estavam abertos) continua no fluxo antigo, sem mudança.
+
+### Escopo (produto, grupo, subgrupo)
+
+- `_fn_inv_no_escopo` é a regra única de "produto no escopo" (geral = todos).
+- Endereços a contar = saldo dos produtos do escopo + picking mapeado deles, na ordem do percurso
+  (`_fn_inv_end_sugeridos`, `rpc_coletor_inventario_enderecos_a_contar`). Abrir endereço fora da
+  lista é permitido, com aviso (`dados.fora_da_lista`): é assim que entra a sobra fora do lugar.
+- A leitura recusa produto fora do escopo (`PRODUTO_FORA_DO_ESCOPO`); ao fechar o endereço só os
+  produtos do escopo entram (os outros produtos do endereço não são zerados nem viram item).
+- Sobreposição de inventários de atualização é checada por produto (escopo × escopo e escopo ×
+  tarefas abertas do fluxo antigo). Um geral em apuração também bloqueia a criação de outro.
+- `rpc_inventario_preview_escopo` dá a prévia da criação na web.
 
 ## Como funciona
 
@@ -67,10 +82,12 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 6. `migrations/20261130090500_inv_enderecos_permissao.sql`
 7. `migrations/20261130090600_inv_enderecos_web.sql` (lista com a modalidade; itens devolvem a modalidade)
 8. `migrations/20261130090700_inv_coletor_lista_cards.sql` (dados dos cards da lista do coletor: execução, escopo, andamento — sem saldo)
+9. `migrations/20261130090800_inv_escopo_enum.sql` (sozinha: tipo `SUBGRUPO_PRODUTO`)
+10. `migrations/20261130090810_inv_escopo_produto_grupo.sql` (escopo; confere o md5 de `fn_criar_inventario_v2` antes; troca por trecho com âncora conferida)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os seis arquivos.
+acima: em produção basta aplicar os dez arquivos, na ordem.
 
 ## Teste (só QA)
 
@@ -78,6 +95,12 @@ acima: em produção basta aplicar os seis arquivos.
 45 casos, todos com o papel `authenticated` e a sessão de usuários reais (supervisor e três
 operadores do tenant corelogitrack; um usuário do qa-lms-alfa para o isolamento). Tudo é desfeito
 no fim. Resultado em 30/11/2026: **45/45**; regressão Onda 1 **20/20** e Onda 2 **23/23**.
+
+`qa_teste_inventario_escopo.sql` cria `qa.fn_teste_inventario_escopo()` (aplique depois do arquivo
+acima, usa os ajudantes `qa._ie_*`): 13 casos de produto, grupo (auditoria) e subgrupo — sobra fora
+do lugar, produto fora do escopo, endereço com outro produto, sobreposição, convivência com o fluxo
+por tarefa, isolamento. Resultado em 30/11/2026: **13/13**. As baterias das Ondas 1 e 2 criam o
+inventário por produto "como antigo" (`qa._inv_como_legado`) para continuar testando o fluxo por tarefa.
 
 ## Reversão
 

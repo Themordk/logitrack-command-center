@@ -360,7 +360,9 @@ BEGIN
                                      'modalidade_apuracao', v_inv.modalidade_apuracao,
                                      'tolerancia_pct', v_inv.tolerancia_pct, 'tolerancia_unidades', v_inv.tolerancia_unidades,
                                      'permite_mesmo_operador_recontagem', v_inv.permite_mesmo_operador_recontagem,
-                                     'contagem_encerrada_em', v_inv.contagem_encerrada_em),
+                                     'contagem_encerrada_em', v_inv.contagem_encerrada_em,
+                                     'tipo_inventario', v_inv.tipo_inventario,
+                                     'escopo', public._fn_inv_escopo_json(v_inv.id)),
     'cards', v_cards, 'enderecos', v_lista, 'total', v_total, 'limite', v_lim, 'offset', v_off));
 END $function$;
 
