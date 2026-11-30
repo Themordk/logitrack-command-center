@@ -78,6 +78,7 @@ const NOME_EVENTO_CURTO: Record<string, string> = {
   "entrada.divergencia": "Divergência",
   "entrada.armazenagem_finalizada": "Armazenagem",
   "entrada.movimento_cancelado": "Recebimento cancelado",
+  "inventario.finalizado": "Inventário finalizado",
 };
 
 export function nomeEventoCurto(evento: string | null | undefined, nomeCatalogo?: string | null): string | null {

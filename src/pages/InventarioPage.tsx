@@ -20,6 +20,9 @@ import {
   textoPrazo,
 } from "@/modules/inventario/inventarioStatus.service";
 import { AcaoInventarioDialog, type InventarioAlvo } from "@/modules/inventario/components/AcaoInventarioDialog";
+import {
+  OPCOES_FILTRO_ERP_INVENTARIO, seloErpInventario, valoresFiltroErpInventario, type FiltroErpInventario,
+} from "@/modules/inventario/inventarioErp.service";
 import { EmptyState, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +56,7 @@ interface Inventario {
   prazo_alerta_dias: number | null;
   prazo_excedido: boolean | null;
   modalidade_apuracao?: string | null;
+  integracao_status?: string | null;
 }
 
 interface Props {
@@ -78,6 +82,7 @@ export function InventarioPage({ onNavigate }: Props) {
   const [tipo, setTipo] = useState("");
   const [status, setStatus] = useState("");
   const [numero, setNumero] = useState("");
+  const [erp, setErp] = useState<FiltroErpInventario>("");
   const numeroDebounced = useDebounce(numero, 400);
 
   const [alvo, setAlvo] = useState<InventarioAlvo | null>(null);
@@ -85,9 +90,9 @@ export function InventarioPage({ onNavigate }: Props) {
 
   useEffect(() => {
     setPagina(1);
-  }, [tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte]);
+  }, [tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte, erp]);
 
-  const chave = ["inventarios-list", tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte, pagina];
+  const chave = ["inventarios-list", tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte, erp, pagina];
   const lista = useQuery({
     queryKey: chave,
     enabled: !!tenantId && !!empresaId,
@@ -99,7 +104,7 @@ export function InventarioPage({ onNavigate }: Props) {
       let q = supabase
         .from("vw_inventario_lista")
         .select(
-          "id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, total_itens, total_divergencias, acuracidade, criado_por_nome, dias_aberto, prazo_alerta_dias, prazo_excedido, modalidade_apuracao",
+          "id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, total_itens, total_divergencias, acuracidade, criado_por_nome, dias_aberto, prazo_alerta_dias, prazo_excedido, modalidade_apuracao, integracao_status",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId!)
@@ -110,6 +115,8 @@ export function InventarioPage({ onNavigate }: Props) {
       if (status) q = q.eq("status", status as never);
       if (tipo) q = q.eq("tipo_inventario", tipo as never);
       if (numeroDebounced) q = q.eq("numero_inventario", Number(numeroDebounced));
+      const valoresErp = valoresFiltroErpInventario(erp);
+      if (valoresErp) q = q.in("integracao_status", valoresErp);
       if (dataDe) q = q.gte("criado_em", `${dataDe}T00:00:00`);
       if (dataAte) q = q.lte("criado_em", `${dataAte}T23:59:59`);
       const { data, error, count } = await q;
@@ -161,6 +168,7 @@ export function InventarioPage({ onNavigate }: Props) {
     setTipo("");
     setStatus("");
     setNumero("");
+    setErp("");
   };
 
   useEffect(() => {
@@ -201,6 +209,10 @@ export function InventarioPage({ onNavigate }: Props) {
     return (
       <div className="flex flex-wrap items-center gap-1">
         <StatusPill tone={st.tom}>{st.rotulo}</StatusPill>
+        {(() => {
+          const selo = seloErpInventario(inv.integracao_status);
+          return selo ? <StatusPill tone={selo.tom}>{selo.rotulo}</StatusPill> : null;
+        })()}
         {inv.prazo_excedido && (
           <StatusPill tone="warning" title={textoPrazo(inv.dias_aberto, inv.prazo_alerta_dias) ?? undefined}>
             {`Aberto há ${fmtNumero(Number(inv.dias_aberto ?? 0))} dias`}
@@ -270,6 +282,18 @@ export function InventarioPage({ onNavigate }: Props) {
               <SelectItem value="TODOS">Todos</SelectItem>
               {Object.entries(STATUS_INVENTARIO).map(([k, v]) => (
                 <SelectItem key={k} value={k}>{v.rotulo}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label className="text-body-sm font-medium">ERP</Label>
+          <Select value={erp || "TODOS"} onValueChange={(v) => setErp(v === "TODOS" ? "" : (v as FiltroErpInventario))}>
+            <SelectTrigger className="h-9 w-full sm:w-44" aria-label="Situação no ERP"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TODOS">Todos</SelectItem>
+              {OPCOES_FILTRO_ERP_INVENTARIO.map((o) => (
+                <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>
               ))}
             </SelectContent>
           </Select>

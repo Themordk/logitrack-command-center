@@ -9721,6 +9721,7 @@ export type Database = {
           empresa_id: string | null
           modalidade_apuracao: string | null
           id: string | null
+          integracao_status: string | null
           numero_inventario: number | null
           observacao: string | null
           origem: Database["public"]["Enums"]["enum_origem_inventario"] | null
@@ -10941,6 +10942,10 @@ export type Database = {
       }
       rpc_inventario_endereco_supervisor_abrir: {
         Args: { p_abrir?: boolean; p_endereco_codigo: number; p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_inventario_integracao: {
+        Args: { p_inventario_id: string }
         Returns: Json
       }
       rpc_inventario_itens: {

@@ -131,7 +131,7 @@ export function NovoFluxoDialog({ open, onOpenChange, onCriado }: Props) {
                 Gravar no LogiTrack. Sem fluxo ativo, o botão continua com a importação padrão.
               </p>
             )}
-            {eventoEscolhido?.entidade === "movimentacao_interna" && eventoEscolhido.descricao && (
+            {(eventoEscolhido?.entidade === "movimentacao_interna" || eventoEscolhido?.entidade === "inventario") && eventoEscolhido.descricao && (
               <p className="text-caption text-muted-foreground">{eventoEscolhido.descricao}</p>
             )}
           </div>

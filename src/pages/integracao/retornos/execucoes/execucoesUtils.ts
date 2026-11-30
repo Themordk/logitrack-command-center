@@ -1,5 +1,5 @@
 import { formatTime } from "@/utils/dateTime";
-import type { ExecucaoResumo, FiltrosExecucao, ModoExecucao, StatusExecucao } from "../retornos.types";
+import type { EntidadeRetorno, ExecucaoResumo, FiltrosExecucao, ModoExecucao, StatusExecucao } from "../retornos.types";
 
 export const STATUS_FILTRAVEIS: StatusExecucao[] = [
   "sucesso", "erro", "pendente", "aguardando_retry", "aguardando_confirmacao", "executando", "agrupando", "filtrado", "descartado",
@@ -104,4 +104,10 @@ export function erroAmigavel(e: Pick<ExecucaoResumo, "erro" | "erro_http_status"
     return { texto: "O ERP não respondeu a tempo." };
   }
   return null;
+}
+
+/** Como chamar o registro da execução no monitor (coluna "Documento" e detalhe). */
+export function rotuloRegistroExecucao(entidade: EntidadeRetorno | null | undefined): { campo: string; prefixo: string | null } {
+  if (entidade === "inventario") return { campo: "Inventário", prefixo: "Inventário nº" };
+  return { campo: "Documento", prefixo: null };
 }

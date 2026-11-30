@@ -29,7 +29,7 @@ import { DescartarDialog, reprocessarEExecutar } from "./AcoesExecucaoDialogs";
 import { ExecucaoDetalheSheet } from "./ExecucaoDetalheSheet";
 import {
   PERIODOS, PODE_DESCARTAR, PODE_REPROCESSAR, STATUS_FILTRAVEIS, STATUS_PADRAO, STATUS_PENDENTES,
-  lerFiltros, paraFiltrosApi, urlFiltros, type FiltrosTela, type Periodo,
+  lerFiltros, paraFiltrosApi, rotuloRegistroExecucao, urlFiltros, type FiltrosTela, type Periodo,
 } from "./execucoesUtils";
 
 const POR_PAGINA = 50;
@@ -363,7 +363,9 @@ export function ExecucoesTab({ params, onNavigate }: Props) {
                       <td className="px-3 py-2 whitespace-nowrap">
                         {ehLote
                           ? <span className="inline-flex items-center gap-1"><Layers size={12} className="text-violet-400" aria-hidden />{e.documento_numero}</span>
-                          : <span className="font-mono">{e.documento_numero || "—"}</span>}
+                          : rotuloRegistroExecucao(e.entidade).prefixo && e.documento_numero
+                            ? <span><span className="text-muted-foreground">{rotuloRegistroExecucao(e.entidade).prefixo} </span><span className="font-mono">{e.documento_numero}</span></span>
+                            : <span className="font-mono">{e.documento_numero || "—"}</span>}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{e.evento}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{MODO_EXECUCAO_UI[e.modo] ?? e.modo}</td>

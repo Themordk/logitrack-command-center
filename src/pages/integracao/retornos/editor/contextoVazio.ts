@@ -46,10 +46,34 @@ const IMPORTACAO = {
   importacao: { id: null, evento: null, entidade: null, tela: null, rota: null, valor: null, tipo_busca: null, parametros: {}, teste: null },
 };
 
+const PRODUTO = { id: null, sku: null, codigo_erp: null, descricao: null };
+
+const INVENTARIO = {
+  ...BASE,
+  inventario: {
+    id: null, numero: null, descricao: null, tipo: null, execucao: null, modalidade: null,
+    escopo: { tipo: null, rotulo: null, produto_id: null, grupo_id: null, subgrupo_id: null },
+    armazem: { id: null, descricao: null, codigo_erp: null },
+    criado_em: null, contagem_encerrada_em: null, finalizado_em: null,
+    finalizado_por: { id: null, login: null, nome: null },
+    totais: { produtos: null, a_enviar: null, ja_enviados: null, com_ajuste: null, entradas: null, saidas: null, nao_enviados: null },
+  },
+  itens: [{
+    chave: null, produto: PRODUTO, saldo_antes: null, contado: null, ajuste: null, quantidade_ajuste: null,
+    movimento: null, saldo_wms_ao_finalizar: null, enderecos: null,
+    por_local: [{
+      tipo_estoque: { codigo_erp: null, sigla: null, descricao: null },
+      lote: null, validade: null, saldo_antes: null, contado: null, ajuste: null, enderecos: null,
+    }],
+  }],
+  nao_enviados: [{ produto: PRODUTO, motivo: null, motivo_texto: null, enderecos_sem_contagem: [] }],
+};
+
 export function contextoVazio(entidade: EntidadeRetorno | null | undefined): Record<string, unknown> {
   switch (entidade) {
     case "movimentacao_interna": return MOVIMENTACAO;
     case "cadastro_importacao": return IMPORTACAO;
+    case "inventario": return INVENTARIO;
     default: return DOCUMENTO;
   }
 }

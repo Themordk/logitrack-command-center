@@ -26,6 +26,8 @@ import { ApuracaoEnderecoSheet } from "@/modules/inventario/components/ApuracaoE
 import { textoEscopo } from "@/modules/inventario/inventarioEndereco.service";
 import { AbrirEnderecoSupervisorDialog } from "@/modules/inventario/components/AbrirEnderecoSupervisorDialog";
 import { FecharMinhaContagemDialog, type ContagemPropria } from "@/modules/inventario/components/FecharMinhaContagemDialog";
+import { InventarioErpSecao } from "@/modules/inventario/components/InventarioErpSecao";
+import { inventarioErpKeys } from "@/modules/inventario/inventarioErp.service";
 import {
   MODALIDADE_ROTULO, SITUACAO_ENDERECO, TAMANHO_PAGINA_APURACAO, TEXTO_ACAO_ENDERECO, alterarMesmoOperador,
   apuracaoKeys, encerrarContagem, executarAcaoEndereco, fetchApuracao, podeEncerrarContagem, podeSupervisionar,
@@ -174,7 +176,8 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label="Atualizar" onClick={() => void q.refetch()}>
+                <Button size="icon" variant="ghost" aria-label="Atualizar"
+                  onClick={() => { void q.refetch(); void queryClient.invalidateQueries({ queryKey: inventarioErpKeys.detalhe(inventarioId) }); }}>
                   <RefreshCw className="h-4 w-4" aria-hidden />
                 </Button>
               </TooltipTrigger>
@@ -244,6 +247,8 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
         <KpiCard label="Saldo não contado" value={fmtNumero(cards?.enderecos_com_saldo_nao_contados ?? 0)} loading={q.isLoading}
           context="Endereços com estoque que ninguém abriu" />
       </div>
+
+      {inv?.status === "FINALIZADO" && <InventarioErpSecao inventarioId={inventarioId} onNavigate={onNavigate} />}
 
       <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
         <div className="flex flex-col gap-1">

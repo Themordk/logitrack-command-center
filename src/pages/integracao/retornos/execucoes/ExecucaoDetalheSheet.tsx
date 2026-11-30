@@ -20,7 +20,7 @@ import { nomeTipo } from "../editor/resumoNo";
 import { ContextoTree } from "../editor/campos/ContextoTree";
 import { CaminhoCanvas } from "./CaminhoCanvas";
 import { DescartarDialog, ReprocessarDialog } from "./AcoesExecucaoDialogs";
-import { PODE_DESCARTAR, PODE_REPROCESSAR, STATUS_FINAIS_DETALHE, erroAmigavel } from "./execucoesUtils";
+import { PODE_DESCARTAR, PODE_REPROCESSAR, STATUS_FINAIS_DETALHE, erroAmigavel, rotuloRegistroExecucao } from "./execucoesUtils";
 
 interface Props {
   execucaoId: string | null;
@@ -182,7 +182,7 @@ function Corpo({ d, catalogo, podeEditar, onAbrirExecucao, onNavigate, onReproce
           </button>
         </Info>
         <Info rotulo="Versão">{d.fluxo_versao != null ? `v${d.fluxo_versao}` : "rascunho (teste)"}</Info>
-        <Info rotulo="Documento"><span className="font-mono">{d.documento_numero || "—"}</span></Info>
+        <Info rotulo={rotuloRegistroExecucao(d.entidade).campo}><span className="font-mono">{d.documento_numero || "—"}</span></Info>
         <Info rotulo="Evento">{d.evento}</Info>
         <Info rotulo="Modo">{MODO_EXECUCAO_UI[d.modo] ?? d.modo}</Info>
         <Info rotulo="Situação"><StatusRetornoBadge tipo="execucao" status={d.status} /></Info>

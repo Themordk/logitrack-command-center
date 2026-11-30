@@ -7,6 +7,7 @@ export const GRUPOS_EVENTO: { entidade: EntidadeRetorno; rotulo: string }[] = [
   { entidade: "documento_entrada", rotulo: "Entrada" },
   { entidade: "documento_saida", rotulo: "Saída" },
   { entidade: "movimentacao_interna", rotulo: "Estoque" },
+  { entidade: "inventario", rotulo: "Inventário" },
   { entidade: "cadastro_importacao", rotulo: "Importar do ERP" },
 ];
 
@@ -27,6 +28,8 @@ export function termoRegistro(entidade: EntidadeRetorno | null | undefined): { p
   switch (entidade) {
     case "movimentacao_interna":
       return { plural: "movimentações", todos: "todas as movimentações", vazio: "Nenhuma movimentação recente que mude armazém, setor ou tipo de estoque." };
+    case "inventario":
+      return { plural: "inventários", todos: "todos os inventários", vazio: "Nenhum inventário finalizado de produto, grupo, subgrupo ou rotativo." };
     case "cadastro_importacao":
       return { plural: "buscas", todos: "todas as buscas", vazio: "Nenhuma busca recente por este botão. Use Testar com um código do ERP." };
     default:
