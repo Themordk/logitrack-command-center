@@ -14,19 +14,25 @@ import { useFeedback } from "@/hooks/useFeedback";
 import { useOffline } from "@/contexts/OfflineContext";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheSituacao, guardarRodada, inventarioEnderecoService,
-  lerRodada, resolverCodigoEndereco, rotuloEndereco, rotuloRodada,
-  type RodadaAberta, type SituacaoInventario,
+  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, guardarEscopo, guardarRodada,
+  inventarioEnderecoService, lerRodada, resolverCodigoEndereco, rotuloEndereco, rotuloRodada, textoEscopo,
+  type EnderecoAContar, type EnderecosAContar, type RodadaAberta, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
+import { SITUACAO_ENDERECO } from "@/modules/inventario/inventarioApuracao.service";
 
 interface Props { onNavigate: (path: string) => void; }
 
 const ROTA_CONTAGEM = "/coletor/inventario/enderecos/contagem";
 
+/** Quantos endereços pendentes a lista mostra (o resto fica no resumo). */
+const LIMITE_LISTA = 30;
+
 /**
- * Inventário geral por endereço · escolha do endereço.
+ * Inventário por endereço · escolha do endereço (geral, produto, grupo e subgrupo).
  * O operador lê a etiqueta do endereço; o banco decide se ele abre (1ª contagem ou
- * recontagem), se já está fechado ou se está com outro operador.
+ * recontagem), se já está fechado ou se está com outro operador. Com escopo (produto,
+ * grupo, subgrupo), a tela mostra a lista de endereços a contar; endereço fora dela
+ * abre com aviso (sobra fora do lugar).
  */
 export function InventarioEnderecosPage({ onNavigate }: Props) {
   const inventarioId = sessionStorage.getItem("coletor_inventario_id") || "";
@@ -36,6 +42,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
   const feedback = useFeedback();
 
   const [sit, setSit] = useState<SituacaoInventario | null>(null);
+  const [lista, setLista] = useState<EnderecosAContar | null>(null);
   const [minha, setMinha] = useState<RodadaAberta | null>(lerRodada());
   const [carregando, setCarregando] = useState(true);
   const [doCache, setDoCache] = useState(false);
@@ -51,13 +58,20 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
     setCarregando(true);
     try {
       if (!isOnline) {
-        const cache = await getCachedData<SituacaoInventario>(chaveCacheSituacao(inventarioId));
+        const [cache, cacheLista] = await Promise.all([
+          getCachedData<SituacaoInventario>(chaveCacheSituacao(inventarioId)),
+          getCachedData<EnderecosAContar>(chaveCacheAContar(inventarioId)).catch(() => null),
+        ]);
         setSit(cache);
+        setLista(cacheLista);
         setDoCache(true);
         setMinha(lerRodada() ?? cache?.minha_rodada ?? null);
         return;
       }
-      const r = await inventarioEnderecoService.situacao(inventarioId);
+      const [r, rl] = await Promise.all([
+        inventarioEnderecoService.situacao(inventarioId),
+        inventarioEnderecoService.aContar(inventarioId).catch(() => null),
+      ]);
       if (!r.sucesso || !r.dados) {
         result.showWarning(r.mensagem || "Não foi possível carregar o inventário.", { onClose: () => onNavigate("/coletor/inventario") });
         return;
@@ -67,7 +81,12 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
       setDoCache(false);
       setMinha(r.dados.minha_rodada);
       guardarRodada(r.dados.minha_rodada);
+      guardarEscopo(r.dados.inventario.escopo);
       await cacheData(chaveCacheSituacao(inventarioId), r.dados, 720).catch(() => {});
+      if (rl?.sucesso && rl.dados) {
+        setLista(rl.dados);
+        await cacheData(chaveCacheAContar(inventarioId), rl.dados, 720).catch(() => {});
+      }
     } catch (e) {
       result.showError(e, { context: "inventario-enderecos" });
     } finally {
@@ -99,6 +118,16 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
       if (!r.sucesso || !r.dados) { avisar(r.mensagem || "Não foi possível abrir o endereço."); return; }
       guardarRodada(r.dados);
       setMinha(r.dados);
+      if (r.dados.fora_da_lista) {
+        // Sobra fora do lugar: abre, mas o operador precisa saber que só valem os produtos do inventário
+        feedback.error();
+        setOverlayMsg("Fora da lista");
+        setOverlay("warning");
+        result.showWarning(r.mensagem || "Endereço fora da lista deste inventário. Leia só os produtos do inventário.", {
+          onClose: () => onNavigate(ROTA_CONTAGEM),
+        });
+        return;
+      }
       feedback.success();
       setOverlayMsg(r.dados.rodada > 1 ? "Recontagem" : "Endereço aberto");
       setOverlay("success");
@@ -129,13 +158,19 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
 
   const modalidade = sit?.inventario.modalidade_apuracao ?? null;
   const totais = sit?.totais;
-  const recontagens = sit?.recontagens ?? [];
+  const escopoTexto = textoEscopo(sit?.inventario.escopo ?? lista?.escopo);
+  const comLista = !!escopoTexto;
+  // Com lista de endereços, as recontagens aparecem nela
+  const recontagens = comLista ? [] : sit?.recontagens ?? [];
+  const pendentes = (lista?.enderecos ?? []).filter((e) => e.situacao !== "CONCLUIDO");
+  const concluidos = (lista?.enderecos ?? []).length - pendentes.length;
 
   return (
     <ColetorLayout title={`Inventário nº ${numero}`} onNavigate={onNavigate} showBack backPath="/coletor/inventario">
       <div className="flex flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-4">
           <div className="min-w-0">
+            {escopoTexto && <p className="mb-1 break-words text-body font-medium text-foreground">{escopoTexto}</p>}
             <p className="text-heading-sm text-foreground">{modalidade ? MODALIDADE_ROTULO[modalidade] : "Contagem por endereço"}</p>
             <p className="mt-1 text-body text-muted-foreground">
               {modalidade ? MODALIDADE_DICA[modalidade] : "Abra um endereço, leia os produtos e feche o endereço."}
@@ -172,6 +207,27 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
             <Total rotulo="Abertos agora" valor={totais.abertos} />
           </div>
         ) : null}
+
+        {comLista && lista && (
+          <section className="flex flex-col gap-2" aria-label="Endereços a contar">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-heading-sm text-foreground">Endereços a contar</h2>
+              <span className="text-body text-muted-foreground tabular-nums">
+                {(lista.totais?.concluidos ?? concluidos).toLocaleString("pt-BR")} de {(lista.totais?.total ?? lista.enderecos.length).toLocaleString("pt-BR")} concluídos
+              </span>
+            </div>
+            {pendentes.length === 0 ? (
+              <p className="rounded-lg border border-border bg-card p-3 text-body text-muted-foreground">
+                Todos os endereços da lista foram contados. Achou o produto em outro lugar? Leia a etiqueta daquele endereço.
+              </p>
+            ) : (
+              pendentes.slice(0, LIMITE_LISTA).map((e) => <LinhaEndereco key={e.endereco_id} e={e} />)
+            )}
+            {pendentes.length > LIMITE_LISTA && (
+              <p className="text-body text-muted-foreground">Mais {(pendentes.length - LIMITE_LISTA).toLocaleString("pt-BR")} endereço(s) na lista.</p>
+            )}
+          </section>
+        )}
 
         {recontagens.length > 0 && (
           <section className="flex flex-col gap-2" aria-label="Endereços esperando recontagem">
@@ -226,6 +282,29 @@ function Total({ rotulo, valor }: { rotulo: string; valor: number }) {
     <div className="rounded-lg border border-border bg-card p-3">
       <p className="text-body text-muted-foreground">{rotulo}</p>
       <p className="mt-1 font-mono text-heading tabular-nums text-foreground">{valor.toLocaleString("pt-BR")}</p>
+    </div>
+  );
+}
+
+function LinhaEndereco({ e }: { e: EnderecoAContar }) {
+  const st = e.situacao === "NAO_CONTADO"
+    ? { rotulo: "A contar", tom: "neutral" as const }
+    : e.situacao === "ABERTO"
+      ? { rotulo: e.aberto_por_mim ? "Com você" : "Em contagem", tom: "info" as const }
+      : e.situacao === "AGUARDANDO_RECONTAGEM"
+        ? { rotulo: `${e.proxima_rodada ?? 2}ª contagem`, tom: "warning" as const }
+        : SITUACAO_ENDERECO[e.situacao];
+  const detalhe = e.situacao === "ABERTO" && !e.aberto_por_mim && e.operador_aberto ? `Com ${e.operador_aberto}`
+    : e.situacao === "AGUARDANDO_RECONTAGEM" && !e.posso_recontar ? "Você já contou: outro operador reconta."
+    : e.fora_da_lista ? "Fora da lista: aberto para sobra."
+    : null;
+  return (
+    <div className="rounded-lg border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 break-all font-mono text-heading-sm text-foreground">{e.descricao || e.codigo}</span>
+        <StatusPill tone={st.tom} className="h-7 shrink-0 text-body">{st.rotulo}</StatusPill>
+      </div>
+      {detalhe && <p className="mt-1 text-body text-muted-foreground">{detalhe}</p>}
     </div>
   );
 }

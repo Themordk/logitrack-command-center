@@ -14,6 +14,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   from: (tabela: string) => {
     const consulta = {
       select: () => consulta, eq: () => consulta,
+      order: async () => ({ data: tabela === "grupo_produto" ? [{ id: "g1", descricao: "Filtros" }]
+        : tabela === "subgrupo_produto" ? [{ id: "s1", descricao: "Ar", grupo_id: "g1" }] : [], error: null }),
       maybeSingle: async () => ({ data: tabela === "empresa" ? { razaosocial: "Empresa" } : { tipo_tarefa_id: "tt1" }, error: null }),
     };
     return consulta;
@@ -49,6 +51,11 @@ describe("Inventário rotativo por período", () => {
         sucesso: mocks.elegiveis !== 0, codigo: mocks.elegiveis === 0 ? "SEM_ESTOQUE" : "OK",
         enderecos_elegiveis: mocks.elegiveis, skus_elegiveis: 2,
       }, error: null };
+      if (nome === "rpc_inventario_preview_escopo") return { data: { sucesso: true, codigo: "OK",
+        dados: { enderecos: 4, enderecos_com_saldo: 3, enderecos_picking: 1, skus_escopo: 2, skus_com_saldo: 2 } }, error: null };
+      if (nome === "fn_criar_inventario_v2" && !mocks.falha && (mocks.rpc.mock.calls.at(-1)?.[1] as Record<string, unknown>)?.p_tipo_inventario === "SUBGRUPO_PRODUTO") {
+        return { data: { sucesso: true, inventario_id: "i2", proximo_passo: "PRONTO", modalidade_apuracao: "SALDO" }, error: null };
+      }
       if (nome === "fn_criar_inventario_v2") return { data: mocks.falha
         ? { sucesso: false, codigo: mocks.falha }
         : { sucesso: true, inventario_id: "i1", proximo_passo: "GERAR" }, error: null };
@@ -108,5 +115,25 @@ describe("Inventário rotativo por período", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar inventário" })); });
     expect(mocks.rpc).toHaveBeenCalledWith("fn_criar_inventario_v2", expect.objectContaining({ p_curva: null, p_criterio_selecao: null, p_data_inicio_analise: null, p_data_fim_analise: null }));
     expect(mocks.rpc.mock.calls.some(([nome]) => nome === "fn_gerar_tarefas_inventario")).toBe(false);
+  });
+
+  it("por subgrupo: contado por endereço, prévia do escopo, contagem × saldo por padrão e sem gerar tarefas", async () => {
+    render(comCache(<NovoInventarioPage onNavigate={mocks.navegar} />));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de inventário" }), { target: { value: "SUBGRUPO_PRODUTO" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de execução" }), { target: { value: "ATUALIZACAO" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    fireEvent.change(screen.getByRole("combobox", { name: "Subgrupo de produto" }), { target: { value: "s1" } });
+    await aguardarPrevia();
+    expect(screen.getByRole("option", { name: "Filtros › Ar" })).toBeTruthy();
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_inventario_preview_escopo", expect.objectContaining({ p_tipo: "SUBGRUPO_PRODUTO", p_subgrupo_id: "s1" }));
+    expect(screen.getByText("Endereços a contar")).toBeTruthy();
+    expect(document.querySelector<HTMLInputElement>('input[name="modalidade"][value="SALDO"]')?.checked).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar inventário" })); });
+    expect(mocks.rpc).toHaveBeenCalledWith("fn_criar_inventario_v2", expect.objectContaining({
+      p_tipo_inventario: "SUBGRUPO_PRODUTO", p_subgrupo_produto_id: "s1", p_modalidade_apuracao: "SALDO",
+      p_tolerancia_pct: 0, p_permite_mesmo_operador_recontagem: false,
+    }));
+    expect(mocks.rpc.mock.calls.some((c) => c[0] === "fn_gerar_tarefas_inventario")).toBe(false);
+    expect(mocks.navegar).toHaveBeenCalledWith("/atividades/inventario");
   });
 });

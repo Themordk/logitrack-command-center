@@ -35,6 +35,8 @@ export interface DadosCardInventario {
   pendentes_2: number;
   pendentes_3: number;
   enderecos: { concluidos: number; para_recontar: number; em_contagem: number; com_supervisor: number } | null;
+  /** Produto, grupo e subgrupo: quantos endereços a lista sugere (saldo + picking do escopo). */
+  enderecos_sugeridos?: number | null;
 }
 
 export type InventarioCardColetor = InventarioListaColetor & { card?: DadosCardInventario };
@@ -74,6 +76,7 @@ export const TIPO_INVENTARIO_COLETOR: Record<string, string> = {
   ENDERECO: "Por endereço",
   PRODUTO: "Por produto",
   GRUPO_PRODUTO: "Por grupo de produto",
+  SUBGRUPO_PRODUTO: "Por subgrupo de produto",
 };
 
 /** "Geral · Contagem × saldo", "Por produto · 123456 · FILTRO AR GOL", "Rotativo · Saídas do período". */
@@ -96,12 +99,15 @@ export function linhaAndamento(inv: InventarioListaColetor, d?: DadosCardInventa
   if (!d) return null;
   if (d.enderecos) {
     const e = d.enderecos;
+    const total = d.enderecos_sugeridos;
     const partes = [
-      e.concluidos > 0 ? plural(e.concluidos, "endereço concluído", "endereços concluídos") : null,
+      total ? `${e.concluidos.toLocaleString("pt-BR")} de ${plural(total, "endereço concluído", "endereços concluídos")}`
+        : e.concluidos > 0 ? plural(e.concluidos, "endereço concluído", "endereços concluídos") : null,
       e.para_recontar > 0 ? `${e.para_recontar.toLocaleString("pt-BR")} para recontar` : null,
       e.em_contagem > 0 ? `${e.em_contagem.toLocaleString("pt-BR")} em contagem` : null,
       e.com_supervisor > 0 ? `${e.com_supervisor.toLocaleString("pt-BR")} com o supervisor` : null,
     ].filter(Boolean);
+    if (total && e.concluidos === 0 && partes.length === 1) return `${plural(total, "endereço a contar", "endereços a contar")}`;
     return partes.length ? partes.join(" · ") : "Nenhum endereço contado ainda";
   }
   if (inv.tipo_inventario === "GERAL") {

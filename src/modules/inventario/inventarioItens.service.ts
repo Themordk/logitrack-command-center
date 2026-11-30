@@ -197,6 +197,7 @@ export const TIPO_INVENTARIO: Record<string, string> = {
   PRODUTO: "Por produto",
   ZONA: "Por zona",
   GRUPO_PRODUTO: "Por grupo de produto",
+  SUBGRUPO_PRODUTO: "Por subgrupo de produto",
 };
 
 export const EXECUCAO_INVENTARIO: Record<string, string> = {

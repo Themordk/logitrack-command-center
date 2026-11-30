@@ -23,6 +23,7 @@ import { ROTULO_ACAO, podeExecutarAcao } from "@/modules/inventario/inventarioSt
 import { AcaoInventarioDialog, TEXTO_RETOMAR_APURACAO } from "@/modules/inventario/components/AcaoInventarioDialog";
 import { MotivoAcaoDialog } from "@/modules/inventario/components/MotivoAcaoDialog";
 import { ApuracaoEnderecoSheet } from "@/modules/inventario/components/ApuracaoEnderecoSheet";
+import { textoEscopo } from "@/modules/inventario/inventarioEndereco.service";
 import { AbrirEnderecoSupervisorDialog } from "@/modules/inventario/components/AbrirEnderecoSupervisorDialog";
 import { FecharMinhaContagemDialog, type ContagemPropria } from "@/modules/inventario/components/FecharMinhaContagemDialog";
 import {
@@ -150,8 +151,10 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
 
   const filtrarPor = (s: SituacaoEndereco) => setSituacao((atual) => (atual === s ? "" : s));
 
+  const escopoTexto = textoEscopo(inv?.escopo);
   const descricao = inv ? (
     <>
+      {escopoTexto && <>{escopoTexto} · </>}
       {MODALIDADE_ROTULO[inv.modalidade_apuracao]} · {textoTolerancia(inv.modalidade_apuracao, Number(inv.tolerancia_pct), Number(inv.tolerancia_unidades))} ·{" "}
       {inv.permite_mesmo_operador_recontagem ? "o mesmo operador pode recontar" : "recontagem por outro operador"}
       {inv.contagem_encerrada_em ? ` · contagem encerrada em ${formatDateTime(inv.contagem_encerrada_em)}` : ""}

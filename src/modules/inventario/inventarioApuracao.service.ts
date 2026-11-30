@@ -10,7 +10,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import type { Tone } from "@/components/ds";
-import type { ModalidadeApuracao, SituacaoEndereco } from "./inventarioEndereco.service";
+import type { EscopoInventario, ModalidadeApuracao, SituacaoEndereco } from "./inventarioEndereco.service";
 
 export { MODALIDADE_ROTULO, MODALIDADE_DICA } from "./inventarioEndereco.service";
 export type { ModalidadeApuracao, SituacaoEndereco };
@@ -56,6 +56,9 @@ export interface ApuracaoEndereco {
 }
 
 export interface ApuracaoInventario {
+  /** Geral ou escopo de produto (produto, grupo, subgrupo). */
+  tipo_inventario?: string;
+  escopo?: EscopoInventario | null;
   id: string;
   numero: number;
   status: string;

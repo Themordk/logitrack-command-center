@@ -1,5 +1,5 @@
 /**
- * Inventário geral por endereço (coletor).
+ * Inventário por endereço (coletor): geral, por produto, por grupo e por subgrupo.
  *
  * Regras (abrir, fechar, valor final, recontagem, bloqueio) vivem só no banco:
  * rpc_coletor_inventario_* e rpc_inventario_encerrar_contagem. Aqui ficam as
@@ -36,7 +36,18 @@ export interface RetornoRpc<T = unknown> {
 
 export interface EnderecoRef { id: string; codigo: number | null; descricao: string | null }
 
+/** Escopo do inventário: geral (tudo) ou produto, grupo ou subgrupo de produto. */
+export interface EscopoInventario {
+  tipo: string;
+  produto_id: string | null;
+  grupo_id: string | null;
+  subgrupo_id: string | null;
+  rotulo: string | null;
+}
+
 export interface RodadaAberta {
+  /** Endereço fora da lista do inventário (sobra fora do lugar): abre com aviso. */
+  fora_da_lista?: boolean;
   rodada_id: string;
   rodada: number;
   ciclo?: number;
@@ -56,12 +67,31 @@ export interface SituacaoInventario {
     tipo_execucao: string;
     modalidade_apuracao: ModalidadeApuracao | null;
     permite_mesmo_operador_recontagem: boolean;
+    escopo?: EscopoInventario | null;
   };
   modo: "LIVRE" | "ENDERECO";
   minha_rodada: RodadaAberta | null;
   totais: { abertos: number; aguardando_recontagem: number; em_apuracao: number; concluidos: number };
   recontagens: Array<{ endereco_id: string; codigo: number | null; descricao: string | null; proxima_rodada: number; posso_recontar: boolean }>;
   pode_encerrar: boolean;
+}
+
+export interface EnderecoAContar {
+  endereco_id: string;
+  codigo: number | null;
+  descricao: string | null;
+  situacao: SituacaoEndereco;
+  fora_da_lista: boolean;
+  proxima_rodada: number | null;
+  operador_aberto: string | null;
+  aberto_por_mim: boolean;
+  posso_recontar: boolean;
+}
+
+export interface EnderecosAContar {
+  escopo: EscopoInventario | null;
+  totais?: { total: number; concluidos: number; a_contar: number; fora_da_lista: number };
+  enderecos: EnderecoAContar[];
 }
 
 export interface ParteRegistrada {
@@ -123,6 +153,9 @@ export const inventarioEnderecoService = {
   resumo: (rodadaId: string) => chamar<ResumoRodada>("rpc_coletor_inventario_endereco_resumo", { p_rodada_id: rodadaId }),
   fechar: (rodadaId: string, idOperacao: string) =>
     chamar<FechamentoEndereco>("rpc_coletor_inventario_endereco_fechar", { p_rodada_id: rodadaId, p_id_operacao: idOperacao }),
+  /** Lista de endereços a contar (produto, grupo, subgrupo); vazia no geral. Sem saldo. */
+  aContar: (inventarioId: string) =>
+    chamar<EnderecosAContar>("rpc_coletor_inventario_enderecos_a_contar", { p_inventario_id: inventarioId }),
   encerrarContagem: (inventarioId: string) =>
     chamar<{ aguardando_recontagem: number; em_apuracao: number; concluidos: number }>("rpc_inventario_encerrar_contagem", {
       p_inventario_id: inventarioId,
@@ -192,3 +225,49 @@ export function lerRodada(): RodadaAberta | null {
 
 /** Cache da situação por inventário (abre a tela sem sinal com o último retrato). */
 export const chaveCacheSituacao = (inventarioId: string) => `inv_end_situacao_${inventarioId}`;
+
+/** Cache da lista de endereços a contar (abre sem sinal com o último retrato). */
+export const chaveCacheAContar = (inventarioId: string) => `inv_end_a_contar_${inventarioId}`;
+
+// Escopo do inventário aberto no coletor (o aparelho recusa produto fora dele antes de enviar)
+const CHAVE_ESCOPO = "coletor_inv_escopo";
+
+export function guardarEscopo(e: EscopoInventario | null | undefined) {
+  if (e && e.tipo && e.tipo !== "GERAL") sessionStorage.setItem(CHAVE_ESCOPO, JSON.stringify(e));
+  else sessionStorage.removeItem(CHAVE_ESCOPO);
+}
+
+export function lerEscopo(): EscopoInventario | null {
+  try {
+    const raw = sessionStorage.getItem(CHAVE_ESCOPO);
+    return raw ? (JSON.parse(raw) as EscopoInventario) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Mesma regra de _fn_inv_no_escopo: geral aceita tudo; sem escopo conhecido, o servidor decide. */
+export function produtoNoEscopo(
+  escopo: EscopoInventario | null,
+  p: { id: string; grupo_id?: string | null; subgrupo_id?: string | null },
+): boolean {
+  if (!escopo || escopo.tipo === "GERAL") return true;
+  if (escopo.tipo === "PRODUTO") return p.id === escopo.produto_id;
+  if (escopo.tipo === "GRUPO_PRODUTO") return !!p.grupo_id && p.grupo_id === escopo.grupo_id;
+  if (escopo.tipo === "SUBGRUPO_PRODUTO") return !!p.subgrupo_id && p.subgrupo_id === escopo.subgrupo_id;
+  return true;
+}
+
+export const TIPO_ESCOPO_ROTULO: Record<string, string> = {
+  GERAL: "Geral",
+  PRODUTO: "Por produto",
+  GRUPO_PRODUTO: "Por grupo de produto",
+  SUBGRUPO_PRODUTO: "Por subgrupo de produto",
+};
+
+/** "Por produto · 123456 · FILTRO AR GOL"; no geral, null. */
+export function textoEscopo(e: EscopoInventario | null | undefined): string | null {
+  if (!e || e.tipo === "GERAL") return null;
+  const tipo = TIPO_ESCOPO_ROTULO[e.tipo] ?? e.tipo;
+  return e.rotulo ? `${tipo} · ${e.rotulo}` : tipo;
+}

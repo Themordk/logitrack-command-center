@@ -3,8 +3,12 @@ import { paramsApuracao, toleranciaValida } from "@/modules/inventario/novoInven
 import { SITUACAO_ENDERECO, rotuloEnderecoApuracao, textoTolerancia } from "@/modules/inventario/inventarioApuracao.service";
 
 describe("criação do inventário geral por endereço", () => {
-  it("só o GERAL leva modalidade; tolerância em branco vale 0", () => {
-    expect(paramsApuracao("PRODUTO", "SALDO", "5", "1", true)).toEqual({});
+  it("geral, produto, grupo e subgrupo levam modalidade; os demais não; tolerância em branco vale 0", () => {
+    expect(paramsApuracao("ZONA", "SALDO", "5", "1", true)).toEqual({});
+    expect(paramsApuracao("ROTATIVO", "SALDO", "5", "1", true)).toEqual({});
+    expect(paramsApuracao("SUBGRUPO_PRODUTO", "SALDO", "", "", false)).toEqual({
+      p_modalidade_apuracao: "SALDO", p_tolerancia_pct: 0, p_tolerancia_unidades: 0, p_permite_mesmo_operador_recontagem: false,
+    });
     expect(paramsApuracao("GERAL", "SALDO", "", "", false)).toEqual({
       p_modalidade_apuracao: "SALDO", p_tolerancia_pct: 0, p_tolerancia_unidades: 0, p_permite_mesmo_operador_recontagem: false,
     });

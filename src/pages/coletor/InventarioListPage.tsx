@@ -17,7 +17,7 @@ import { buscarAtribuicoesInventario, type AtribuicaoInventario } from "@/lib/in
 import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
 import {
-  chaveCacheSituacao, guardarRodada, inventarioEnderecoService, type SituacaoInventario,
+  chaveCacheSituacao, guardarEscopo, guardarRodada, inventarioEnderecoService, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
 
 
@@ -91,7 +91,7 @@ export function InventarioListPage({ onNavigate }: Props) {
 
   const [showContagemPopup, setShowContagemPopup] = useState(false);
 
-  // Inventário geral por endereço: a situação vem do banco (rpc_coletor_inventario_enderecos_situacao);
+  // Inventário por endereço (geral, produto, grupo, subgrupo): a situação vem do banco (rpc_coletor_inventario_enderecos_situacao);
   // sem sinal, vale o último retrato salvo. Os demais seguem a escolha da contagem.
   const abrirPorEndereco = async (inv: InventarioResumo): Promise<boolean> => {
     let sit: SituacaoInventario | null = null;
@@ -111,6 +111,7 @@ export function InventarioListPage({ onNavigate }: Props) {
     sessionStorage.setItem("coletor_inventario_numero", String(inv.numero_inventario));
     sessionStorage.setItem("coletor_inventario_modo", "ENDERECO");
     guardarRodada(sit.minha_rodada);
+    guardarEscopo(sit.inventario.escopo);
     onNavigate("/coletor/inventario/enderecos");
     return true;
   };
@@ -118,7 +119,8 @@ export function InventarioListPage({ onNavigate }: Props) {
   const handleIniciarClick = async () => {
     if (!selectedId) return;
     const inv = inventarios.find((i) => i.id === selectedId);
-    if (inv?.tipo_inventario === "GERAL") {
+    // Geral, produto, grupo e subgrupo por endereço vão direto para a escolha do endereço
+    if (inv && (inv.tipo_inventario === "GERAL" || inv.card?.modalidade_apuracao)) {
       setStarting(true);
       const foi = await abrirPorEndereco(inv);
       setStarting(false);

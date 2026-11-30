@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, SectionCard, fmtNumero } from "@/components/ds";
-import { MODALIDADE_OPCOES, paramsApuracao, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
+import { MODALIDADE_OPCOES, contadoPorEndereco, paramsApuracao, temEscopoDeProduto, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
 import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { formatDate } from "@/utils/dateTime";
 import { CRITERIO_ROTATIVO_OPTIONS, CRITERIO_LABELS, type CriterioRotativo } from "@/modules/inventario/criterios";
@@ -18,10 +18,11 @@ import { CRITERIO_ROTATIVO_OPTIONS, CRITERIO_LABELS, type CriterioRotativo } fro
 const TIPO_OPTIONS = [
   { value: "GERAL", label: "Geral" },
   { value: "ROTATIVO", label: "Rotativo" },
-  { value: "ZONA", label: "Por Zona" },
-  { value: "ENDERECO", label: "Por Endereço" },
-  { value: "PRODUTO", label: "Por Produto" },
-  { value: "GRUPO_PRODUTO", label: "Por Grupo de Produto" },
+  { value: "ZONA", label: "Por zona" },
+  { value: "ENDERECO", label: "Por endereço" },
+  { value: "PRODUTO", label: "Por produto" },
+  { value: "GRUPO_PRODUTO", label: "Por grupo de produto" },
+  { value: "SUBGRUPO_PRODUTO", label: "Por subgrupo de produto" },
 ] as const;
 type Tipo = typeof TIPO_OPTIONS[number]["value"] | "";
 
@@ -151,6 +152,8 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   const [zonaId, setZonaId] = useState("");
   const [grupos, setGrupos] = useState<Option[]>([]);
   const [grupoId, setGrupoId] = useState("");
+  const [subgrupos, setSubgrupos] = useState<Option[]>([]);
+  const [subgrupoId, setSubgrupoId] = useState("");
 
   // --- Escopo ENDERECO / PRODUTO (combobox com busca)
   const [enderecoId, setEnderecoId] = useState("");
@@ -173,7 +176,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   const [progresso, setProgresso] = useState<{ geradas: number; finalizado: boolean } | null>(null);
 
   // --- Resumo (prévia)
-  const [resumo, setResumo] = useState<{ enderecos: number; skus: number; enderecosCadastrados: number; skusCadastrados: number; codigo: string | null; loading: boolean; truncado: boolean; erro: string | null; calculado: boolean }>({
+  const [resumo, setResumo] = useState<{ enderecos: number; skus: number; enderecosCadastrados: number; skusCadastrados: number; codigo: string | null; loading: boolean; truncado: boolean; erro: string | null; calculado: boolean; comSaldo?: number; picking?: number }>({
     enderecos: 0, skus: 0, enderecosCadastrados: 0, skusCadastrados: 0, codigo: null, loading: false, truncado: false, erro: null, calculado: false,
   });
 
@@ -184,7 +187,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   // Reset escopo ao trocar tipo
   useEffect(() => {
     setCriterio(""); setMaxEnderecosDia(""); setPriorizarPicking(true); setPeriodoAnalise("30D");
-    setZonaId(""); setGrupoId("");
+    setZonaId(""); setGrupoId(""); setSubgrupoId("");
     setEnderecoId(""); setEnderecoLabel(""); setEnderecoSearch(""); setEnderecoResults([]);
     setProdutoId(""); setProdutoLabel(""); setProdutoSearch(""); setProdutoResults([]);
   }, [tipo]);
@@ -207,15 +210,25 @@ export function NovoInventarioPage({ onNavigate }: Props) {
     })();
   }, [tipo, tenantId, armazemId]);
 
-  // Carregar grupos
+  // Carregar grupos (e subgrupos, rotulados "Grupo › Subgrupo")
   useEffect(() => {
-    if (tipo !== "GRUPO_PRODUTO" || !tenantId || !empresaId) return;
+    if ((tipo !== "GRUPO_PRODUTO" && tipo !== "SUBGRUPO_PRODUTO") || !tenantId || !empresaId) return;
     (async () => {
       const { data } = await (supabase as any).from("grupo_produto")
         .select("id, descricao")
         .eq("tenant_id", tenantId).eq("empresa_id", empresaId).eq("ativo", true)
         .order("descricao");
-      setGrupos((data || []).map((g: any) => ({ id: g.id, label: g.descricao })));
+      const listaGrupos: Option[] = (data || []).map((g: any) => ({ id: g.id, label: g.descricao }));
+      setGrupos(listaGrupos);
+      if (tipo !== "SUBGRUPO_PRODUTO") return;
+      const { data: subs } = await (supabase as any).from("subgrupo_produto")
+        .select("id, descricao, grupo_id")
+        .eq("tenant_id", tenantId).eq("empresa_id", empresaId).eq("ativo", true)
+        .order("descricao");
+      const nomeGrupo = new Map(listaGrupos.map((g) => [g.id, g.label]));
+      setSubgrupos(((subs || []) as { id: string; descricao: string; grupo_id: string }[])
+        .map((sg) => ({ id: sg.id, label: [nomeGrupo.get(sg.grupo_id), sg.descricao].filter(Boolean).join(" › ") }))
+        .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")));
     })();
   }, [tipo, tenantId, empresaId]);
 
@@ -274,7 +287,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
   // Prévia: Total Endereços / SKUs por escopo (consulta estoque_geral)
   useEffect(() => {
-    const RESET = { enderecos: 0, skus: 0, enderecosCadastrados: 0, skusCadastrados: 0, codigo: null as string | null, loading: false, truncado: false, erro: null as string | null, calculado: false };
+    const RESET = { enderecos: 0, skus: 0, enderecosCadastrados: 0, skusCadastrados: 0, codigo: null as string | null, loading: false, truncado: false, erro: null as string | null, calculado: false, comSaldo: 0, picking: 0 };
     if (!tenantId || !empresaId || !armazemId || !tipo) {
       setResumo(RESET);
       return;
@@ -285,6 +298,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
       (tipo === "ENDERECO" && !enderecoId) ||
       (tipo === "PRODUTO" && !produtoId) ||
       (tipo === "GRUPO_PRODUTO" && !grupoId) ||
+      (tipo === "SUBGRUPO_PRODUTO" && !subgrupoId) ||
       (tipo === "ROTATIVO" && (!criterio || !periodoAnalise))
     ) {
       setResumo(RESET);
@@ -299,6 +313,25 @@ export function NovoInventarioPage({ onNavigate }: Props) {
     setResumo({ ...RESET, loading: true });
     previewRef.current = setTimeout(async () => {
       try {
+        // Produto, grupo e subgrupo: endereços a contar = saldo + picking do escopo
+        if (temEscopoDeProduto(tipo)) {
+          const { data, error } = await supabase.rpc("rpc_inventario_preview_escopo", {
+            p_armazem_id: armazemId, p_tipo: tipo,
+            p_produto_id: tipo === "PRODUTO" ? produtoId : undefined,
+            p_grupo_id: tipo === "GRUPO_PRODUTO" ? grupoId : undefined,
+            p_subgrupo_id: tipo === "SUBGRUPO_PRODUTO" ? subgrupoId : undefined,
+          });
+          if (error) throw error;
+          const r = (typeof data === "string" ? JSON.parse(data) : data) as
+            { sucesso?: boolean; codigo?: string; mensagem?: string; dados?: Record<string, number> } | null;
+          if (!r?.sucesso) throw new Error(r?.mensagem || "Não foi possível calcular a prévia.");
+          done({
+            enderecos: Number(r.dados?.enderecos || 0), skus: Number(r.dados?.skus_escopo || 0),
+            comSaldo: Number(r.dados?.enderecos_com_saldo || 0), picking: Number(r.dados?.enderecos_picking || 0),
+            codigo: r.codigo || null,
+          });
+          return;
+        }
         const periodo = tipo === "ROTATIVO"
           ? resolvePeriodo(periodoAnalise) : null;
         const { data, error } = await (supabase as any).rpc("fn_preview_inventario", {
@@ -327,7 +360,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
       }
     }, 250);
     return () => { cancelled.v = true; clearTimeout(previewRef.current); };
-  }, [tipo, tenantId, empresaId, armazemId, zonaId, enderecoId, produtoId, grupoId, criterio, periodoAnalise, previewNonce]);
+  }, [tipo, tenantId, empresaId, armazemId, zonaId, enderecoId, produtoId, grupoId, subgrupoId, criterio, periodoAnalise, previewNonce]);
 
 
 
@@ -336,15 +369,16 @@ export function NovoInventarioPage({ onNavigate }: Props) {
     if (!tipo || !tipoExecucao) return false;
     if (tipo === "ZONA") return !!zonaId;
     if (tipo === "ENDERECO") return !!enderecoId;
-    if (tipo === "PRODUTO") return !!produtoId;
-    if (tipo === "GRUPO_PRODUTO") return !!grupoId;
+    if (tipo === "PRODUTO" && !produtoId) return false;
+    if (tipo === "GRUPO_PRODUTO" && !grupoId) return false;
+    if (tipo === "SUBGRUPO_PRODUTO" && !subgrupoId) return false;
     if (tipo === "ROTATIVO") {
       if (!criterio) return false;
       if (!periodoAnalise) return false;
     }
-    if (tipo === "GERAL" && !toleranciaValida(tolPct, tolUn)) return false;
+    if (contadoPorEndereco(tipo) && !toleranciaValida(tolPct, tolUn)) return false;
     return true;
-  }, [tipo, tipoExecucao, zonaId, enderecoId, produtoId, grupoId, criterio, periodoAnalise, tolPct, tolUn]);
+  }, [tipo, tipoExecucao, zonaId, enderecoId, produtoId, grupoId, subgrupoId, criterio, periodoAnalise, tolPct, tolUn]);
 
   const mapError = (err: unknown): string => {
     // Mensagem do banco vale mais que o texto genérico (ex.: INVENTARIO_SOBREPOSTO diz qual inventário está aberto)
@@ -392,6 +426,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
         p_endereco_id: tipo === "ENDERECO" ? enderecoId : null,
         p_produto_id: tipo === "PRODUTO" ? produtoId : null,
         p_grupo_produto_id: tipo === "GRUPO_PRODUTO" ? grupoId : null,
+        p_subgrupo_produto_id: tipo === "SUBGRUPO_PRODUTO" ? subgrupoId : null,
         p_criterio_selecao: tipo === "ROTATIVO" ? criterio : null,
         p_curva: null,
         p_max_enderecos_dia: tipo === "ROTATIVO" && maxEnderecosDia ? Number(maxEnderecosDia) : null,
@@ -412,8 +447,8 @@ export function NovoInventarioPage({ onNavigate }: Props) {
       const proximoPasso = inv?.proximo_passo;
 
       if (proximoPasso === 'PRONTO') {
-        // Inventário GERAL: contagem livre — não gerar tarefas
-        toast.success("Inventário geral criado. Pronto para a contagem livre no coletor.");
+        // Contado por endereço (geral, produto, grupo, subgrupo): não há tarefas prévias
+        toast.success("Inventário criado. Os operadores já podem contar por endereço no coletor.");
         atualizarLista();
         onNavigate("/atividades/inventario");
       } else {
@@ -530,7 +565,9 @@ export function NovoInventarioPage({ onNavigate }: Props) {
     ? `${formatDate(`${periodoResumo.inicio}T00:00:00-03:00`)} a ${formatDate(`${periodoResumo.fim}T00:00:00-03:00`)}` : "—";
   const avisoSemEstoque = tipo === "ROTATIVO"
     ? "Nenhum endereço com saldo atende a este critério no período selecionado. Ajuste o período ou o critério."
-    : "Nenhuma posição com saldo no armazém selecionado para este escopo. Nenhuma tarefa de inventário será gerada.";
+    : temEscopoDeProduto(tipo)
+      ? "Nenhum endereço deste armazém tem saldo ou picking dos produtos escolhidos."
+      : "Nenhuma posição com saldo no armazém selecionado para este escopo. Nenhuma tarefa de inventário será gerada.";
 
   const buttonText = saving
     ? (progresso ? `Gerando tarefas (${progresso.geradas})` : "Criando…")
@@ -567,6 +604,55 @@ export function NovoInventarioPage({ onNavigate }: Props) {
       <dt className="text-body-sm text-muted-foreground">{rotulo}</dt>
       <dd className={cn("min-w-0 text-right text-body-sm", destaque ? "font-semibold tabular-nums text-foreground" : "text-foreground")}>{valor}</dd>
     </div>
+  );
+
+  // Como apurar: o mesmo bloco para geral, produto, grupo e subgrupo (contados por endereço)
+  const blocoApuracao = (
+    <>
+                  <fieldset>
+                    <legend className={labelClass}>Como apurar as diferenças</legend>
+                    <div className="mt-1 flex flex-col">
+                      {MODALIDADE_OPCOES.map((m) => (
+                        <label key={m.value} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+                          <input
+                            type="radio" name="modalidade" value={m.value}
+                            checked={modalidade === m.value}
+                            onChange={() => setModalidade(m.value)}
+                            className="mt-0.5 h-4 w-4 accent-primary"
+                          />
+                          <span className="flex flex-col">
+                            <span className="text-body text-foreground">{m.label}</span>
+                            <span className="text-body-sm text-muted-foreground">{m.descricao}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className={ajudaClass}>Não muda depois de criado.</p>
+                  </fieldset>
+                  {modalidade !== "UNICA" && (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="inv-tol-pct" className={labelClass}>Tolerância em %</label>
+                          <input id="inv-tol-pct" type="number" min={0} max={100} step="0.01" inputMode="decimal" value={tolPct} placeholder="0"
+                            onChange={(e) => setTolPct(e.target.value)} className={cn(inputClass, "tabular-nums")} />
+                        </div>
+                        <div>
+                          <label htmlFor="inv-tol-un" className={labelClass}>Tolerância em unidades</label>
+                          <input id="inv-tol-un" type="number" min={0} step="1" inputMode="decimal" value={tolUn} placeholder="0"
+                            onChange={(e) => setTolUn(e.target.value)} className={cn(inputClass, "tabular-nums")} />
+                        </div>
+                      </div>
+                      <p className={cn(ajudaClass, "-mt-2", !toleranciaValida(tolPct, tolUn) && "text-danger")}>
+                        {toleranciaValida(tolPct, tolUn)
+                          ? "Diferença até esse limite é aceita sem recontagem. Vale a que for maior. Em branco = 0 (precisa bater exato)."
+                          : "Use de 0 a 100% e unidades a partir de 0."}
+                      </p>
+                      <Toggle id="inv-mesmo-operador" checked={mesmoOperador} onChange={setMesmoOperador}
+                        label="Permitir que o mesmo operador reconte o endereço" />
+                    </>
+                  )}
+    </>
   );
 
   return (
@@ -637,49 +723,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                     Contagem por endereço: o operador abre um endereço no coletor, lê os produtos e fecha o endereço antes de abrir outro.
                   </p>
-                  <fieldset>
-                    <legend className={labelClass}>Como apurar as diferenças</legend>
-                    <div className="mt-1 flex flex-col">
-                      {MODALIDADE_OPCOES.map((m) => (
-                        <label key={m.value} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-                          <input
-                            type="radio" name="modalidade" value={m.value}
-                            checked={modalidade === m.value}
-                            onChange={() => setModalidade(m.value)}
-                            className="mt-0.5 h-4 w-4 accent-primary"
-                          />
-                          <span className="flex flex-col">
-                            <span className="text-body text-foreground">{m.label}</span>
-                            <span className="text-body-sm text-muted-foreground">{m.descricao}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className={ajudaClass}>Não muda depois de criado.</p>
-                  </fieldset>
-                  {modalidade !== "UNICA" && (
-                    <>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="inv-tol-pct" className={labelClass}>Tolerância em %</label>
-                          <input id="inv-tol-pct" type="number" min={0} max={100} step="0.01" inputMode="decimal" value={tolPct} placeholder="0"
-                            onChange={(e) => setTolPct(e.target.value)} className={cn(inputClass, "tabular-nums")} />
-                        </div>
-                        <div>
-                          <label htmlFor="inv-tol-un" className={labelClass}>Tolerância em unidades</label>
-                          <input id="inv-tol-un" type="number" min={0} step="1" inputMode="decimal" value={tolUn} placeholder="0"
-                            onChange={(e) => setTolUn(e.target.value)} className={cn(inputClass, "tabular-nums")} />
-                        </div>
-                      </div>
-                      <p className={cn(ajudaClass, "-mt-2", !toleranciaValida(tolPct, tolUn) && "text-danger")}>
-                        {toleranciaValida(tolPct, tolUn)
-                          ? "Diferença até esse limite é aceita sem recontagem. Vale a que for maior. Em branco = 0 (precisa bater exato)."
-                          : "Use de 0 a 100% e unidades a partir de 0."}
-                      </p>
-                      <Toggle id="inv-mesmo-operador" checked={mesmoOperador} onChange={setMesmoOperador}
-                        label="Permitir que o mesmo operador reconte o endereço" />
-                    </>
-                  )}
+                  {blocoApuracao}
                 </div>
               )}
 
@@ -789,6 +833,30 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                   </select>
                 </div>
               )}
+
+              {tipo === "SUBGRUPO_PRODUTO" && (
+                <div>
+                  <label htmlFor="inv-subgrupo" className={labelClass}>Subgrupo de produto</label>
+                  {subgrupos.length === 0 ? (
+                    <p className="text-body-sm text-muted-foreground">Nenhum subgrupo de produto ativo cadastrado.</p>
+                  ) : (
+                    <select id="inv-subgrupo" value={subgrupoId} onChange={(e) => setSubgrupoId(e.target.value)} className={inputClass}>
+                      <option value="">Selecione o subgrupo</option>
+                      {subgrupos.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {temEscopoDeProduto(tipo) && (
+                <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
+                  <p className="flex items-start gap-2 text-body-sm text-foreground">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    Contagem por endereço: o coletor mostra os endereços com saldo ou picking dos produtos escolhidos. O operador abre cada endereço, lê só os produtos do inventário e fecha. Produto achado em outro endereço entra abrindo aquele endereço.
+                  </p>
+                  {blocoApuracao}
+                </div>
+              )}
             </SectionCard>
           )}
         </div>
@@ -804,12 +872,12 @@ export function NovoInventarioPage({ onNavigate }: Props) {
               {linhaResumo("Tipo", tipoLabel)}
               {linhaResumo("Execução", execLabel)}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Critério", CRITERIO_LABELS[criterio] || criterio)}
-              {tipo === "GERAL" && linhaResumo("Apuração", MODALIDADE_ROTULO[modalidade])}
+              {contadoPorEndereco(tipo) && linhaResumo("Apuração", MODALIDADE_ROTULO[modalidade])}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Período", periodoLabel)}
               {!contextoCarregando && !resumo.erro && (
                 <>
-                  {linhaResumo(tipo === "GERAL" ? "Endereços cadastrados" : "Endereços elegíveis", numeroResumo(resumo.enderecos), true)}
-                  {linhaResumo(tipo === "GERAL" ? "SKUs cadastrados" : "SKUs elegíveis", numeroResumo(resumo.skus), true)}
+                  {linhaResumo(tipo === "GERAL" ? "Endereços cadastrados" : temEscopoDeProduto(tipo) ? "Endereços a contar" : "Endereços elegíveis", numeroResumo(resumo.enderecos), true)}
+                  {linhaResumo(tipo === "GERAL" ? "SKUs cadastrados" : temEscopoDeProduto(tipo) ? "SKUs do escopo" : "SKUs elegíveis", numeroResumo(resumo.skus), true)}
                 </>
               )}
               {progresso && linhaResumo("Tarefas geradas", fmtNumero(progresso.geradas), true)}
@@ -827,7 +895,12 @@ export function NovoInventarioPage({ onNavigate }: Props) {
             {semEstoque && (
               <p className="mt-3 rounded-md border border-warning/25 bg-warning/10 p-3 text-body-sm text-foreground">{avisoSemEstoque}</p>
             )}
-            {tipo !== "GERAL" && resumo.calculado && !resumo.erro && (
+            {temEscopoDeProduto(tipo) && resumo.calculado && !resumo.erro && resumo.enderecos > 0 && (
+              <p className="mt-3 text-caption text-muted-foreground">
+                {fmtNumero(resumo.comSaldo ?? 0)} com saldo e {fmtNumero(resumo.picking ?? 0)} de picking. Outros endereços podem ser abertos no coletor para registrar sobra.
+              </p>
+            )}
+            {tipo !== "GERAL" && !temEscopoDeProduto(tipo) && resumo.calculado && !resumo.erro && (
               <p className="mt-3 text-caption text-muted-foreground">
                 Cadastrados no armazém: {fmtNumero(resumo.enderecosCadastrados)} endereços e {fmtNumero(resumo.skusCadastrados)} SKUs.
               </p>

@@ -3124,6 +3124,7 @@ export type Database = {
           contagem_encerrada_por: string | null
           modalidade_apuracao: string | null
           permite_mesmo_operador_recontagem: boolean
+          subgrupo_produto_id: string | null
           tolerancia_pct: number
           tolerancia_unidades: number
           criado_em: string | null
@@ -3173,6 +3174,7 @@ export type Database = {
           contagem_encerrada_por?: string | null
           modalidade_apuracao?: string | null
           permite_mesmo_operador_recontagem?: boolean
+          subgrupo_produto_id?: string | null
           tolerancia_pct?: number
           tolerancia_unidades?: number
           criado_em?: string | null
@@ -3222,6 +3224,7 @@ export type Database = {
           contagem_encerrada_por?: string | null
           modalidade_apuracao?: string | null
           permite_mesmo_operador_recontagem?: boolean
+          subgrupo_produto_id?: string | null
           tolerancia_pct?: number
           tolerancia_unidades?: number
           criado_em?: string | null
@@ -10890,6 +10893,10 @@ export type Database = {
         Args: { p_rodada_id: string }
         Returns: Json
       }
+      rpc_coletor_inventario_enderecos_a_contar: {
+        Args: { p_inventario_id: string }
+        Returns: Json
+      }
       rpc_coletor_inventario_enderecos_situacao: {
         Args: { p_inventario_id: string }
         Returns: Json
@@ -10926,6 +10933,10 @@ export type Database = {
       }
       rpc_coletor_inventario_cards: {
         Args: { p_inventario_ids: string[] }
+        Returns: Json
+      }
+      rpc_inventario_preview_escopo: {
+        Args: { p_armazem_id: string; p_grupo_id?: string; p_produto_id?: string; p_subgrupo_id?: string; p_tipo: string }
         Returns: Json
       }
       rpc_inventario_endereco_supervisor_abrir: {
@@ -11977,6 +11988,7 @@ export type Database = {
           p_max_enderecos_dia?: number
           p_modalidade_apuracao?: string
           p_permite_mesmo_operador_recontagem?: boolean
+          p_subgrupo_produto_id?: string
           p_priorizar_picking?: boolean
           p_produto_id?: string
           p_tenant_id: string
@@ -15607,6 +15619,7 @@ export type Database = {
         | "PRODUTO"
         | "ZONA"
         | "GRUPO_PRODUTO"
+        | "SUBGRUPO_PRODUTO"
       enum_tipo_ocorrencia:
         | "FALTA"
         | "SOBRA"
@@ -16048,6 +16061,7 @@ export const Constants = {
         "PRODUTO",
         "ZONA",
         "GRUPO_PRODUTO",
+        "SUBGRUPO_PRODUTO",
       ],
       enum_tipo_ocorrencia: [
         "FALTA",

@@ -1,7 +1,9 @@
 /**
- * Criação do inventário geral por endereço: opções e parâmetros de apuração
- * (fn_criar_inventario_v2). O banco valida de novo (MODALIDADE_INVALIDA,
- * MODALIDADE_SO_GERAL, TOLERANCIA_INVALIDA) e ignora tolerância na contagem única.
+ * Criação do inventário por endereço (geral, produto, grupo e subgrupo): opções e
+ * parâmetros de apuração (fn_criar_inventario_v2). O banco valida de novo
+ * (MODALIDADE_INVALIDA, MODALIDADE_NAO_PERMITIDA, TOLERANCIA_INVALIDA), ignora a
+ * tolerância na contagem única e usa contagem × saldo quando produto/grupo/subgrupo
+ * chega sem modalidade.
  */
 import type { ModalidadeApuracao } from "./inventarioEndereco.service";
 
@@ -31,9 +33,21 @@ export function toleranciaValida(pct: string, un: string): boolean {
   return Number.isFinite(p) && Number.isFinite(u) && p >= 0 && p <= 100 && u >= 0;
 }
 
-/** Parâmetros novos de fn_criar_inventario_v2 (só o GERAL leva modalidade). */
+/** Tipos contados por endereço (com apuração); os demais seguem por tarefa. */
+export const TIPOS_POR_ENDERECO = ["GERAL", "PRODUTO", "GRUPO_PRODUTO", "SUBGRUPO_PRODUTO"] as const;
+
+export function contadoPorEndereco(tipo: string): boolean {
+  return (TIPOS_POR_ENDERECO as readonly string[]).includes(tipo);
+}
+
+/** Produto, grupo e subgrupo: o escopo limita os produtos e a lista de endereços a contar. */
+export function temEscopoDeProduto(tipo: string): boolean {
+  return contadoPorEndereco(tipo) && tipo !== "GERAL";
+}
+
+/** Parâmetros de apuração de fn_criar_inventario_v2 (só os tipos contados por endereço levam). */
 export function paramsApuracao(tipo: string, modalidade: ModalidadeApuracao, pct: string, un: string, mesmoOperador: boolean) {
-  if (tipo !== "GERAL") return {};
+  if (!contadoPorEndereco(tipo)) return {};
   const comTolerancia = modalidade !== "UNICA";
   return {
     p_modalidade_apuracao: modalidade,

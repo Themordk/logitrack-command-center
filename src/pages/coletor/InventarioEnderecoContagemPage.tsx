@@ -18,7 +18,7 @@ import { getEanFromCache, saveEanToCache } from "@/lib/offlineEanCache";
 import { OfflineStore, type PendingAction } from "@/lib/offlineStore";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  RPC_PARTE, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerRodada, paramsParte,
+  RPC_PARTE, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
   rotuloEndereco, rotuloRodada, type ResumoRodada, type RetornoRpc, type ParteRegistrada,
 } from "@/modules/inventario/inventarioEndereco.service";
 
@@ -172,10 +172,17 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
       if (!emb) { avisar("EAN não cadastrado ou inativo. Confira a etiqueta do produto.", limparLeitura); return; }
       const { data: prods } = await supabase
         .from("produto")
-        .select("sku, descricao, tipo_controle")
+        .select("id, sku, descricao, tipo_controle, grupo_id, subgrupo_id")
         .eq("id", emb.produto_id)
         .limit(1);
-      const prod = prods?.[0] as { sku: string; descricao: string; tipo_controle: string | null } | undefined;
+      const prod = prods?.[0] as
+        | { id: string; sku: string; descricao: string; tipo_controle: string | null; grupo_id: string | null; subgrupo_id: string | null }
+        | undefined;
+      // Inventário por produto, grupo ou subgrupo: produto de fora nem chega a ser enviado (o servidor recusa de novo)
+      if (prod && !produtoNoEscopo(lerEscopo(), prod)) {
+        avisar(`O produto ${prod.sku} não faz parte deste inventário. Leia só os produtos do inventário.`, limparLeitura);
+        return;
+      }
       void saveEanToCache({ ean: emb.ean, fator: emb.fator, embalagem: emb.embalagem, produto_id: emb.produto_id });
       setProduto({
         ean: emb.ean, fator: Number(emb.fator) || 1, embalagem: emb.embalagem,
