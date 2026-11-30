@@ -99,7 +99,7 @@ no fim. Resultado em 30/11/2026: **45/45**; regressão Onda 1 **20/20** e Onda 2
 `qa_teste_inventario_escopo.sql` cria `qa.fn_teste_inventario_escopo()` (aplique depois do arquivo
 acima, usa os ajudantes `qa._ie_*`): 13 casos de produto, grupo (auditoria) e subgrupo — sobra fora
 do lugar, produto fora do escopo, endereço com outro produto, sobreposição, convivência com o fluxo
-por tarefa, isolamento. Resultado em 30/11/2026: **13/13**. As baterias das Ondas 1 e 2 criam o
+por tarefa, isolamento. Resultado em 30/11/2026: **14/14** (29/11: picking sem saldo fora da lista, caso 12b). As baterias das Ondas 1 e 2 criam o
 inventário por produto "como antigo" (`qa._inv_como_legado`) para continuar testando o fluxo por tarefa.
 
 ## Reversão
