@@ -62,6 +62,11 @@ interface Props {
 const TAMANHO_PAGINA = 20;
 const hojeLocal = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" });
 
+/** Sem item contado não há acuracidade: o banco grava 0, a tela mostra "—". */
+function temAcuracidade(inv: { acuracidade: number | null; total_itens: number | null }): boolean {
+  return inv.acuracidade != null && Number(inv.total_itens ?? 0) > 0;
+}
+
 export function InventarioPage({ onNavigate }: Props) {
   const { tenantId, empresaId, armazemId, armazemNome } = useTenant();
   const { can } = usePermissions();
@@ -319,7 +324,7 @@ export function InventarioPage({ onNavigate }: Props) {
                   <span className={cn(divergencias > 0 && "font-medium text-danger")}>
                     {fmtNumero(divergencias)} {divergencias === 1 ? "divergência" : "divergências"}
                   </span>
-                  {inv.acuracidade != null && ` · ${fmtNumero(Number(inv.acuracidade), 1)}%`}
+                  {temAcuracidade(inv) && ` · ${fmtNumero(Number(inv.acuracidade), 1)}%`}
                   {` · ${formatDate(inv.criado_em)}`}
                 </p>
               </div>
@@ -382,7 +387,7 @@ export function InventarioPage({ onNavigate }: Props) {
                       {fmtNumero(divergencias)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {inv.acuracidade != null ? `${fmtNumero(Number(inv.acuracidade), 1)}%` : "—"}
+                      {temAcuracidade(inv) ? `${fmtNumero(Number(inv.acuracidade), 1)}%` : "—"}
                     </TableCell>
                     <TableCell>{selos(inv)}</TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
