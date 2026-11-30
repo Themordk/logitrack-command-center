@@ -158,9 +158,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
                                WHERE ep.inventario_id = i.id AND ep.produto_id = eg.produto_id)));
 $function$;
 
--- 4. Produtos esperados no endereço aberto (sem quantidade). Produto: sempre o do inventário.
---    Grupo, subgrupo e rotativo: os do escopo com saldo no WMS neste endereço.
---    Geral, zona e endereço: nenhum (o operador lê o que achar, como no geral).
+-- 4. Produtos esperados no endereço aberto (sem quantidade), para o operador identificar o que contar.
+--    Produto: sempre o do inventário. Grupo, subgrupo e rotativo: os do escopo com saldo no WMS neste
+--    endereço. Zona e endereço: todos os produtos com saldo no WMS neste endereço. Geral: nenhum.
 CREATE OR REPLACE FUNCTION public._fn_inv_end_esperados(p_tenant_id uuid, p_inventario_id uuid, p_endereco_id uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
   SELECT coalesce((
@@ -178,7 +178,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' A
                                         AND eg.endereco_id = p_endereco_id AND eg.quantidade_total > 0
             JOIN public.produto p ON p.id = eg.produto_id
            WHERE i.id = p_inventario_id AND i.tenant_id = p_tenant_id
-             AND i.tipo_inventario::text IN ('GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'ROTATIVO')
+             AND i.tipo_inventario::text IN ('GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'ROTATIVO', 'ZONA', 'ENDERECO')
              AND public._fn_inv_produto_no_escopo(i.id, p.id)) y
          ORDER BY y.sku LIMIT 50) x), '[]'::jsonb);
 $function$;

@@ -301,13 +301,32 @@ describe("Inventário geral por endereço no coletor", () => {
     expect(botao(/Confirmar produto/)).toHaveLength(1);
   });
 
-  it("contagem: zona e endereço leem tudo, como o geral (sem cartão de produto a contar)", async () => {
+  it("contagem: zona mostra os produtos com saldo no endereço e aceita outros", async () => {
     sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
     sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ZONA", produto_id: null, grupo_id: null, subgrupo_id: null, zona_id: "z1", por_endereco: true, rotulo: "Zona A" }));
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: rodada.rodada_id, rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [], total_produtos: 0, total_partes: 0,
+          esperados: [{ produto_id: "p9", sku: "123456", referencia: "PC-123", descricao: "FILTRO AR GOL" }] } }, error: null };
+      }
+      return { data: [], error: null };
+    });
     await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
-    expect(container.querySelector('[aria-label="Produto a contar"]')).toBeNull();
-    expect(container.textContent).toContain("Endereço confirmado");
-    expect(botao(/Ler produto/)).toHaveLength(1);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const card = container.querySelector('[aria-label="Produto a contar"]')?.textContent || "";
+    expect(card).toContain("123456");
+    expect(card).toContain("Ref. PC-123");
+    expect(card).toContain("FILTRO AR GOL");
+    expect(card).toContain("Achou outro produto aqui? Leia também.");
+    expect(botao(/Confirmar produto/)).toHaveLength(1);
+  });
+
+  it("contagem: zona sem saldo no endereço pede para ler o que encontrar", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R01-P01-N01-A01" }));
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    expect(container.querySelector('[aria-label="Produto a contar"]')?.textContent).toContain("O sistema não tem saldo neste endereço");
   });
 
   it("serviço: escopo que limita endereço × produto e rótulos dos tipos", () => {

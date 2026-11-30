@@ -101,8 +101,9 @@ BEGIN
           AND (SELECT status::text = 'EM_CONTAGEM' AND modalidade_apuracao = 'SALDO' FROM inventario WHERE id = inv_z)
           AND NOT EXISTS (SELECT 1 FROM tarefa WHERE id_documento_origem = inv_z)
           AND (r2->'dados'->'totais'->>'total')::int = 2 AND r2->'dados'->'escopo'->>'rotulo' = 'QA zona escopo'
-          AND (r2->'dados'->'escopo'->>'por_endereco')::boolean;
-    v_casos := v_casos || jsonb_build_object('caso', 'Z1 · zona nasce por endereço (contagem × saldo, sem tarefas); lista = 2 endereços da zona com saldo', 'ok', ok,
+          AND (r2->'dados'->'escopo'->>'por_endereco')::boolean
+          AND jsonb_array_length(public._fn_inv_end_esperados(t, inv_z, ends[2])) = 2;
+    v_casos := v_casos || jsonb_build_object('caso', 'Z1 · zona nasce por endereço (contagem × saldo, sem tarefas); lista = 2 endereços da zona com saldo; esperados em E2 = P1 e P3', 'ok', ok,
                                              'retorno', jsonb_build_array(r, r2->'dados'->'totais'));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 

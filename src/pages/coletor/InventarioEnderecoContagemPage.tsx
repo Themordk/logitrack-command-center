@@ -18,7 +18,7 @@ import { getEanFromCache, saveEanToCache } from "@/lib/offlineEanCache";
 import { OfflineStore, type PendingAction } from "@/lib/offlineStore";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  RPC_PARTE, escopoLimitaProduto, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
+  RPC_PARTE, escopoLimitaEndereco, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
   rotuloEndereco, rotuloRodada, type ResumoRodada, type RetornoRpc, type ParteRegistrada,
 } from "@/modules/inventario/inventarioEndereco.service";
 
@@ -152,8 +152,9 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   // Inventário com escopo: depois de confirmar o endereço, o destaque é o produto a contar nele
   const escopo = useMemo(() => lerEscopo(), []);
   const comEscopo = !!escopo && escopo.tipo !== "GERAL";
-  // Produto, grupo, subgrupo e rotativo: o cartão "Produto a contar"; zona e endereço leem tudo, como o geral
-  const escopoProduto = escopoLimitaProduto(escopo);
+  // Todo inventário que não é o geral mostra o(s) produto(s) a contar no endereço (sem quantidade)
+  const escopoProduto = comEscopo;
+  const leTudo = escopoLimitaEndereco(escopo);
   const lidoPorProduto = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of resumo?.produtos ?? []) m.set(p.produto_id, (m.get(p.produto_id) ?? 0) + Number(p.quantidade ?? 0));
@@ -358,9 +359,14 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                   );
                 })}
                 {esperados.length > 5 && (
-                  <li className="text-body text-muted-foreground">Mais {(esperados.length - 5).toLocaleString("pt-BR")} produto(s) do inventário podem estar aqui.</li>
+                  <li className="text-body text-muted-foreground">Mais {(esperados.length - 5).toLocaleString("pt-BR")} produto(s) com saldo neste endereço.</li>
                 )}
+                {leTudo && <li className="text-body text-muted-foreground">Achou outro produto aqui? Leia também.</li>}
               </ul>
+            ) : leTudo ? (
+              <p className="mt-2 text-body text-foreground">
+                O sistema não tem saldo neste endereço. Leia os produtos que encontrar; se estiver vazio, feche o endereço.
+              </p>
             ) : escopo?.tipo === "PRODUTO" && escopo.rotulo ? (
               <p className="mt-2 break-words font-mono text-heading-sm text-foreground">{escopo.rotulo}</p>
             ) : (
