@@ -107,7 +107,9 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' A
     FROM public.inventario i WHERE i.id = p_inventario_id;
 $function$;
 
--- 4. Endereços a contar: saldo dos produtos do escopo + picking mapeado deles, na ordem do percurso
+-- 4. Endereços a contar: só onde há saldo no WMS dos produtos do escopo, na ordem do percurso.
+--    picking = o endereço com saldo também é picking mapeado do produto (só informativo).
+--    Picking mapeado sem saldo não entra (produto sem saldo não vira item a contar).
 CREATE OR REPLACE FUNCTION public._fn_inv_end_sugeridos_escopo(
   p_tenant_id uuid, p_empresa_id uuid, p_armazem_id uuid, p_tipo text,
   p_produto_id uuid, p_grupo_id uuid, p_subgrupo_id uuid)
@@ -135,7 +137,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
        WHERE o.tenant_id = e.tenant_id AND o.rua = e.rua AND (o.armazem_id = e.armazem_id OR o.armazem_id IS NULL)
        ORDER BY (o.armazem_id IS NULL), o.sequencia LIMIT 1) oe ON true
    WHERE e.tenant_id = p_tenant_id AND e.armazem_id = p_armazem_id AND e.ativo
-     AND (e.id IN (SELECT endereco_id FROM s) OR e.id IN (SELECT endereco_id FROM pk));
+     AND e.id IN (SELECT endereco_id FROM s);
 $function$;
 
 CREATE OR REPLACE FUNCTION public._fn_inv_end_sugeridos(p_tenant_id uuid, p_inventario_id uuid)
@@ -589,8 +591,8 @@ BEGIN
 END $$;
 
 -- 9. Contagem do endereço: produtos esperados no endereço (sem quantidade: contagem às cegas)
---    Produto: sempre o produto do inventário. Grupo/subgrupo: os do escopo com saldo ou picking
---    no endereço. Geral: nenhum (o operador lê o que achar).
+--    Produto: sempre o produto do inventário. Grupo/subgrupo: os do escopo com saldo no WMS
+--    neste endereço. Geral: nenhum (o operador lê o que achar).
 CREATE OR REPLACE FUNCTION public._fn_inv_end_esperados(p_tenant_id uuid, p_inventario_id uuid, p_endereco_id uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
   SELECT coalesce((
@@ -605,9 +607,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' A
            AND (i.tipo_inventario = 'PRODUTO'
                 OR EXISTS (SELECT 1 FROM public.estoque_geral eg
                             WHERE eg.tenant_id = p_tenant_id AND eg.empresa_id = i.empresa_id
-                              AND eg.endereco_id = p_endereco_id AND eg.produto_id = p.id AND eg.quantidade_total > 0)
-                OR EXISTS (SELECT 1 FROM public.picking_produto pp
-                            WHERE pp.tenant_id = p_tenant_id AND pp.endereco_id = p_endereco_id AND pp.produto_id = p.id AND pp.ativo))
+                              AND eg.endereco_id = p_endereco_id AND eg.produto_id = p.id AND eg.quantidade_total > 0))
          ORDER BY p.sku LIMIT 50) x), '[]'::jsonb);
 $function$;
 REVOKE ALL ON FUNCTION public._fn_inv_end_esperados(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;

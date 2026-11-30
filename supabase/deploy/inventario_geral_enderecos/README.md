@@ -10,7 +10,7 @@ que já estavam abertos) continua no fluxo antigo, sem mudança.
 ### Escopo (produto, grupo, subgrupo)
 
 - `_fn_inv_no_escopo` é a regra única de "produto no escopo" (geral = todos).
-- Endereços a contar = saldo dos produtos do escopo + picking mapeado deles, na ordem do percurso
+- Endereços a contar = só onde há saldo no WMS dos produtos do escopo, na ordem do percurso (picking mapeado sem saldo não entra; produto sem saldo não vira item a contar — achado no lugar entra como sobra, abrindo o endereço no coletor)
   (`_fn_inv_end_sugeridos`, `rpc_coletor_inventario_enderecos_a_contar`). Abrir endereço fora da
   lista é permitido, com aviso (`dados.fora_da_lista`): é assim que entra a sobra fora do lugar.
 - A leitura recusa produto fora do escopo (`PRODUTO_FORA_DO_ESCOPO`); ao fechar o endereço só os

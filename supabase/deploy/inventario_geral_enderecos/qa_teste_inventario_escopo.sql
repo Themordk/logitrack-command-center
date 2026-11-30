@@ -5,7 +5,7 @@
 -- livres no armazém com mais endereços livres (os inventários de atualização já abertos nele saem
 -- do armazém só durante a bateria). Toda chamada roda com o papel authenticated e a sessão de um
 -- usuário real (request.jwt.claims).
---   E1 P1 10 · E2 P1 5 + P3 4 · E3 P2 7 · E4 picking de P1 sem saldo · E5 vazio (sobra fora do lugar) · E6 vazio
+--   E1 P1 10 · E2 P1 5 + P3 4 · E3 P2 7 · E4 picking de P1 sem saldo (não entra na lista) · E5 vazio (sobra fora do lugar) · E6 vazio
 --   P1 e P2 no grupo G; só P1 no subgrupo S; P3 fora do grupo.
 
 CREATE SCHEMA IF NOT EXISTS qa;
@@ -102,20 +102,21 @@ BEGIN
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_preview_escopo(%L, 'PRODUTO', %L)$q$, arm, prods[1]));
-    ok := (r->'dados'->>'enderecos')::int = 3 AND (r->'dados'->>'enderecos_com_saldo')::int = 2
-          AND (r->'dados'->>'enderecos_picking')::int = 1 AND (r->'dados'->>'skus_escopo')::int = 1;
-    v_casos := v_casos || jsonb_build_object('caso', '02 · prévia: 3 endereços (2 com saldo + 1 picking sem saldo), 1 produto', 'ok', ok, 'retorno', r->'dados');
+    ok := (r->'dados'->>'enderecos')::int = 2 AND (r->'dados'->>'enderecos_com_saldo')::int = 2
+          AND (r->'dados'->>'enderecos_picking')::int = 0 AND (r->'dados'->>'skus_escopo')::int = 1;
+    v_casos := v_casos || jsonb_build_object('caso', '02 · prévia: 2 endereços (só com saldo; picking sem saldo não entra), 1 produto', 'ok', ok, 'retorno', r->'dados');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     r := qa._ie_sql(o1a, format('SELECT public.rpc_coletor_inventario_enderecos_a_contar(%L)', inv));
     r2 := qa._ie_sql(o1a, format('SELECT public.rpc_coletor_inventario_cards(ARRAY[%L]::uuid[])', inv));
-    ok := (r->'dados'->'totais'->>'total')::int = 3 AND (r->'dados'->'totais'->>'a_contar')::int = 3
+    ok := (r->'dados'->'totais'->>'total')::int = 2 AND (r->'dados'->'totais'->>'a_contar')::int = 2
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'dados'->'enderecos') x WHERE x->>'endereco_id' = ends[4]::text)
           AND NOT (r->'dados'->'enderecos'->0->>'fora_da_lista')::boolean
           AND r->'dados'->'escopo'->>'rotulo' LIKE '%' || (SELECT sku FROM produto WHERE id = prods[1]) || '%'
-          AND (r2->'dados'->0->>'enderecos_sugeridos')::int = 3
+          AND (r2->'dados'->0->>'enderecos_sugeridos')::int = 2
           AND r2->'dados'->0->>'escopo' = r->'dados'->'escopo'->>'rotulo'
           AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'dados'->'enderecos') x WHERE x ? 'saldo');
-    v_casos := v_casos || jsonb_build_object('caso', '03 · coletor: lista de endereços a contar (3, sem saldo) e card com escopo e total de endereços', 'ok', ok,
+    v_casos := v_casos || jsonb_build_object('caso', '03 · coletor: lista de endereços a contar (2, sem o picking sem saldo, sem quantidade) e card com escopo e total de endereços', 'ok', ok,
                                              'retorno', r->'dados'->'totais');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
@@ -144,7 +145,7 @@ BEGIN
     r2 := qa._ie_parte(o2a, rod, eans[1], 3);
     r2 := qa._ie_fechar(o2a, rod);
     r := qa._ie_sql(o1a, format('SELECT public.rpc_coletor_inventario_enderecos_a_contar(%L)', inv));
-    ok := ok AND (r->'dados'->'totais'->>'fora_da_lista')::int = 1 AND (r->'dados'->'totais'->>'total')::int = 3;
+    ok := ok AND (r->'dados'->'totais'->>'fora_da_lista')::int = 1 AND (r->'dados'->'totais'->>'total')::int = 2;
     r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_apuracao_decidir(%L, 'ACEITAR', 'QA sobra conferida', ARRAY[%L]::uuid[])$q$, inv, ends[5]));
     ok := ok AND r2->'dados'->>'situacao' = 'EM_APURACAO' AND (r->>'sucesso')::boolean AND qa._ie_saldo(ends[5], prods[1]) = 3;
     v_casos := v_casos || jsonb_build_object('caso', '06 · sobra fora do lugar: endereço fora da lista abre com aviso e aparece marcado na lista; 3 un achadas entram no estoque ao aceitar', 'ok', ok,
@@ -201,7 +202,7 @@ BEGIN
            false, NULL, NULL, NULL, NULL, %L)::jsonb$q$, t, emp, arm, sup, g));
     inv_g := (r->>'inventario_id')::uuid;
     r := qa._ie_sql(o1a, format('SELECT public.rpc_coletor_inventario_enderecos_a_contar(%L)', inv_g));
-    ok := (r->'dados'->'totais'->>'total')::int = 5 AND r->'dados'->'escopo'->>'rotulo' = 'QA grupo escopo';
+    ok := (r->'dados'->'totais'->>'total')::int = 4 AND r->'dados'->'escopo'->>'rotulo' = 'QA grupo escopo';
     r := qa._ie_contar(o1a, inv_g, cods[3], ARRAY[eans[2]], ARRAY[6]);
     r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_apuracao_decidir(%L, 'ACEITAR', 'QA auditoria')$q$, inv_g));
     ok := ok AND r->'dados'->>'situacao' = 'EM_APURACAO' AND (r2->>'sucesso')::boolean AND qa._ie_saldo(ends[3], prods[2]) = 7
@@ -210,7 +211,7 @@ BEGIN
     r2 := qa._ie_parte(o2a, (r->'dados'->>'rodada_id')::uuid, eans[3], 1);
     ok := ok AND r2->>'codigo' = 'PRODUTO_FORA_DO_ESCOPO';
     PERFORM qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'ENCERRAR', 'QA fim do grupo')$q$, inv_g));
-    v_casos := v_casos || jsonb_build_object('caso', '11 · por grupo (auditoria): 5 endereços (com o achado), P2 contado 6 e aceito sem mexer no estoque (7); P3 fora do grupo recusado', 'ok', ok);
+    v_casos := v_casos || jsonb_build_object('caso', '11 · por grupo (auditoria): 4 endereços com saldo (com o achado), P2 contado 6 e aceito sem mexer no estoque (7); P3 fora do grupo recusado', 'ok', ok);
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- ======================= subgrupo =======================
@@ -222,12 +223,21 @@ BEGIN
     ok := r->>'codigo' = 'ESCOPO_SUBGRUPO_OBRIGATORIO' AND (r2->>'sucesso')::boolean
           AND (SELECT subgrupo_produto_id = sg AND modalidade_apuracao = 'SALDO' FROM inventario WHERE id = inv_s);
     r := qa._ie_sql(o1a, format('SELECT public.rpc_coletor_inventario_enderecos_a_contar(%L)', inv_s));
-    ok := ok AND (r->'dados'->'totais'->>'total')::int = 4 AND r->'dados'->'escopo'->>'rotulo' = 'QA grupo escopo › QA subgrupo escopo';
+    ok := ok AND (r->'dados'->'totais'->>'total')::int = 3 AND r->'dados'->'escopo'->>'rotulo' = 'QA grupo escopo › QA subgrupo escopo';
     r := qa._ie_abrir(o1a, inv_s, cods[3]);
     r2 := qa._ie_parte(o1a, (r->'dados'->>'rodada_id')::uuid, eans[2], 7);
     ok := ok AND (r->'dados'->>'fora_da_lista')::boolean AND r2->>'codigo' = 'PRODUTO_FORA_DO_ESCOPO';
-    v_casos := v_casos || jsonb_build_object('caso', '12 · por subgrupo: exige o subgrupo; lista de 4 endereços de P1; P2 (mesmo grupo, outro subgrupo) recusado', 'ok', ok,
+    v_casos := v_casos || jsonb_build_object('caso', '12 · por subgrupo: exige o subgrupo; lista de 3 endereços com saldo de P1; P2 (mesmo grupo, outro subgrupo) recusado', 'ok', ok,
                                              'retorno', jsonb_build_array(r->>'mensagem', r2->>'codigo'));
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    -- Produto sem saldo no WMS (só picking mapeado) não vira endereço nem produto a contar
+    r := qa._ie_abrir(o2a, inv_s, cods[4]);
+    r2 := qa._ie_sql(o2a, format('SELECT public.rpc_coletor_inventario_endereco_resumo(%L)', (r->'dados'->>'rodada_id')::uuid));
+    ok := (r->>'sucesso')::boolean AND (r->'dados'->>'fora_da_lista')::boolean
+          AND jsonb_array_length(coalesce(r2->'dados'->'esperados', '[]'::jsonb)) = 0;
+    v_casos := v_casos || jsonb_build_object('caso', '12b · picking mapeado sem saldo: endereço fora da lista e nenhum produto esperado nele', 'ok', ok,
+                                             'retorno', jsonb_build_array(r->>'codigo', r2->'dados'->'esperados'));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- ======================= permissão e isolamento =======================

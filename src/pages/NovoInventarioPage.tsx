@@ -897,7 +897,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
             )}
             {temEscopoDeProduto(tipo) && resumo.calculado && !resumo.erro && resumo.enderecos > 0 && (
               <p className="mt-3 text-caption text-muted-foreground">
-                {fmtNumero(resumo.comSaldo ?? 0)} com saldo e {fmtNumero(resumo.picking ?? 0)} de picking. Outros endereços podem ser abertos no coletor para registrar sobra.
+                Entram só endereços com saldo no WMS ({fmtNumero(resumo.picking ?? 0)} de picking). Produto sem saldo não vira item a contar; se for achado, o operador abre o endereço no coletor e registra a sobra.
               </p>
             )}
             {tipo !== "GERAL" && !temEscopoDeProduto(tipo) && resumo.calculado && !resumo.erro && (
