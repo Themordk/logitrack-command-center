@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, SectionCard, fmtNumero } from "@/components/ds";
-import { MODALIDADE_OPCOES, contadoPorEndereco, paramsApuracao, temEscopoDeProduto, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
+import { MODALIDADE_OPCOES, contadoPorEndereco, paramsApuracao, temEscopoDeProduto, textoContagemPorEndereco, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
 import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { formatDate } from "@/utils/dateTime";
 import { CRITERIO_ROTATIVO_OPTIONS, CRITERIO_LABELS, type CriterioRotativo } from "@/modules/inventario/criterios";
@@ -143,7 +143,6 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
   // --- Escopo ROTATIVO
   const [criterio, setCriterio] = useState<"" | CriterioRotativo>("");
-  const [maxEnderecosDia, setMaxEnderecosDia] = useState("");
   const [priorizarPicking, setPriorizarPicking] = useState(true);
   const [periodoAnalise, setPeriodoAnalise] = useState<PeriodoOpt>("30D");
 
@@ -186,7 +185,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
   // Reset escopo ao trocar tipo
   useEffect(() => {
-    setCriterio(""); setMaxEnderecosDia(""); setPriorizarPicking(true); setPeriodoAnalise("30D");
+    setCriterio(""); setPriorizarPicking(true); setPeriodoAnalise("30D");
     setZonaId(""); setGrupoId(""); setSubgrupoId("");
     setEnderecoId(""); setEnderecoLabel(""); setEnderecoSearch(""); setEnderecoResults([]);
     setProdutoId(""); setProdutoLabel(""); setProdutoSearch(""); setProdutoResults([]);
@@ -429,7 +428,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
         p_subgrupo_produto_id: tipo === "SUBGRUPO_PRODUTO" ? subgrupoId : null,
         p_criterio_selecao: tipo === "ROTATIVO" ? criterio : null,
         p_curva: null,
-        p_max_enderecos_dia: tipo === "ROTATIVO" && maxEnderecosDia ? Number(maxEnderecosDia) : null,
+        p_max_enderecos_dia: null,
         p_priorizar_picking: tipo === "ROTATIVO" ? priorizarPicking : false,
         p_data_inicio_analise: tipo === "ROTATIVO"
           ? resolvePeriodo(periodoAnalise).inicio : null,
@@ -709,9 +708,11 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                 <label htmlFor="inv-data" className={labelClass}>Data planejada</label>
                 <input id="inv-data" type="date" value={dataPlanejada} onChange={(e) => setDataPlanejada(e.target.value)} className={inputClass} />
               </div>
-              <div className="sm:col-span-2">
-                <Toggle id="inv-bloquear" checked={bloquearMov} onChange={setBloquearMov} label="Bloquear movimentações do endereço durante a contagem" />
-              </div>
+              {!contadoPorEndereco(tipo) && (
+                <div className="sm:col-span-2">
+                  <Toggle id="inv-bloquear" checked={bloquearMov} onChange={setBloquearMov} label="Bloquear movimentações do endereço durante a contagem" />
+                </div>
+              )}
             </div>
           </SectionCard>
 
@@ -749,22 +750,14 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                     </div>
                   </fieldset>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {criterio && (
-                      <div>
-                        <label htmlFor="periodo-analise" className={labelClass}>Período de análise</label>
-                        <select id="periodo-analise" value={periodoAnalise} onChange={(e) => setPeriodoAnalise(e.target.value as PeriodoOpt)} className={inputClass}>
-                          {PERIODO_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                        </select>
-                      </div>
-                    )}
-                    <div>
-                      <label htmlFor="inv-max-dia" className={labelClass}>Máximo de endereços por dia</label>
-                      <input id="inv-max-dia" type="number" min={1} inputMode="numeric" value={maxEnderecosDia}
-                        onChange={(e) => setMaxEnderecosDia(e.target.value)} className={cn(inputClass, "tabular-nums")} />
-                      {maxEnderecosDia && <p className={ajudaClass}>Estimativa: {maxEnderecosDia} endereços por dia.</p>}
+                  {criterio && (
+                    <div className="sm:max-w-xs">
+                      <label htmlFor="periodo-analise" className={labelClass}>Período de análise</label>
+                      <select id="periodo-analise" value={periodoAnalise} onChange={(e) => setPeriodoAnalise(e.target.value as PeriodoOpt)} className={inputClass}>
+                        {PERIODO_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                      </select>
                     </div>
-                  </div>
+                  )}
 
                   <Toggle id="inv-picking" checked={priorizarPicking} onChange={setPriorizarPicking} label="Priorizar endereços de picking" />
                 </div>
@@ -848,11 +841,11 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                 </div>
               )}
 
-              {temEscopoDeProduto(tipo) && (
+              {tipo !== "GERAL" && contadoPorEndereco(tipo) && (
                 <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
                   <p className="flex items-start gap-2 text-body-sm text-foreground">
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    Contagem por endereço: o coletor mostra os endereços com saldo ou picking dos produtos escolhidos. O operador abre cada endereço, lê só os produtos do inventário e fecha. Produto achado em outro endereço entra abrindo aquele endereço.
+                    {textoContagemPorEndereco(tipo)}
                   </p>
                   {blocoApuracao}
                 </div>

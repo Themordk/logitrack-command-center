@@ -53,7 +53,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 import { InventarioEnderecosPage } from "@/pages/coletor/InventarioEnderecosPage";
 import { InventarioEnderecoContagemPage } from "@/pages/coletor/InventarioEnderecoContagemPage";
 import { InventarioListPage } from "@/pages/coletor/InventarioListPage";
-import { lerRodada, paramsParte, rotuloRodada } from "@/modules/inventario/inventarioEndereco.service";
+import { escopoLimitaEndereco, escopoLimitaProduto, lerRodada, paramsParte, rotuloRodada, textoEscopo } from "@/modules/inventario/inventarioEndereco.service";
 
 let raiz: Root | undefined;
 let container: HTMLDivElement;
@@ -299,6 +299,25 @@ describe("Inventário geral por endereço no coletor", () => {
     expect(card).toContain("Ainda não lido");
     expect(container.textContent).toContain("Endereço confirmado");
     expect(botao(/Confirmar produto/)).toHaveLength(1);
+  });
+
+  it("contagem: zona e endereço leem tudo, como o geral (sem cartão de produto a contar)", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ZONA", produto_id: null, grupo_id: null, subgrupo_id: null, zona_id: "z1", por_endereco: true, rotulo: "Zona A" }));
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    expect(container.querySelector('[aria-label="Produto a contar"]')).toBeNull();
+    expect(container.textContent).toContain("Endereço confirmado");
+    expect(botao(/Ler produto/)).toHaveLength(1);
+  });
+
+  it("serviço: escopo que limita endereço × produto e rótulos dos tipos", () => {
+    expect(escopoLimitaEndereco({ tipo: "ZONA", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: "Z" })).toBe(true);
+    expect(escopoLimitaEndereco({ tipo: "ROTATIVO", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: null })).toBe(false);
+    expect(escopoLimitaProduto({ tipo: "ROTATIVO", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: null })).toBe(true);
+    expect(escopoLimitaProduto({ tipo: "GERAL", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: null })).toBe(false);
+    expect(textoEscopo({ tipo: "ROTATIVO", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: "Saídas · 01/11/2026 a 30/11/2026" }))
+      .toBe("Rotativo · Saídas · 01/11/2026 a 30/11/2026");
+    expect(textoEscopo({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, rotulo: "R01-P01-N01-A01" })).toBe("Por endereço · R01-P01-N01-A01");
   });
 
   it("serviço: parâmetros da leitura e rótulo da rodada", () => {

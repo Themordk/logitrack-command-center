@@ -18,7 +18,7 @@ import { getEanFromCache, saveEanToCache } from "@/lib/offlineEanCache";
 import { OfflineStore, type PendingAction } from "@/lib/offlineStore";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  RPC_PARTE, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
+  RPC_PARTE, escopoLimitaProduto, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
   rotuloEndereco, rotuloRodada, type ResumoRodada, type RetornoRpc, type ParteRegistrada,
 } from "@/modules/inventario/inventarioEndereco.service";
 
@@ -152,6 +152,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   // Inventário com escopo: depois de confirmar o endereço, o destaque é o produto a contar nele
   const escopo = useMemo(() => lerEscopo(), []);
   const comEscopo = !!escopo && escopo.tipo !== "GERAL";
+  // Produto, grupo, subgrupo e rotativo: o cartão "Produto a contar"; zona e endereço leem tudo, como o geral
+  const escopoProduto = escopoLimitaProduto(escopo);
   const lidoPorProduto = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of resumo?.produtos ?? []) m.set(p.produto_id, (m.get(p.produto_id) ?? 0) + Number(p.quantidade ?? 0));
@@ -335,7 +337,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           </div>
         )}
 
-        {!produto && comEscopo && (
+        {!produto && escopoProduto && (
           <section aria-label="Produto a contar" className="rounded-lg border border-primary/40 bg-card p-4">
             <p className="text-body text-muted-foreground">{esperados.length > 1 ? "Produtos a contar neste endereço" : "Produto a contar"}</p>
             {esperados.length > 0 ? (
@@ -363,14 +365,14 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
               <p className="mt-2 break-words font-mono text-heading-sm text-foreground">{escopo.rotulo}</p>
             ) : (
               <p className="mt-2 text-body text-foreground">
-                Leia os produtos {escopo?.rotulo ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
+                Leia os produtos {escopo?.rotulo && escopo.tipo !== "ROTATIVO" ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
               </p>
             )}
           </section>
         )}
 
         {!produto ? (
-          <ScanField label={comEscopo ? "Confirmar produto (EAN)" : "Ler produto (EAN)"} lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
+          <ScanField label={escopoProduto ? "Confirmar produto (EAN)" : "Ler produto (EAN)"} lastScanned={lido} onScan={handleScanEan} placeholder="Código de barras do produto" />
         ) : (
           <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-card p-4">
             <div className="flex items-start justify-between gap-3">

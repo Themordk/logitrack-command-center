@@ -33,16 +33,29 @@ export function toleranciaValida(pct: string, un: string): boolean {
   return Number.isFinite(p) && Number.isFinite(u) && p >= 0 && p <= 100 && u >= 0;
 }
 
-/** Tipos contados por endereço (com apuração); os demais seguem por tarefa. */
-export const TIPOS_POR_ENDERECO = ["GERAL", "PRODUTO", "GRUPO_PRODUTO", "SUBGRUPO_PRODUTO"] as const;
+/** Tipos contados por endereço (com apuração). Desde 30/11/2026 são todos; o fluxo por tarefa fica só para os antigos. */
+export const TIPOS_POR_ENDERECO = ["GERAL", "PRODUTO", "GRUPO_PRODUTO", "SUBGRUPO_PRODUTO", "ZONA", "ENDERECO", "ROTATIVO"] as const;
 
 export function contadoPorEndereco(tipo: string): boolean {
   return (TIPOS_POR_ENDERECO as readonly string[]).includes(tipo);
 }
 
-/** Produto, grupo e subgrupo: o escopo limita os produtos e a lista de endereços a contar. */
+/** Produto, grupo e subgrupo: o escopo limita os produtos e a lista de endereços a contar (prévia própria). */
 export function temEscopoDeProduto(tipo: string): boolean {
-  return contadoPorEndereco(tipo) && tipo !== "GERAL";
+  return tipo === "PRODUTO" || tipo === "GRUPO_PRODUTO" || tipo === "SUBGRUPO_PRODUTO";
+}
+
+/** Zona e endereço limitam endereços (qualquer produto do endereço vale); os demais limitam produtos. */
+export function escopoPorEndereco(tipo: string): boolean {
+  return tipo === "ZONA" || tipo === "ENDERECO";
+}
+
+/** Texto do bloco "como funciona" na criação, por tipo. */
+export function textoContagemPorEndereco(tipo: string): string {
+  if (tipo === "ZONA") return "Contagem por endereço: o coletor mostra os endereços da zona com saldo. O operador abre cada endereço, lê todos os produtos que achar e fecha. Endereço fora da zona é recusado.";
+  if (tipo === "ENDERECO") return "Contagem por endereço: o operador abre o endereço escolhido no coletor, lê todos os produtos que achar e fecha.";
+  if (tipo === "ROTATIVO") return "Contagem por endereço: os produtos do critério são guardados ao criar. O coletor mostra os endereços com saldo deles; o operador lê só esses produtos e fecha. Produto achado em outro endereço entra abrindo aquele endereço.";
+  return "Contagem por endereço: o coletor mostra os endereços com saldo dos produtos escolhidos. O operador abre cada endereço, lê só os produtos do inventário e fecha. Produto achado em outro endereço entra abrindo aquele endereço.";
 }
 
 /** Parâmetros de apuração de fn_criar_inventario_v2 (só os tipos contados por endereço levam). */

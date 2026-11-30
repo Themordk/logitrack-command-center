@@ -258,6 +258,7 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   MODALIDADE_INVALIDA: { title: "Forma de apurar inválida.", instruction: "Escolha contagem × saldo, contagem × contagem ou contagem única." },
   MODALIDADE_SO_GERAL: { title: "A contagem por endereço vale só para o inventário geral.", instruction: "Mude o tipo de inventário ou tire a forma de apurar." },
   MODALIDADE_NAO_PERMITIDA: { title: "Este tipo de inventário não é contado por endereço.", instruction: "Use geral, por produto, por grupo ou por subgrupo de produto." },
+  ENDERECO_FORA_DO_ESCOPO: { title: "Este endereço não faz parte do inventário.", instruction: "Leia um endereço da lista do inventário." },
   PRODUTO_FORA_DO_ESCOPO: { title: "Este produto não faz parte do inventário.", instruction: "Leia só os produtos do inventário. A leitura não foi registrada." },
   ESCOPO_SUBGRUPO_OBRIGATORIO: { title: "Escolha o subgrupo de produto.", instruction: "O inventário por subgrupo precisa do subgrupo." },
   TOLERANCIA_INVALIDA: { title: "Tolerância inválida.", instruction: "Use de 0 a 100% e unidades não negativas." },

@@ -14,7 +14,7 @@ import { useFeedback } from "@/hooks/useFeedback";
 import { useOffline } from "@/contexts/OfflineContext";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, guardarEscopo, guardarRodada,
+  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, escopoLimitaEndereco, guardarEscopo, guardarRodada,
   inventarioEnderecoService, lerRodada, proximoEndereco, resolverCodigoEndereco, rotuloEndereco, rotuloRodada, textoEscopo,
   type EnderecoAContar, type EnderecosAContar, type RodadaAberta, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
@@ -160,6 +160,9 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
   const totais = sit?.totais;
   const escopoTexto = textoEscopo(sit?.inventario.escopo ?? lista?.escopo);
   const comLista = !!escopoTexto;
+  // Zona e endereço: só os endereços do escopo valem; nos escopos de produto, sobra em outro endereço entra
+  const soEnderecosDoEscopo = escopoLimitaEndereco(sit?.inventario.escopo ?? lista?.escopo);
+  const dicaOutroLugar = soEnderecosDoEscopo ? "" : " Achou o produto em outro lugar? Leia a etiqueta daquele endereço.";
   // Com lista de endereços, as recontagens aparecem nela
   const recontagens = comLista ? [] : sit?.recontagens ?? [];
   const pendentes = (lista?.enderecos ?? []).filter((e) => e.situacao !== "CONCLUIDO");
@@ -219,7 +222,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
               <div className="rounded-lg border border-border bg-card p-4">
                 <p className="text-heading-sm text-foreground">Nenhum endereço da lista para você agora</p>
                 <p className="mt-1 text-body text-muted-foreground">
-                  Os endereços estão contados, em contagem com outro operador ou com o supervisor. Achou o produto em outro lugar? Leia a etiqueta daquele endereço.
+                  Os endereços estão contados, em contagem com outro operador ou com o supervisor.{dicaOutroLugar}
                 </p>
               </div>
             )}
@@ -261,7 +264,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
             {depois.length === 0 ? (
               <p className="rounded-lg border border-border bg-card p-3 text-body text-muted-foreground">
                 {pendentes.length === 0
-                  ? "Todos os endereços da lista foram contados. Achou o produto em outro lugar? Leia a etiqueta daquele endereço."
+                  ? `Todos os endereços da lista foram contados.${dicaOutroLugar}`
                   : "Nenhum outro endereço pendente na lista."}
               </p>
             ) : (

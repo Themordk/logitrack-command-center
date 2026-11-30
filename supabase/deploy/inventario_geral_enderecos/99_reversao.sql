@@ -1,4 +1,4 @@
--- Reversão do inventário por endereço (migrations 20261130090000 … 20261130090810).
+-- Reversão do inventário por endereço (migrations 20261130090000 … 20261130090820).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
 -- Devolve as treze funções à definição guardada em integracao.bkp_funcao_definicao
@@ -47,6 +47,9 @@ DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos(uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_esperados(uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_sugeridos_escopo(uuid, uuid, uuid, text, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_escopo_json(uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_escopo_ok(uuid, uuid, uuid);
+DROP FUNCTION IF EXISTS public._fn_inv_endereco_no_escopo(uuid, uuid);
+DROP TABLE IF EXISTS public.inventario_escopo_produto;
 DROP FUNCTION IF EXISTS public._fn_inv_produto_no_escopo(uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_no_escopo(text, uuid, uuid, uuid, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public._fn_inv_end_descartar_abertos(uuid, uuid, uuid, text);

@@ -3,9 +3,13 @@ import { paramsApuracao, toleranciaValida } from "@/modules/inventario/novoInven
 import { SITUACAO_ENDERECO, rotuloEnderecoApuracao, textoTolerancia } from "@/modules/inventario/inventarioApuracao.service";
 
 describe("criação do inventário geral por endereço", () => {
-  it("geral, produto, grupo e subgrupo levam modalidade; os demais não; tolerância em branco vale 0", () => {
-    expect(paramsApuracao("ZONA", "SALDO", "5", "1", true)).toEqual({});
-    expect(paramsApuracao("ROTATIVO", "SALDO", "5", "1", true)).toEqual({});
+  it("todos os tipos levam modalidade (zona, endereço e rotativo também); tolerância em branco vale 0", () => {
+    expect(paramsApuracao("ZONA", "SALDO", "5", "1", true)).toEqual({
+      p_modalidade_apuracao: "SALDO", p_tolerancia_pct: 5, p_tolerancia_unidades: 1, p_permite_mesmo_operador_recontagem: true,
+    });
+    expect(paramsApuracao("ROTATIVO", "SALDO", "", "", false)).toMatchObject({ p_modalidade_apuracao: "SALDO" });
+    expect(paramsApuracao("ENDERECO", "UNICA", "", "", false)).toMatchObject({ p_modalidade_apuracao: "UNICA" });
+    expect(paramsApuracao("INVENTADO", "SALDO", "5", "1", true)).toEqual({});
     expect(paramsApuracao("SUBGRUPO_PRODUTO", "SALDO", "", "", false)).toEqual({
       p_modalidade_apuracao: "SALDO", p_tolerancia_pct: 0, p_tolerancia_unidades: 0, p_permite_mesmo_operador_recontagem: false,
     });

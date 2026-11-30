@@ -185,11 +185,11 @@ BEGIN
            false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, p_modalidade_apuracao => 'XYZ')::jsonb$q$, t, emp, arm, sup));
     r2 := qa._ie_sql(sup_auth, format($q$SELECT public.fn_criar_inventario_v2(%L, %L, %L, %L, 'QA end · zona', 'ZONA', 'ATUALIZACAO',
            false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, p_modalidade_apuracao => 'SALDO')::jsonb$q$, t, emp, arm, sup));
-    ok := r->>'codigo' = 'MODALIDADE_INVALIDA' AND r2->>'codigo' = 'MODALIDADE_NAO_PERMITIDA';
+    ok := r->>'codigo' = 'MODALIDADE_INVALIDA' AND r2->>'codigo' = 'ESCOPO_ZONA_OBRIGATORIO';
     r := qa._ie_sql(sup_auth, format($q$SELECT public.fn_criar_inventario_v2(%L, %L, %L, %L, 'QA end · tol', 'GERAL', 'ATUALIZACAO',
            false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, p_modalidade_apuracao => 'SALDO', p_tolerancia_pct => -1)::jsonb$q$, t, emp, arm, sup));
     ok := ok AND r->>'codigo' = 'TOLERANCIA_INVALIDA';
-    v_casos := v_casos || jsonb_build_object('caso', '03 · criar: modalidade inválida, modalidade em tipo sem contagem por endereço (zona) e tolerância negativa são recusadas', 'ok', ok,
+    v_casos := v_casos || jsonb_build_object('caso', '03 · criar: modalidade inválida, zona por endereço sem a zona e tolerância negativa são recusadas', 'ok', ok,
                                              'retorno', jsonb_build_array(r2->>'codigo', r->>'codigo'));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 

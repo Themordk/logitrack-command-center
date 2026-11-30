@@ -19,6 +19,20 @@ que já estavam abertos) continua no fluxo antigo, sem mudança.
   tarefas abertas do fluxo antigo). Um geral em apuração também bloqueia a criação de outro.
 - `rpc_inventario_preview_escopo` dá a prévia da criação na web.
 
+### Escopo (zona, endereço, rotativo) — desde 30/11/2026
+
+Todo tipo novo nasce por endereço (contagem × saldo por padrão); o fluxo por tarefa fica só para os
+inventários antigos ainda abertos.
+- Zona e endereço limitam **endereços**: qualquer produto do endereço vale (como no geral) e endereço
+  fora da zona ou do endereço escolhido é recusado ao abrir (`ENDERECO_FORA_DO_ESCOPO`).
+- Rotativo limita **produtos**: os produtos do critério (saídas, cortes, cancelamentos, devoluções no
+  período) são congelados na criação em `inventario_escopo_produto`; daí em diante funciona como o
+  grupo (lista sugerida, sobra fora da lista com aviso, produto fora recusado). "Priorizar picking"
+  põe os endereços de picking no começo da lista; "máximo de endereços por dia" não se aplica.
+- `_fn_inv_endereco_no_escopo`, `_fn_inv_produto_no_escopo` e `_fn_inv_escopo_ok` são a regra única
+  de endereço × produto no escopo (fechar, cobertura, sobreposição). Sobreposição entre inventários de
+  atualização é checada por endereço × produto com saldo.
+
 ## Como funciona
 
 - O operador **abre um endereço** no coletor, lê os produtos (o mesmo produto pode ser lido em
@@ -84,10 +98,11 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 8. `migrations/20261130090700_inv_coletor_lista_cards.sql` (dados dos cards da lista do coletor: execução, escopo, andamento — sem saldo)
 9. `migrations/20261130090800_inv_escopo_enum.sql` (sozinha: tipo `SUBGRUPO_PRODUTO`)
 10. `migrations/20261130090810_inv_escopo_produto_grupo.sql` (escopo; confere o md5 de `fn_criar_inventario_v2` antes; troca por trecho com âncora conferida)
+11. `migrations/20261130090820_inv_escopo_zona_endereco_rotativo.sql` (zona, endereço e rotativo no mesmo motor; troca por trecho com âncora conferida)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os dez arquivos, na ordem.
+acima: em produção basta aplicar os onze arquivos, na ordem.
 
 ## Teste (só QA)
 
@@ -101,6 +116,12 @@ acima, usa os ajudantes `qa._ie_*`): 13 casos de produto, grupo (auditoria) e su
 do lugar, produto fora do escopo, endereço com outro produto, sobreposição, convivência com o fluxo
 por tarefa, isolamento. Resultado em 30/11/2026: **14/14** (29/11: picking sem saldo fora da lista, caso 12b). As baterias das Ondas 1 e 2 criam o
 inventário por produto "como antigo" (`qa._inv_como_legado`) para continuar testando o fluxo por tarefa.
+
+`qa_teste_inventario_escopo_enderecos.sql` cria `qa.fn_teste_inventario_escopo_enderecos()`: 11 casos
+de zona (lista só da zona, endereço fora recusado, qualquer produto vale, cobertura, sobreposição,
+encerrar e finalizar), endereço (vazio recusado, outro endereço recusado) e rotativo (produtos
+congelados, esperado no endereço, produto fora recusado, sobra fora da lista, sobreposição) e
+isolamento. Resultado em 30/11/2026: **11/11**; regressão geral 45/45, escopo 14/14, Ondas 1 e 2 sem falhas.
 
 ## Reversão
 

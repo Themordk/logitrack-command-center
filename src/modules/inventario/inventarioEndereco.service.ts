@@ -42,6 +42,10 @@ export interface EscopoInventario {
   produto_id: string | null;
   grupo_id: string | null;
   subgrupo_id: string | null;
+  zona_id?: string | null;
+  endereco_id?: string | null;
+  /** Zona e endereço: o escopo limita endereços, não produtos. */
+  por_endereco?: boolean;
   rotulo: string | null;
 }
 
@@ -275,7 +279,20 @@ export const TIPO_ESCOPO_ROTULO: Record<string, string> = {
   PRODUTO: "Por produto",
   GRUPO_PRODUTO: "Por grupo de produto",
   SUBGRUPO_PRODUTO: "Por subgrupo de produto",
+  ZONA: "Por zona",
+  ENDERECO: "Por endereço",
+  ROTATIVO: "Rotativo",
 };
+
+/** Zona e endereço limitam endereços (qualquer produto vale); os demais limitam produtos. */
+export function escopoLimitaEndereco(e: EscopoInventario | null | undefined): boolean {
+  return !!e && (e.tipo === "ZONA" || e.tipo === "ENDERECO");
+}
+
+/** Escopo que limita produtos (produto, grupo, subgrupo, rotativo): mostra o produto a contar no endereço. */
+export function escopoLimitaProduto(e: EscopoInventario | null | undefined): boolean {
+  return !!e && e.tipo !== "GERAL" && !escopoLimitaEndereco(e);
+}
 
 /** "Por produto · 123456 · FILTRO AR GOL"; no geral, null. */
 export function textoEscopo(e: EscopoInventario | null | undefined): string | null {
