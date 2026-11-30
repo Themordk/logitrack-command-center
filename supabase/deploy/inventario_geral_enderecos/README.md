@@ -99,10 +99,11 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 9. `migrations/20261130090800_inv_escopo_enum.sql` (sozinha: tipo `SUBGRUPO_PRODUTO`)
 10. `migrations/20261130090810_inv_escopo_produto_grupo.sql` (escopo; confere o md5 de `fn_criar_inventario_v2` antes; troca por trecho com âncora conferida)
 11. `migrations/20261130090820_inv_escopo_zona_endereco_rotativo.sql` (zona, endereço e rotativo no mesmo motor; troca por trecho com âncora conferida)
+12. `migrations/20261130090830_inv_finalizar_sem_diferenca.sql` (encerrar sem diferença e sem saldo do escopo por contar já finaliza; "saldo não contado" vale para todo inventário por endereço)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os onze arquivos, na ordem.
+acima: em produção basta aplicar os doze arquivos, na ordem.
 
 ## Teste (só QA)
 
@@ -117,11 +118,12 @@ do lugar, produto fora do escopo, endereço com outro produto, sobreposição, c
 por tarefa, isolamento. Resultado em 30/11/2026: **14/14** (29/11: picking sem saldo fora da lista, caso 12b). As baterias das Ondas 1 e 2 criam o
 inventário por produto "como antigo" (`qa._inv_como_legado`) para continuar testando o fluxo por tarefa.
 
-`qa_teste_inventario_escopo_enderecos.sql` cria `qa.fn_teste_inventario_escopo_enderecos()`: 11 casos
+`qa_teste_inventario_escopo_enderecos.sql` cria `qa.fn_teste_inventario_escopo_enderecos()`: 12 casos
 de zona (lista só da zona, endereço fora recusado, qualquer produto vale, cobertura, sobreposição,
 encerrar e finalizar), endereço (vazio recusado, outro endereço recusado) e rotativo (produtos
 congelados, esperado no endereço, produto fora recusado, sobra fora da lista, sobreposição) e
-isolamento. Resultado em 30/11/2026: **11/11**; regressão geral 45/45, escopo 14/14, Ondas 1 e 2 sem falhas.
+isolamento, e o encerrar que já finaliza quando não há diferença (e não finaliza com endereço do escopo
+sem contar). Resultado em 30/11/2026: **12/12**; regressão geral 45/45, escopo 14/14, Ondas 1 e 2 sem falhas.
 
 ## Reversão
 

@@ -173,7 +173,7 @@ export const inventarioEnderecoService = {
   aContar: (inventarioId: string) =>
     chamar<EnderecosAContar>("rpc_coletor_inventario_enderecos_a_contar", { p_inventario_id: inventarioId }),
   encerrarContagem: (inventarioId: string) =>
-    chamar<{ aguardando_recontagem: number; em_apuracao: number; concluidos: number }>("rpc_inventario_encerrar_contagem", {
+    chamar<{ aguardando_recontagem: number; em_apuracao: number; concluidos: number; finalizado?: boolean }>("rpc_inventario_encerrar_contagem", {
       p_inventario_id: inventarioId,
     }),
 };

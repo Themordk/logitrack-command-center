@@ -147,12 +147,13 @@ BEGIN
 
     r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L)', inv_z));
     r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_apuracao_decidir(%L, 'ACEITAR', 'QA zona conferida')$q$, inv_z));
-    ok := r->>'codigo' = 'CONTAGEM_ENCERRADA' AND (r2->>'sucesso')::boolean AND qa._ie_saldo(ends[1], prods[1]) = 8;
+    ok := r->>'codigo' = 'CONTAGEM_ENCERRADA' AND r->'dados'->>'finalizado' = 'false'
+          AND (r2->>'sucesso')::boolean AND qa._ie_saldo(ends[1], prods[1]) = 8;
     r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'FINALIZAR', 'QA fecha zona')$q$, inv_z));
     ok := ok AND (SELECT status::text FROM inventario WHERE id = inv_z) = 'FINALIZADO'
           AND (SELECT count(DISTINCT endereco_id) FROM inventario_endereco_item WHERE inventario_id = inv_z) <= 3
           AND NOT EXISTS (SELECT 1 FROM inventario_endereco_item WHERE inventario_id = inv_z AND endereco_id = ends[3]);
-    v_casos := v_casos || jsonb_build_object('caso', 'Z6 · encerrar, aceitar (10 → 8) e finalizar a zona; nada fora da zona entra', 'ok', ok,
+    v_casos := v_casos || jsonb_build_object('caso', 'Z6 · com diferença, encerrar fica em apuração; aceitar (10 → 8) e finalizar a zona; nada fora da zona entra', 'ok', ok,
                                              'retorno', jsonb_build_array(r->>'codigo', (SELECT total_itens FROM inventario WHERE id = inv_z)));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
@@ -170,9 +171,11 @@ BEGIN
     r := qa._ie_contar(o1a, inv_e, cods[3], ARRAY[eans[2]], ARRAY[7]);
     ok := ok AND r->'dados'->>'situacao' = 'CONCLUIDO' AND qa._ie_saldo(ends[3], prods[2]) = 7;
     r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L)', inv_e));
+    ok := ok AND r->>'codigo' = 'CONTAGEM_ENCERRADA' AND r->'dados'->>'finalizado' = 'true'
+         AND (SELECT status::text FROM inventario WHERE id = inv_e) = 'FINALIZADO';
     r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'FINALIZAR', 'QA fecha endereço')$q$, inv_e));
-    ok := ok AND (SELECT status::text FROM inventario WHERE id = inv_e) = 'FINALIZADO';
-    v_casos := v_casos || jsonb_build_object('caso', 'E1 · por endereço: vazio recusado; lista = o endereço; outro endereço recusado; contar, encerrar e finalizar', 'ok', ok,
+    ok := ok AND NOT (r2->>'sucesso')::boolean;
+    v_casos := v_casos || jsonb_build_object('caso', 'E1 · por endereço: vazio recusado; lista = o endereço; outro endereço recusado; sem diferença, encerrar já finaliza', 'ok', ok,
                                              'retorno', jsonb_build_array(r->>'codigo', r2->>'codigo'));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
@@ -208,6 +211,16 @@ BEGIN
     ok := ok AND r->>'codigo' = 'INVENTARIO_SOBREPOSTO';
     v_casos := v_casos || jsonb_build_object('caso', 'R3 · rotativo aceita sobra fora da lista (com aviso) e bloqueia o grupo de P1 enquanto aberto', 'ok', ok,
                                              'retorno', r->>'codigo');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    -- Saldo do escopo sem contar (E1 de P1): encerrar não finaliza; finalizar pede o motivo
+    r := qa._ie_fechar(o2a, (SELECT id FROM inventario_endereco_rodada WHERE inventario_id = inv_r AND status = 'ABERTO' LIMIT 1));
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L)', inv_r));
+    r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'FINALIZAR', NULL)$q$, inv_r));
+    ok := r->>'codigo' = 'CONTAGEM_ENCERRADA' AND r->'dados'->>'finalizado' = 'false'
+          AND (SELECT status::text FROM inventario WHERE id = inv_r) = 'EM_APURACAO' AND r2->>'codigo' = 'COBERTURA_INCOMPLETA';
+    v_casos := v_casos || jsonb_build_object('caso', 'R4 · sem diferença mas com endereço do escopo sem contar: fica em apuração e finalizar pede o motivo', 'ok', ok,
+                                             'retorno', jsonb_build_array(r->'dados', r2->>'codigo'));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- ======================= isolamento =======================

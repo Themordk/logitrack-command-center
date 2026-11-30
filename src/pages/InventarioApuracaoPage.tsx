@@ -388,7 +388,7 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
       <MotivoAcaoDialog
         open={confirmarEncerrar}
         titulo={`Encerrar a contagem do inventário nº ${numeroInventario}`}
-        descricao="Ninguém mais abre endereço no coletor. O inventário vai para Em apuração; depois de conferir as diferenças, finalize."
+        descricao="Ninguém mais abre endereço no coletor. Sem diferença nem endereço com saldo sem contar, o inventário é finalizado na hora; senão, vai para Em apuração para você conferir e finalizar."
         botao="Encerrar contagem"
         exigeMotivo={false}
         onClose={() => setConfirmarEncerrar(false)}

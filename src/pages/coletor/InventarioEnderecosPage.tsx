@@ -312,7 +312,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
         onConfirmar={encerrar}
         onFechar={() => setConfirmarEncerrar(false)}
       >
-        <p>Ninguém mais abre endereço neste inventário. Ele vai para Em apuração e o supervisor confere as diferenças.</p>
+        <p>Ninguém mais abre endereço neste inventário. Se houver diferença ou endereço sem contar, ele vai para Em apuração com o supervisor; senão, já é finalizado.</p>
         {totais && totais.aguardando_recontagem > 0 && (
           <p className="text-warning">{totais.aguardando_recontagem} endereço(s) esperando recontagem ficam para o supervisor decidir.</p>
         )}
