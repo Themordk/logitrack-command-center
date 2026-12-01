@@ -14856,6 +14856,7 @@ export type Database = {
           exibe_parceiro: boolean
           exibe_vendedor: boolean
           movimento_saida_id: string
+          notas_fiscais: Json
           numero_onda: number
           operador_nome: string
           parceiro_nome: string
