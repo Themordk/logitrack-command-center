@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
@@ -13,10 +13,15 @@ import { ehAcaoSensivel } from "@/lib/perfisAcesso";
 import { menuGrupoDoModulo } from "@/lib/menuRegistry";
 import { parseError } from "@/lib/errorMapper";
 
-const migration = readFileSync(
-  resolve(__dirname, "../../../supabase/migrations/20261129180000_permissoes_acoes_operacao.sql"),
-  "utf8",
-);
+const pastaMigrations = resolve(__dirname, "../../../supabase/migrations");
+
+/** Última migration que (re)define o seed das ações: é a lista que vale no banco. */
+const migration = readdirSync(pastaMigrations)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => readFileSync(resolve(pastaMigrations, f), "utf8"))
+  .filter((sql) => sql.includes("CREATE OR REPLACE FUNCTION public.fn_seed_permissoes_acoes_operacao"))
+  .at(-1) ?? "";
 
 /** Códigos criados pelo seed: ('<tela>', '<sufixo>', ... */
 function codigosDoSeed(): string[] {
@@ -48,6 +53,7 @@ describe("permissões por ação da Operação", () => {
     expect(ehAcaoSensivel({ codigo: ACAO.ondaCancelar }, "EXECUTE")).toBe(true);
     expect(ehAcaoSensivel({ codigo: ACAO.ondaLimparConferenciaItem }, "EXECUTE")).toBe(true);
     expect(ehAcaoSensivel({ codigo: ACAO.movCancelar }, "EXECUTE")).toBe(true);
+    expect(ehAcaoSensivel({ codigo: ACAO.movCancelarExcluirDocumento }, "EXECUTE")).toBe(true);
     expect(ehAcaoSensivel({ codigo: ACAO.ondaLiberar }, "EXECUTE")).toBe(false);
   });
 
