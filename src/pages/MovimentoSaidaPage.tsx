@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { toast } from "sonner";
-import { Loader2, ChevronLeft, ChevronRight, Package, MoreVertical, Search, AlertTriangle, X, Unlock, Lock, Ban, Eraser, Star, UserCog, Eye, Unlink } from "lucide-react";
+import { Loader2, ChevronLeft, ChevronRight, Package, MoreVertical, Search, AlertTriangle, X, Unlock, Lock, Ban, Eraser, Star, UserCog, Eye, Unlink, FileX } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/lib/utils";
 import { OperadoresAtribuidos } from "@/components/movimentos/OperadoresAtribuidos";
 import { ResponsaveisOndaModal } from "@/components/movimentos/ResponsaveisOndaModal";
+import { CancelarExcluirPedidosDialog } from "@/components/ondas/CancelarExcluirPedidosDialog";
 import { formatDateTime, formatDate } from "@/utils/dateTime";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
 import { ErpStatusBadge, erpBadgeApplies, atendeFiltroErp, OPCOES_FILTRO_ERP, type FiltroErp } from "@/components/movimentos/ErpStatusBadge";
@@ -625,6 +626,8 @@ export function MovimentoSaidaPage() {
   };
 
   const [cancelarResult, setCancelarResult] = useState<any>(null);
+  // Cancelar onda e excluir pedidos (pedidos → status 99)
+  const [cancelarExcluirOndaId, setCancelarExcluirOndaId] = useState<string | null>(null);
 
   const handleCancelarOnda = async () => {
     if (!deleteConfirmId || !tenantId) return;
@@ -637,18 +640,24 @@ export function MovimentoSaidaPage() {
       });
       if (error) throw error;
 
-      setCancelarResult(data);
+      // fn_cancelar_onda_carregamento responde {success, message}; aceita também {sucesso, mensagem}.
+      const ok = Boolean(data?.sucesso ?? data?.success);
+      const mensagem: string | undefined = data?.mensagem ?? data?.message;
 
-      if (!data?.sucesso) {
-        toast.error(parseError(data, "cancelar-onda-carregamento").title);
+      if (!ok) {
+        setCancelarResult({ mensagem: mensagem ?? "Não foi possível cancelar a onda." });
+        toast.error(mensagem ?? parseError(data, "cancelar-onda-carregamento").title);
         return;
       }
 
-      toast.success(data.mensagem || "Onda cancelada com sucesso!");
+      toast.success(mensagem || "Onda cancelada.");
       if (selectedId === deleteConfirmId) {
         setSelectedId(null);
         setSelectedMov(null);
       }
+      setDeleteConfirmId(null);
+      setCancelarResult(null);
+      void invalidarTodasOndas(queryClientRemocao, tenantId);
       fetchMovimentos();
     } catch (err: any) {
       toast.error(parseError(err, "cancelar-onda-carregamento").title);
@@ -1021,7 +1030,19 @@ export function MovimentoSaidaPage() {
                                   <Ban size={13} /> Cancelar onda
                                 </button>
                               )}
-                              {(pode(ACAO.ondaLiberar) || pode(ACAO.ondaRetirar) || pode(ACAO.ondaCancelar)) && (pode(ACAO.ondaLimparSeparacao) || pode(ACAO.ondaLimparConferencia)) && <div className="border-t border-border" />}
+                              {pode(ACAO.ondaCancelarExcluirDocumento) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActionMenuId(null);
+                                    setCancelarExcluirOndaId(mov.id);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2"
+                                >
+                                  <FileX size={13} /> Cancelar onda e excluir pedidos
+                                </button>
+                              )}
+                              {(pode(ACAO.ondaLiberar) || pode(ACAO.ondaRetirar) || pode(ACAO.ondaCancelar) || pode(ACAO.ondaCancelarExcluirDocumento)) && (pode(ACAO.ondaLimparSeparacao) || pode(ACAO.ondaLimparConferencia)) && <div className="border-t border-border" />}
                               {pode(ACAO.ondaLimparSeparacao) && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setActionMenuId(null); setLimparSepDialog(mov.id); }}
@@ -1543,8 +1564,8 @@ export function MovimentoSaidaPage() {
             </div>
           </DialogHeader>
           {cancelarResult && (
-            <div className="mt-2 p-3 rounded-lg bg-muted text-xs font-mono whitespace-pre-wrap max-h-40 overflow-auto">
-              {JSON.stringify(cancelarResult, null, 2)}
+            <div role="alert" className="mt-2 rounded-md border border-danger/25 bg-danger/10 p-3 text-body-sm text-danger">
+              {cancelarResult.mensagem}
             </div>
           )}
           <div className="flex justify-end gap-2 mt-4">
@@ -2130,6 +2151,20 @@ export function MovimentoSaidaPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <CancelarExcluirPedidosDialog
+        open={!!cancelarExcluirOndaId}
+        ondaId={cancelarExcluirOndaId}
+        onClose={() => setCancelarExcluirOndaId(null)}
+        onSuccess={(r) => {
+          if (selectedId === r.dados.movimento_saida_id) {
+            setSelectedId(null);
+            setSelectedMov(null);
+          }
+          void invalidarTodasOndas(queryClientRemocao, tenantId);
+          fetchMovimentos();
+        }}
+      />
 
       <ResponsaveisOndaModal
         open={!!responsaveisMov}

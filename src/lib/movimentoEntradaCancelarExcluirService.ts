@@ -7,11 +7,15 @@
  * travadas). A tela só exibe a prévia e envia motivo e observação.
  */
 import { supabase } from "@/integrations/supabase/client";
+import {
+  fmtQtd,
+  type BloqueioCancelarExcluir,
+  type MotivoExclusao,
+  type PreviaCancelarExcluirComum,
+} from "@/lib/cancelarExcluir";
 
-export interface BloqueioCancelarExcluir {
-  codigo: string;
-  mensagem: string;
-}
+export { pendenciaConfirmacao } from "@/lib/cancelarExcluir";
+export type { BloqueioCancelarExcluir, MotivoExclusao } from "@/lib/cancelarExcluir";
 
 export interface DocumentoCancelarExcluir {
   id: string;
@@ -19,12 +23,6 @@ export interface DocumentoCancelarExcluir {
   parceiro: string | null;
   status: number;
   integracao_estado: string | null;
-}
-
-export interface MotivoExclusao {
-  id: string;
-  descricao: string;
-  exige_observacao: boolean;
 }
 
 export interface PreviaCancelarExcluir {
@@ -110,18 +108,26 @@ export function rotuloStatusMovimento(status: string | null | undefined): string
   return ROTULO_STATUS[status] ?? status;
 }
 
-/** O que falta para o botão de confirmar ficar ativo (null = pode confirmar). */
-export function pendenciaConfirmacao(
-  previa: PreviaCancelarExcluir | undefined,
-  motivoId: string,
-  observacao: string,
-  ciente: boolean,
-): string | null {
-  if (!previa) return "Carregando a análise do movimento.";
-  if (!previa.pode) return "O movimento não pode ser cancelado com exclusão do documento.";
-  if (!motivoId) return "Selecione o motivo.";
-  const motivo = previa.motivos.find((m) => m.id === motivoId);
-  if (motivo?.exige_observacao && !observacao.trim()) return "Este motivo exige observação.";
-  if (!ciente) return "Confirme que a ação não pode ser desfeita.";
-  return null;
+/** Adapta a prévia do banco para o diálogo comum (textos de "o que vai acontecer"). */
+export function previaEntradaParaComum(p: PreviaCancelarExcluir): PreviaCancelarExcluirComum {
+  const avisos = [
+    `${fmtQtd(p.resumo.tarefas_a_cancelar)} tarefa(s) em aberto serão canceladas. Tarefas concluídas ficam no histórico.`,
+  ];
+  if (p.resumo.itens_conferidos > 0) {
+    avisos.push(`${fmtQtd(p.resumo.itens_conferidos)} item(ns) já conferidos (${fmtQtd(p.resumo.qtd_conferida)} un.). A mercadoria segue na doca e não entra no estoque.`);
+  }
+  if (p.resumo.hus_a_descartar > 0) avisos.push(`${fmtQtd(p.resumo.hus_a_descartar)} HU(s) do movimento serão descartadas.`);
+  if (p.resumo.documentos_integrados > 0) {
+    avisos.push(`${fmtQtd(p.resumo.documentos_integrados)} NF(s) já tiveram etapas enviadas ao ERP. Confira o ERP depois da exclusão.`);
+  }
+  return {
+    numero: p.numero_movimento,
+    status: p.status,
+    rotuloStatus: rotuloStatusMovimento(p.status),
+    pode: p.pode,
+    bloqueios: p.bloqueios,
+    documentos: p.documentos.map((d) => ({ id: d.id, rotulo: `NF ${d.numero_nota}`, parceiro: d.parceiro })),
+    avisos,
+    motivos: p.motivos,
+  };
 }
