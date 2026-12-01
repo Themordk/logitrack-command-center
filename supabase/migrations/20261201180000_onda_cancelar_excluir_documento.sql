@@ -9,7 +9,8 @@
 --   · Status da onda tem de ser CRIADA ou LIBERADO.
 --   · Bloqueia se há item separado: qtd_separada > 0, execução de separação (SEP/SEP-AUT)
 --     concluída ou com coleta pendente com quantidade > 0, ou saída/transferência no ledger
---     (estoque_movimento) de algum item da onda.
+--     (estoque_movimento) de algum item da onda que não foi estornada. Onda com separação
+--     limpa ("Limpar separação" estorna a saída, tipo 99) não bloqueia.
 --   · Bloqueia se há execução em andamento, pausada ou com coleta pendente.
 --   · Bloqueia se a onda está numa carga ativa (EM_MONTAGEM, LIBERADA, EM_CARREGAMENTO),
 --     se algum volume da onda já foi expedido, se algum pedido está cancelado (9) ou
@@ -199,7 +200,8 @@ BEGIN
        AND coalesce(te.quantidade_executada, 0) > 0)
     INTO v_exec_sep;
 
-  -- Saída ou transferência de estoque originada por algum item da onda (ledger)
+  -- Saída ou transferência de estoque originada por algum item da onda (ledger) que ainda não
+  -- voltou: "Limpar separação" estorna a saída (tipo 99, estorno_da_execucao_id) e não conta.
   SELECT EXISTS (
     SELECT 1
       FROM public.movimento_saida_item msi
@@ -207,7 +209,9 @@ BEGIN
         ON em.tenant_id = p_tenant_id AND em.produto_id = msi.produto_id
        AND em.documento_origem_id = msi.id::text
        AND em.tipo_documento_origem = 'MOVIMENTO_SAIDA_ITEM'
-     WHERE msi.movimento_saida_id = v_onda.id AND msi.tenant_id = p_tenant_id)
+     WHERE msi.movimento_saida_id = v_onda.id AND msi.tenant_id = p_tenant_id
+       AND (em.tarefa_execucao_id IS NULL
+            OR public._fn_execucao_saldo_a_estornar(em.tarefa_execucao_id) > 0))
     INTO v_tem_estoque;
 
   -- Tarefas abertas e execuções em andamento
