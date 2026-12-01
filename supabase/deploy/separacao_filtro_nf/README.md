@@ -6,7 +6,7 @@ e a lista mostra só as ondas cujos pedidos têm aquela NF-e. Os outros filtros 
 se combinam com o novo. A conferência de saída usa o mesmo painel e **não muda** (o campo só
 aparece na separação).
 
-**Situação: pronta para produção, aguardando aprovação do dono.** Aplicada e testada no QA em 01/12/2026.
+**Situação: aplicada em produção em 01/12/2026 (aprovação do dono: "Aprovado! Pode subir em produção", após validar o Preview).**
 
 ## O que entra
 
@@ -91,4 +91,10 @@ testar o Preview do frontend.
 |---|---|---|
 | 01/12/2026 | Foto da produção (leitura) | `funcao_ok`, `sem_coluna_nova_ok`, `grants_ok` = true; última migration `20261201175915`; 24 ondas em separação; 494 NF válidas |
 | 01/12/2026 | QA: migration + baterias | aplicada; 0 falhas; reversão ensaiada |
-| — | Produção | aguardando "pode aplicar em produção" |
+| 01/12/2026 15:51 | Preview da Vercel (QA) | `feat/separacao-filtro-nf` @ 2300658, READY; validado pelo dono |
+| 01/12/2026 15:55 | Fase 0 — foto da produção | todos os `*_ok` = true; hash `94713887…`; última migration `20261201175915`; 23 ondas em separação; 494 NF válidas |
+| 01/12/2026 15:56 | Fase 1 — migration em produção | ok; registrada como `20261201185617` |
+| 01/12/2026 15:56 | Verificação | hash `fbb23ca4…` (= QA), coluna nova, 1 versão só, grants iguais (authenticated e service_role sim, anon não), contagens iguais à foto |
+| 01/12/2026 15:57 | Fumaça (como authenticated, 5 usuários, só leitura) | 33 linhas, 16 com NF, 0 com a coluna inválida |
+| 01/12/2026 15:57 | Advisors de segurança | nada novo; para esta função só o aviso que já existia (SECURITY DEFINER executável por authenticated) |
+| 01/12/2026 | Fase 3 — frontend | PR para a `main` (ver abaixo) |
