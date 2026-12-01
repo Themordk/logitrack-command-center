@@ -1,8 +1,8 @@
 {
-  "gerado_em": "2026-11-29",
+  "gerado_em": "2026-12-01",
   "totais": {
     "cores_de_paleta": 2486,
-    "cor_fixa_em_classe": 1864,
+    "cor_fixa_em_classe": 1862,
     "texto_minusculo": 896,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
@@ -243,7 +243,7 @@
       "src/components/coletor/EntregaPendenteFaixa.tsx": 2,
       "src/components/coletor/FilterListButton.tsx": 3,
       "src/components/coletor/FiltroCargasSheet.tsx": 10,
-      "src/components/coletor/FiltroOndasSheet.tsx": 13,
+      "src/components/coletor/FiltroOndasSheet.tsx": 11,
       "src/components/coletor/FiltroRecebimentoSheet.tsx": 14,
       "src/components/coletor/HUActiveBar.tsx": 18,
       "src/components/coletor/HUSelectorModal.tsx": 26,
