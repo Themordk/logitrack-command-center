@@ -6,7 +6,7 @@ os pedidos dela numa transação só, liberando a reimportação do ERP. Só par
 as decisões: cancelar os volumes junto, corte não bloqueia, permissão para quem já pode
 "Cancelar onda".
 
-**Situação: testada no QA, aguardando aprovação para produção.**
+**Situação: aplicada em produção em 01/12/2026 (aprovação do dono: "Pode aplicar").**
 
 ## O que entra
 
@@ -70,3 +70,9 @@ Frontend: vitest 269/269, build ok, design:check sem piora, tsc sem erro novo.
 
 Hashes esperados em produção depois do deploy (iguais ao QA): seed `0648159b…`, análise `b213e36d…`,
 prévia `b34eaaf1…`, execução `b9f4b132…`.
+| 01/12 14:55 | Aprovação do dono | "Pode aplicar" |
+| 01/12 14:56 | Fase 0 (foto produção) | todos `*_ok` = true; seed `9ec46ced…`; 158 ondas CRIADA/LIBERADO; 17 perfis; 846 ondas canceladas; 308 pedidos 99; 0 volumes cancelados. Migrations de outra frente entre as duas releases (plano de performance: 20261201170206…170956); a única que toca ondas é `backoff_liberacao_automatica_onda` (cron só pega CRIADA e limpa o backoff de onda que saiu de CRIADA) — compatível |
+| 01/12 14:59 | Fase 1: `apply_migration` | ok, registrada como 20261201175915 |
+| 01/12 15:00 | Verificação | hashes = QA (seed `0648159b…`, análise `b213e36d…`, prévia `b34eaaf1…`, execução `b9f4b132…`); análise sem grant para `authenticated`, RPCs sem `anon`; 6 módulos (= 6 tenants com a tela); 17 perfis com a ação; ação da entrada intacta; contagens iguais à foto |
+| 01/12 15:00 | Advisors de segurança | só +2 esperados (360 → 362, as RPCs novas); `anon` sem mudança |
+| 01/12 15:01 | Fumaça (só prévia) | onda 1003 (Liberada, VOL-000040) liberada; onda 2059 (CRIADA, separação limpa) liberada; onda 960 (em separação) bloqueada; outro tenant → não encontrada |
