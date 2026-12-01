@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { toast } from "sonner";
-import { Loader2, MoreVertical, Search, ChevronLeft, ChevronRight, Package, AlertTriangle, Ban, Unlock, Lock, Truck, RefreshCw, FileWarning, Eye, Unlink, UserCog } from "lucide-react";
+import { Loader2, MoreVertical, Search, ChevronLeft, ChevronRight, Package, AlertTriangle, Ban, Unlock, Lock, Truck, RefreshCw, FileWarning, Eye, Unlink, UserCog, FileX } from "lucide-react";
 import { ResponsaveisOndaModal } from "@/components/movimentos/ResponsaveisOndaModal";
 import { FONTE_ENTRADA } from "@/lib/responsaveisOndaService";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -22,6 +22,7 @@ import { OperadoresAtribuidos } from "@/components/movimentos/OperadoresAtribuid
 import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { LiberarArmazenagemModal } from "@/components/movimento-entrada/LiberarArmazenagemModal";
 import { LiberarErroTransporteModal } from "@/components/movimento-entrada/LiberarErroTransporteModal";
+import { CancelarExcluirDocumentoDialog } from "@/components/movimento-entrada/CancelarExcluirDocumentoDialog";
 import { parseError } from "@/lib/errorMapper";
 import { ErpStatusBadge, erpBadgeApplies, atendeFiltroErp, OPCOES_FILTRO_ERP, type FiltroErp } from "@/components/movimentos/ErpStatusBadge";
 import { IntegracaoDocumentoStatus } from "@/components/integracao/IntegracaoDocumentoStatus";
@@ -207,6 +208,8 @@ export function MovimentoEntradaPage() {
   const [cancelMovId, setCancelMovId] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [cancelarResult, setCancelarResult] = useState<any>(null);
+  // Cancelar movimento e excluir documento (NFs → status 99)
+  const [cancelarExcluirMovId, setCancelarExcluirMovId] = useState<string | null>(null);
 
   // Filters
   const [filterStatus, setFilterStatus] = useState("");
@@ -907,6 +910,11 @@ export function MovimentoEntradaPage() {
                             <Ban size={14} className="mr-2" /> Cancelar movimento
                           </DropdownMenuItem>
                         )}
+                        {pode(ACAO.movCancelarExcluirDocumento) && (
+                          <DropdownMenuItem onClick={() => setCancelarExcluirMovId(mov.id)} className="text-destructive focus:text-destructive">
+                            <FileX size={14} className="mr-2" /> Cancelar movimento e excluir documento
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -1368,6 +1376,21 @@ export function MovimentoEntradaPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <CancelarExcluirDocumentoDialog
+        open={!!cancelarExcluirMovId}
+        movimentoId={cancelarExcluirMovId}
+        onClose={() => setCancelarExcluirMovId(null)}
+        onSuccess={(r) => {
+          const movId = r.dados.movimento_entrada_id;
+          if (selectedMov === movId) {
+            setSelectedMov(null);
+            setSelectedMovStatus(null);
+          }
+          recarregarDetalhe(movId);
+          fetchMovements();
+        }}
+      />
 
       <ResponsaveisOndaModal
         open={!!responsaveisMov}

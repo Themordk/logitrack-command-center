@@ -68,7 +68,8 @@ export default defineConfig(({ mode }) => ({
         navigateFallbackDenylist: [/^\/~oauth/, /^\/developers/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         globIgnores: ["developers/**"],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // o pacote principal passou de 5 MB (30/11/2026); acima do limite o build falha
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // API do Supabase fica fora do service worker (ver public/sw-supabase-bypass.js):
         // sem rota aqui e, nos navegadores com Static Routing (Chrome/Edge 123+), a
         // requisição nem acorda o SW. Antes havia NetworkFirst para /rest/v1, que gravava

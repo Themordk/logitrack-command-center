@@ -19,6 +19,8 @@ export const ACAO = {
   movLiberarErroTransporte: "web.atividades.movimentos.liberar-erro-transporte",
   movResponsaveis: "web.atividades.movimentos.responsaveis",
   movCancelar: "web.atividades.movimentos.cancelar",
+  /** Cancela o movimento e exclui (status 99) as NFs dele; só sem produto armazenado. */
+  movCancelarExcluirDocumento: "web.atividades.movimentos.cancelar-excluir-documento",
 
   ondaLiberar: "web.atividades.mov-saida.liberar",
   ondaRetirar: "web.atividades.mov-saida.retirar",
