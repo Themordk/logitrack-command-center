@@ -108,3 +108,71 @@ gravar execuções (estava sem execução concluída desde 09:23).
 - Desligar só um tenant (imediato): `update integracao.sync_config set opcoes = opcoes - 'trava', em_execucao_ate = null, execucao_id = null where tenant_id = '<tenant>';`
 - Tudo: `rollback/20261202_sync_trava_execucao_reverter.sql` (testado no QA). A v17 tolera a ausência das RPCs;
   voltar a função para a v16 é opcional (código em `git show c55d005:supabase/functions/sync-entidade/index.ts`).
+
+---
+
+# Fase 2 · Etapa 2 — pular o que não mudou
+
+Tudo desligado por padrão. Liga por configuração: `sync_config.opcoes.hash_modo` = `sombra` ou `ativo`
+(`revalidar_min`, padrão 60, é o prazo máximo para reprocessar um registro mesmo sem mudança).
+
+| Peça | Arquivo |
+|---|---|
+| `id_map.hash_conteudo` / `hash_em`, `integracao_sync_hash_buscar`, `integracao_sync_hash_gravar`, `integracao_sync_digest` | `migrations/20261202170000_sync_hash_conteudo.sql` |
+| `integracao_upsert_produto` v4 e `integracao_upsert_embalagem` v3: só regravam quando algum valor muda (cópias `_bkp_20261202`) | mesma migration |
+| `sync-entidade` v18 | `functions/sync-entidade/index.ts` |
+| Reversão | `rollback/20261202_sync_hash_conteudo_reverter.sql` |
+
+## Como funciona
+
+- **Marca** = SHA-256 de `versão | entidade | config_extra | registro do Omie` (JSON com chaves ordenadas). Qualquer
+  mudança no registro do Omie, na configuração do tenant ou na versão da marca faz o registro ser reprocessado.
+- Uma busca por página (`integracao_sync_hash_buscar`) e uma gravação por página (`integracao_sync_hash_gravar`).
+- A marca só é gravada quando o registro foi concluído sem nenhuma falha (pedido: cliente, todos os produtos e itens;
+  recebimento: detalhe e itens; produto: grupo e embalagem). Registro incompleto volta no ciclo seguinte.
+- Só atualiza mapeamento que já existe (`id_map`) e aponta para o mesmo registro; não cria mapeamento.
+- **Sombra**: processa tudo como hoje; para os registros que o modo ativo pularia, compara o retrato dos dados do WMS
+  antes e depois (`integracao_sync_digest`, só os campos que o sync grava). Diferença = `divergentes` no
+  `sync_log.payload_amostra.hash`.
+- **Ativo**: pula registro com a mesma marca confirmada há menos de `revalidar_min`.
+- Qualquer falha das RPCs de marca: a página segue pelo caminho de hoje (`falhas` no contador).
+
+## Validação (QA e local, 02/12/2026)
+
+| Item | Resultado |
+|---|---|
+| Migration aplicada no QA; código no banco igual ao do arquivo (md5 de cada função) | ok |
+| `qa.fn_teste_sync_hash()` (`qa_teste_sync_hash.sql`) | 7 casos, 0 falhas: 120 chamadas de produto v4 × v3 e 120 de embalagem v3 × v2 com resultado idêntico (sem mudança, com mudança, inserção, religação de SKU, regras SEMPRE/SE_VAZIO/SOMENTE_CRIACAO); sem mudança a v4/v3 não grava a linha; marcas; retrato; permissões |
+| Conferência: v3 regravou 40 de 40 produtos sem mudança; v4 regravou 0 de 40; com mudança, 40 de 40 | ok |
+| `deno check` da v18 | sem erros |
+| Teste local (`harness/`) | `atual` = v17 chamada a chamada (49 chamadas); `sombra` = mesmas gravações; `ativo` pula 4 de 4 iguais, processa só o alterado, revalida após 60 min, não marca registro incompleto, cai no caminho de hoje se a busca de marca falha |
+
+## Publicação
+
+1. Conferir no banco: `integracao_upsert_produto` md5 `d0e760bb1d78cf4fe088a45e827756af`; embalagem sem CR md5 `56635b6603add7d0de9d8d52bf09e595`.
+2. Aplicar `20261202170000_sync_hash_conteudo.sql` e conferir os md5 (produto v4 `12d0f8cf5e66df5d69dc000d1036c393` pela definição completa; `prosrc` da embalagem v3 `7da887c8bc1cda49486f35ea8f9419ee`).
+3. Publicar `sync-entidade` v18 (modo `atual` em todos: igual à v17). Conferir o conteúdo publicado com o do repositório.
+4. Ligar a sombra por tenant (CORE → Jrpneus → JRLUB):
+   ```sql
+   update integracao.sync_config set opcoes = opcoes || '{"hash_modo":"sombra","revalidar_min":60}'
+    where tenant_id = '<tenant>' and ativo and entidade <> 'nf_pedido_saida';
+   ```
+5. Acompanhar 24–48 h:
+   ```sql
+   select t.nome, l.entidade, count(*) execucoes,
+          sum((l.payload_amostra->'hash'->>'iguais')::int) iguais,
+          sum((l.payload_amostra->'hash'->>'alterados_ou_vencidos')::int) a_processar,
+          sum((l.payload_amostra->'hash'->>'divergentes')::int) divergentes,
+          sum((l.payload_amostra->'hash'->>'falhas')::int) falhas
+     from integracao.sync_log l join tenant t on t.id = l.tenant_id
+    where l.criado_em > now() - interval '24 hours' and l.payload_amostra ? 'hash'
+    group by 1, 2 order by 1, 2;
+   ```
+   Avança para `ativo` só com `divergentes` = 0. Se `iguais` ficar em zero depois da 2ª volta, o registro do Omie tem
+   um campo que muda a cada consulta e precisa sair da marca.
+
+## Reversão
+
+- Voltar um tenant ao caminho de hoje (imediato): `update integracao.sync_config set opcoes = opcoes - 'hash_modo' where tenant_id = '<tenant>';`
+- Forçar reprocessamento total de uma entidade: `update integracao.id_map set hash_em = null where tenant_id = '<tenant>' and entidade = '<entidade>';`
+- Tudo: `rollback/20261202_sync_hash_conteudo_reverter.sql`. A v18 tolera a ausência das RPCs (página pelo caminho de hoje).
