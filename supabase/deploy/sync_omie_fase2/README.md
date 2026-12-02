@@ -145,6 +145,7 @@ Tudo desligado por padrão. Liga por configuração: `sync_config.opcoes.hash_mo
 | `qa.fn_teste_sync_hash()` (`qa_teste_sync_hash.sql`) | 7 casos, 0 falhas: 120 chamadas de produto v4 × v3 e 120 de embalagem v3 × v2 com resultado idêntico (sem mudança, com mudança, inserção, religação de SKU, regras SEMPRE/SE_VAZIO/SOMENTE_CRIACAO); sem mudança a v4/v3 não grava a linha; marcas; retrato; permissões |
 | Conferência: v3 regravou 40 de 40 produtos sem mudança; v4 regravou 0 de 40; com mudança, 40 de 40 | ok |
 | `deno check` da v18 | sem erros |
+| Reversão executada no QA em bloco desfeito | produto volta ao md5 da v3 (`d0e760bb…`), embalagem ao da v2 (`56635b66…`), colunas e RPCs removidas; QA segue na Etapa 2 depois do teste |
 | Teste local (`harness/`) | `atual` = v17 chamada a chamada (49 chamadas); `sombra` = mesmas gravações; `ativo` pula 4 de 4 iguais, processa só o alterado, revalida após 60 min, não marca registro incompleto, cai no caminho de hoje se a busca de marca falha |
 
 ## Publicação
