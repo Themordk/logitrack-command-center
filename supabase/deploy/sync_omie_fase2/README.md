@@ -172,6 +172,18 @@ Tudo desligado por padrão. Liga por configuração: `sync_config.opcoes.hash_mo
    Avança para `ativo` só com `divergentes` = 0. Se `iguais` ficar em zero depois da 2ª volta, o registro do Omie tem
    um campo que muda a cada consulta e precisa sair da marca.
 
+## Publicado em 02/12/2026 (com o dono acompanhando)
+
+| Hora (Fortaleza) | Passo |
+|---|---|
+| 15:06 | Migration aplicada em produção; md5 conferidos (iguais ao QA) |
+| 15:10 | `sync-entidade` v18 publicada (conteúdo conferido byte a byte com o repositório); modo `atual` em todos |
+| 15:14 | Sombra ligada na CORE LogiTrack (`revalidar_min` 60) |
+
+Primeiros ciclos da CORE em sombra: 1ª passada gravou as marcas (pedidos 8, recebimentos 6); a partir da 2ª, pedidos
+8 de 8 e recebimentos 6 de 7 iguais, 0 divergência, 0 falha. As quedas 546 seguiram no ritmo de antes da publicação
+(1 a 2 workers por hora, iguais na v17).
+
 ## Reversão
 
 - Voltar um tenant ao caminho de hoje (imediato): `update integracao.sync_config set opcoes = opcoes - 'hash_modo' where tenant_id = '<tenant>';`
