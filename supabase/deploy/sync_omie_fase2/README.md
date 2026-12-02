@@ -86,4 +86,4 @@ md5 esperados depois da migration (iguais no QA):
 
 - Desligar só um tenant (imediato): `update integracao.sync_config set opcoes = opcoes - 'trava', em_execucao_ate = null, execucao_id = null where tenant_id = '<tenant>';`
 - Tudo: `rollback/20261202_sync_trava_execucao_reverter.sql` (testado no QA). A v17 tolera a ausência das RPCs;
-  voltar a função para a v16 é opcional (cópia em `/tmp` não vale: `git show c55d005:supabase/functions/sync-entidade/index.ts`).
+  voltar a função para a v16 é opcional (código em `git show c55d005:supabase/functions/sync-entidade/index.ts`).
