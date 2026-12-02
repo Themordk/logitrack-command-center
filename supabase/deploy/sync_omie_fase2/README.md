@@ -23,10 +23,16 @@ ou com o dono acompanhando. Nada aqui toca o retorno ao ERP (`sync-retorno`, `re
 - `REDUNDANT` do Omie: no máximo 3 tentativas (na v16 era ilimitado).
 - Se as RPCs falharem ou não existirem, a função segue sem trava (comportamento da v16).
 
-Opções sugeridas para ligar:
+Opções em uso em produção (ajustadas em 02/12 depois de observar):
 ```json
-{"trava": true, "ttl_trava_s": 180, "orcamento_ms": 100000}
+{"trava": true, "ttl_trava_s": 160, "orcamento_ms": 100000}
 ```
+e em `pedidos_saida` `"orcamento_ms": 50000`.
+
+Por quê: a Edge Function é encerrada em 150 s de relógio (sem 546 nem log). Em `pedidos_saida` da Jrpneus
+uma página leva 65–75 s; com orçamento de 100 s a execução fazia a 2ª página e passava de 150 s, salvando o
+cursor sem gravar o `sync_log`. Regra: orçamento + tempo da página mais lenta < 150 s. TTL de 160 s faz a vez
+de uma execução encerrada vencer logo depois do limite de relógio.
 
 ## Validação em QA (02/12/2026)
 
@@ -81,6 +87,21 @@ md5 esperados depois da migration (iguais no QA):
    ```
    Esperado: `sobrepostas_24h` e `erros_concorrencia_omie_24h` caindo para perto de zero; `minutos_desde_ultimo_sync`
    não cresce em entidades de 1 minuto.
+
+## Publicado em 02/12/2026 (com o dono acompanhando)
+
+| Hora (Fortaleza) | Passo |
+|---|---|
+| 10:50 | Migration aplicada; md5 conferidos (iguais ao QA) |
+| 10:51 | `sync-entidade` v17 publicada (conteúdo conferido byte a byte com o repositório) |
+| 10:56 | Trava ligada na CORE LogiTrack |
+| 11:01 | Trava ligada na Jrpneus |
+| 11:07 | Trava ligada na JRLUB (antecipada: as execuções de pedidos sem trava da JRLUB dividiam o worker com as da Jrpneus e as duas morriam juntas com 546 `WORKER_RESOURCE_LIMIT`) |
+| 11:32 | `ttl_trava_s` 160 em tudo e `orcamento_ms` 50000 em `pedidos_saida` |
+
+Primeira meia hora com as três ligadas: 0 execuções sobrepostas, 0 erros, 0 respostas 546 (antes: 2–4 a cada
+10 min) e requisições REST do sync de ~17 mil para ~12 mil a cada 10 min. Jrpneus `pedidos_saida` voltou a
+gravar execuções (estava sem execução concluída desde 09:23).
 
 ## Reversão
 
