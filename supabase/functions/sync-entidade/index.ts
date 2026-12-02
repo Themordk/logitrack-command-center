@@ -9,6 +9,14 @@ const CORS = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
 }
+// v17 (2026-12-02): Fase 2, Etapa 1 do plano de performance — uma execução por vez.
+//   Antes de cada configuração chama integracao_sync_iniciar. Com sync_config.opcoes.trava = true:
+//     * outra execução viva do mesmo tenant/empresa/entidade -> sai sem chamar o Omie (status 'ignorado');
+//     * renova a vez a cada página (integracao_sync_renovar) e devolve no fim (integracao_sync_finalizar);
+//     * para ao passar do orçamento de tempo (opcoes.orcamento_ms, padrão 100 s) e grava o cursor;
+//     * opcoes.max_paginas limita as páginas por execução;
+//     * REDUNDANT do Omie: no máximo 3 tentativas (antes era ilimitado).
+//   Trava desligada, ou RPC indisponível: comportamento idêntico à v16.
 // v15 (2026-12-01): quantidade do item de recebimento configuravel por tenant via
 //   erp_conexao.config_extra.qtd_entrada_origem:
 //     'recebida' -> itensAjustes.nQtdeRecebida (unidade de estoque do Omie, itensAjustes.cUnidade)
@@ -188,7 +196,7 @@ async function getFatorCaixa(sb: any, tId: string, produtoId: string, ctx: SyncC
     ctx.cacheFatorCaixa.set(produtoId, fator);
     return fator
 }
-async function fetchOmiePagina(cred: Record < string, unknown > , cfgEx: Record < string, unknown > , h: EntityHandler, cursor: Record < string, unknown > , tent = 1): Promise < {
+async function fetchOmiePagina(cred: Record < string, unknown > , cfgEx: Record < string, unknown > , h: EntityHandler, cursor: Record < string, unknown > , tent = 1, maxTent = Infinity): Promise < {
     registros: Record < string,
     unknown > [];totalPaginas: number
 } > {
@@ -215,10 +223,11 @@ async function fetchOmiePagina(cred: Record < string, unknown > , cfgEx: Record 
     });
     const text = await res.text();
     if (res.status === 500 && text.includes('REDUNDANT')) {
+        if (tent >= maxTent) throw new Error(`Omie REDUNDANT: limite de ${maxTent} tentativas atingido`);
         const m = text.match(/Aguarde (\d+) segundos/);
         const w = m ? parseInt(m[1]) + 3 : 35;
         await new Promise(r => setTimeout(r, w * 1000));
-        return fetchOmiePagina(cred, cfgEx, h, cursor, tent + 1)
+        return fetchOmiePagina(cred, cfgEx, h, cursor, tent + 1, maxTent)
     }
     if (res.status === 500 && text.includes('existem registros')) return {
         registros: [],
@@ -1013,6 +1022,38 @@ Deno.serve(async (req: Request) => {
             config_extra,
             cursor_state
         } = cfg;
+        // v17: trava (uma execucao por vez). Falha ao consultar a trava = segue como na v16.
+        let trava: { permitido: boolean; trava: boolean; execucao_id?: string; ttl_s?: number; opcoes?: Record < string, unknown >; motivo?: string } = {
+            permitido: true,
+            trava: false
+        };
+        try {
+            const { data: tv, error: tvErr } = await sb.rpc('integracao_sync_iniciar', {
+                p_tenant_id: tId,
+                p_empresa_id: eId,
+                p_entidade: entidade
+            });
+            if (tvErr) console.error('[sync-entidade] trava indisponivel, seguindo sem trava:', tvErr.message)
+            else if (tv) trava = tv
+        } catch (e) {
+            console.error('[sync-entidade] trava indisponivel, seguindo sem trava:', e)
+        };
+        if (!trava.permitido) {
+            console.log(`[sync-entidade] ${entidade} tenant=${tId} ignorado: ${trava.motivo ?? 'EM_EXECUCAO'}`);
+            results.push({
+                tenant_id: tId,
+                empresa_id: eId,
+                erp_provedor_id,
+                status: 'ignorado',
+                motivo: trava.motivo ?? 'EM_EXECUCAO'
+            });
+            continue
+        };
+        const opcTrava = (trava.trava ? (trava.opcoes || {}) : {}) as Record < string, unknown >;
+        const orcamentoMs = trava.trava ? (Number(opcTrava.orcamento_ms) > 0 ? Number(opcTrava.orcamento_ms) : 100000) : Infinity;
+        const maxPaginasOpc = trava.trava && Number(opcTrava.max_paginas) > 0 ? Number(opcTrava.max_paginas) : 0;
+        const maxTentOmie = trava.trava ? 3 : Infinity;
+        try {
         const pi = Math.max((cursor_state?.pagina as number) || 1, 1);
         let fetched = 0,
             inseridos = 0,
@@ -1047,11 +1088,11 @@ Deno.serve(async (req: Request) => {
                     if (g.codigo_erp) ctx.cacheGrupos.set(String(g.codigo_erp), g.id)
             };
             let pag = pi;
-            const pagLim = pi + (handler.maxPaginas || MAX_PAGINAS_POR_LOTE) - 1;
+            const pagLim = pi + (maxPaginasOpc || handler.maxPaginas || MAX_PAGINAS_POR_LOTE) - 1;
             do {
                 const r = await fetchOmiePagina(credenciais, config_extra || {}, handler, {
                     pagina: pag
-                });
+                }, 1, maxTentOmie);
                 totalPag = r.totalPaginas;
                 fetched += r.registros.length;
                 for (const reg of r.registros) {
@@ -1102,6 +1143,17 @@ Deno.serve(async (req: Request) => {
                     p_concluido: concluido
                 });
                 if (concluido || pag >= pagLim) break;
+                // v17: orcamento de tempo e renovacao da vez (so com trava ligada)
+                if (trava.trava) {
+                    if (Date.now() - t0 > orcamentoMs) {
+                        console.log(`[sync-entidade] ${entidade} tenant=${tId} orcamento de ${orcamentoMs} ms atingido na pag ${pag}; continua no proximo ciclo`);
+                        break
+                    }
+                    if (trava.execucao_id) await sb.rpc('integracao_sync_renovar', {
+                        p_execucao_id: trava.execucao_id,
+                        p_ttl_s: trava.ttl_s ?? 300
+                    })
+                };
                 await new Promise(r => setTimeout(r, 250));
                 pag++
             } while (true)
@@ -1144,6 +1196,18 @@ Deno.serve(async (req: Request) => {
             duration_ms: dur,
             error: errMsg
         })
+        } finally {
+            // v17: devolve a vez mesmo com erro
+            if (trava.execucao_id) {
+                try {
+                    await sb.rpc('integracao_sync_finalizar', {
+                        p_execucao_id: trava.execucao_id
+                    })
+                } catch (e) {
+                    console.error('[sync-entidade] falha ao devolver a trava (expira sozinha):', e)
+                }
+            }
+        }
     };
     return jsonRes({
         results
