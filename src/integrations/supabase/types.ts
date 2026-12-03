@@ -13974,6 +13974,7 @@ export type Database = {
           p_page?: number
           p_page_size?: number
           p_parceiro_codigo_erp?: string
+          p_parceiro_nome?: string
           p_sku?: string
           p_status?: string
           p_tenant_id: string
