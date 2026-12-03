@@ -9,6 +9,14 @@ const CORS = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
 }
+// v18 (2026-12-02): Fase 2, Etapa 2 — pular o que não mudou. Liga por sync_config.opcoes.hash_modo:
+//   'atual' (padrão) -> igual à v17, nada é calculado;
+//   'sombra' -> calcula a marca (SHA-256 do registro do Omie + versão + config_extra), processa tudo como hoje,
+//              grava a marca dos registros processados por completo e mede divergência: registros que o modo
+//              ativo pularia têm o retrato dos dados do WMS comparado antes e depois (integracao_sync_digest);
+//   'ativo'  -> registro com a mesma marca, confirmada há menos de opcoes.revalidar_min (padrão 60), é pulado.
+//   Marca só é gravada quando o handler conclui o registro sem falha (completo); falha da RPC de marca = página
+//   pelo caminho de hoje. Contadores em sync_log.payload_amostra.hash.
 // v17 (2026-12-02): Fase 2, Etapa 1 do plano de performance — uma execução por vez.
 //   Antes de cada configuração chama integracao_sync_iniciar. Com sync_config.opcoes.trava = true:
 //     * outra execução viva do mesmo tenant/empresa/entidade -> sai sem chamar o Omie (status 'ignorado');
@@ -68,6 +76,36 @@ function extractRpcResult(data: unknown): Record<string, unknown> | null {
     return null;
 }
 
+// v18: marca de conteúdo (Fase 2, Etapa 2)
+const HASH_VERSAO = 'v18-1';
+const ENTIDADE_ID_MAP: Record < string, string > = {
+    parceiros: 'parceiro',
+    produtos: 'produto',
+    recebimentos: 'documento_entrada',
+    pedidos_saida: 'documento_saida',
+    grupo_produto: 'grupo_produto'
+};
+
+function canonico(v: unknown): string {
+    if (v === null || v === undefined || typeof v !== 'object') return JSON.stringify(v ?? null);
+    if (Array.isArray(v)) return '[' + v.map(canonico).join(',') + ']';
+    const o = v as Record < string, unknown > ;
+    return '{' + Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canonico(o[k])).join(',') + '}';
+}
+
+async function sha256Hex(s: string): Promise < string > {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+function extIdDe(h: EntityHandler, reg: Record < string, unknown > ): string {
+    if (h.idField.includes('.')) {
+        const [a, b] = h.idField.split('.');
+        return String((reg[a] as Record < string, unknown > )?.[b] ?? '');
+    }
+    return String(reg[h.idField] ?? '');
+}
+
 interface SyncConfig {
     config_id: string;
     tenant_id: string;
@@ -91,7 +129,7 @@ interface EntityHandler {
     reqPageSizeField ? : string;
     resTotalPagesField ? : string;
     upsert: (sb: any, tId: string, eId: string, reg: Record < string, unknown > , ctx: SyncContext) => Promise < {
-        id: string;inserido: boolean;ignorado ? : boolean
+        id: string;inserido: boolean;ignorado ? : boolean;completo ? : boolean
     } >
 }
 interface SyncContext {
@@ -466,6 +504,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
         async upsert(sb, tId, eId, reg, ctx) {
             const cp = String(reg.codigo_produto ?? ''),
                 un = String(reg.unidade ?? 'UN');
+            let completo = true; // v18
             let gId: string | null = null;
             const cf = reg.codigo_familia ? String(reg.codigo_familia) : null;
             if (cf && cf !== '0') {
@@ -485,7 +524,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                     if (!ge && g) {
                         ctx.cacheGrupos.set(cf, g);
                         gId = g
-                    }
+                    } else completo = false
                 }
             }
             const pb = Number(reg.peso_bruto ?? 0),
@@ -525,7 +564,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
             const ean = String(reg.ean ?? '').trim();
             if (ean && prodId) {
                 try {
-                    await sb.rpc('integracao_upsert_embalagem', {
+                    const { error: embErr } = await sb.rpc('integracao_upsert_embalagem', {
                         p_tenant_id: tId,
                         p_empresa_id: eId,
                         p_produto_id: prodId,
@@ -539,14 +578,17 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                         p_peso_liq: pl > 0 ? pl : null,
                         p_ativo: true,
                         p_codigo_erp: ean
-                    })
+                    });
+                    if (embErr) completo = false
                 } catch (e) {
+                    completo = false;
                     console.error(`[sync-entidade] Erro embalagem:`, e)
                 }
             }
             return {
                 id: prodId,
-                inserido: ins
+                inserido: ins,
+                completo
             }
         }
     },
@@ -577,6 +619,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
             };
             // v14: detalhe (itens + CFOP) consultado ANTES de criar a nota
             const ignorar = cfopsEntradaIgnorados(ctx);
+            let completo = true; // v18
             let det: Record < string, unknown > | null = null;
             try {
                 det = await fetchOmieDetalhe(ctx.credenciais, ctx.configExtra, '/produtos/recebimentonfe/', 'ConsultarRecebimento', {
@@ -586,6 +629,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
             } catch (e) {
                 // com regra de exclusao ativa, sem o detalhe nao da para decidir: tenta no proximo ciclo
                 if (ignorar.size > 0) throw e;
+                completo = false;
                 console.error(`[recebimentos] Erro detalhe ${nIdReceb}:`, e)
             }
             const itensTodos = ((det?.itensRecebimento as Array < Record < string, unknown >> ) ?? []);
@@ -634,7 +678,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
             const { data: docRow } = await sb.from('documento_entrada').select('status').eq('id', docId).maybeSingle();
             if (docRow?.status === 99) return { id: docId, inserido: false };
             try {
-                if (!det) return { id: docId, inserido: true };
+                if (!det) return { id: docId, inserido: true, completo: false };
                 const totais = (det.totais as Record < string, unknown > ) ?? {};
                 if (Number(totais.vTotalProdutos ?? 0) > 0 || Number(totais.vTotalNFe ?? 0) > 0) {
                     await sb.from('documento_entrada').update({
@@ -647,7 +691,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                         .update({ tipo_entrada_id: tipoEnt.tipoId })
                         .eq('id', docId).eq('tenant_id', tId).eq('status', 0)
                         .or(`tipo_entrada_id.is.null,tipo_entrada_id.neq.${tipoEnt.tipoId}`);
-                    if (tErr) console.error(`[recebimentos] Erro tipo_entrada ${nIdReceb}:`, tErr)
+                    if (tErr) { completo = false; console.error(`[recebimentos] Erro tipo_entrada ${nIdReceb}:`, tErr) }
                 } else if (cfopsEntrada.length > 0 && tipoEnt.origem !== 'cfop') {
                     console.warn(`[recebimentos] CFOP sem mapeamento receb=${nIdReceb} cfops=${cfopsEntrada.join(',')} origem=${tipoEnt.origem}`)
                 }
@@ -671,7 +715,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                     const ic = (item.itensCabec as Record < string, unknown > ) ?? item;
                     const ia = (item.itensAjustes as Record < string, unknown > ) ?? {};
                     const prodId = await resolverProd(item);
-                    if (!prodId) continue;
+                    if (!prodId) { completo = false; continue }
                     prodMantidos.add(prodId);
                     const qtdNFe = Number(ic.nQtdeNFe ?? ic.quantidade ?? 0);
                     const valorTotal = Number(ic.vTotalItem ?? ic.valor_total ?? 0);
@@ -696,7 +740,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                         p_valor_unidade: valorUnitFinal,
                         p_valor_total: valorTotal
                     });
-                    if (itErr) console.error(`[recebimentos] Erro item receb=${nIdReceb} produto=${prodId}:`, itErr)
+                    if (itErr) { completo = false; console.error(`[recebimentos] Erro item receb=${nIdReceb} produto=${prodId}:`, itErr) }
                 }
                 // v14: nota mista ja importada antes da regra -> remove itens com CFOP excluido
                 //      (somente nota nao iniciada: status 0 e sem movimento de entrada)
@@ -708,17 +752,19 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                             if (!prodId || prodMantidos.has(prodId)) continue;
                             const { error: delErr } = await sb.from('documento_entrada_item').delete()
                                 .eq('documento_entrada_id', docId).eq('tenant_id', tId).eq('produto_id', prodId);
-                            if (delErr) console.error(`[recebimentos] Erro removendo item CFOP excluido ${nIdReceb}:`, delErr)
+                            if (delErr) { completo = false; console.error(`[recebimentos] Erro removendo item CFOP excluido ${nIdReceb}:`, delErr) }
                             else console.log(`[recebimentos] Item CFOP excluido removido receb=${nIdReceb} produto=${prodId}`)
                         }
                     }
                 }
             } catch (e) {
+                completo = false;
                 console.error(`[recebimentos] Erro itens ${nIdReceb}:`, e)
             }
             return {
                 id: docId,
-                inserido: true
+                inserido: true,
+                completo
             }
         }
     },
@@ -740,6 +786,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
             const infoAd = (reg.informacoes_adicionais as Record < string, unknown > ) ?? {};
             const cancelado = String(info.cancelado ?? 'N').toUpperCase() === 'S';
             const wmsStatus = cancelado ? 9 : 0;
+            let completo = true; // v18
             const codCliente = String(cab.codigo_cliente ?? '');
             const parceiroId = await ensureParceiro(sb, tId, eId, codCliente, ctx);
             if (!parceiroId) return {
@@ -790,7 +837,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                 if (tipoSai.tipoId && tipoSai.origem === 'cfop') {
                     const { error: tErr } = await sb.from('documento_saida').update({ tipo_pedido_id: tipoSai.tipoId })
                         .eq('id', dId).eq('tenant_id', tId).eq('status', 0).or(`tipo_pedido_id.is.null,tipo_pedido_id.neq.${tipoSai.tipoId}`);
-                    if (tErr) console.error(`[pedidos_saida] Erro tipo_saida pedido=${ce}:`, tErr)
+                    if (tErr) { completo = false; console.error(`[pedidos_saida] Erro tipo_saida pedido=${ce}:`, tErr) }
                 }
             }
             const converter = deveConverterEmbalagem(ctx);
@@ -798,7 +845,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                 const prod = (item.produto as Record < string, unknown > ) ?? item;
                 const codProd = String(prod.codigo_produto ?? '');
                 const produtoId = await ensureProduto(sb, tId, eId, codProd, ctx);
-                if (!produtoId) continue;
+                if (!produtoId) { completo = false; continue }
                 const unidade = String(prod.unidade ?? '').trim().toUpperCase();
                 const qtdOriginal = Number(prod.quantidade ?? 0);
                 const valorTotal = Number(prod.valor_total ?? 0);
@@ -825,6 +872,7 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                     p_valor_total: valorTotal
                 });
                 if (itErr) {
+                    completo = false;
                     console.error(`[sync-entidade] Erro item pedido=${ce} produto=${produtoId}:`, itErr);
                     continue
                 }
@@ -835,12 +883,13 @@ const OMIE_HANDLERS: Record < string, EntityHandler >= {
                         .eq('id', itemId)
                         .eq('tenant_id', tId)
                         .is('unidade_erp', null);
-                    if (upErr) console.error(`[sync-entidade] Erro unidade_erp item=${itemId}:`, upErr)
+                    if (upErr) { completo = false; console.error(`[sync-entidade] Erro unidade_erp item=${itemId}:`, upErr) }
                 }
             }
             return {
                 id: dId,
-                inserido: true
+                inserido: true,
+                completo
             }
         }
     }
@@ -1053,6 +1102,22 @@ Deno.serve(async (req: Request) => {
         const orcamentoMs = trava.trava ? (Number(opcTrava.orcamento_ms) > 0 ? Number(opcTrava.orcamento_ms) : 100000) : Infinity;
         const maxPaginasOpc = trava.trava && Number(opcTrava.max_paginas) > 0 ? Number(opcTrava.max_paginas) : 0;
         const maxTentOmie = trava.trava ? 3 : Infinity;
+        // v18: marca de conteúdo. Sem opção, sem configuração ou RPC indisponível = caminho de hoje.
+        const opcCfg = (trava.opcoes || {}) as Record < string, unknown > ;
+        const hashModo = opcCfg.hash_modo === 'sombra' || opcCfg.hash_modo === 'ativo' ? String(opcCfg.hash_modo) : 'atual';
+        const revalidarMin = Number(opcCfg.revalidar_min) > 0 ? Number(opcCfg.revalidar_min) : 60;
+        const entMapa = ENTIDADE_ID_MAP[entidade];
+        let hashSal = '';
+        const hashStats = {
+            iguais: 0,
+            pulados: 0,
+            alterados_ou_vencidos: 0,
+            sem_marca: 0,
+            gravados: 0,
+            divergentes: 0,
+            divergentes_ids: [] as string[],
+            falhas: 0
+        };
         try {
         const pi = Math.max((cursor_state?.pagina as number) || 1, 1);
         let fetched = 0,
@@ -1087,6 +1152,7 @@ Deno.serve(async (req: Request) => {
                 for (const g of gs ?? [])
                     if (g.codigo_erp) ctx.cacheGrupos.set(String(g.codigo_erp), g.id)
             };
+            if (hashModo !== 'atual') hashSal = await sha256Hex(HASH_VERSAO + '|' + entidade + '|' + canonico(config_extra || {}));
             let pag = pi;
             const pagLim = pi + (maxPaginasOpc || handler.maxPaginas || MAX_PAGINAS_POR_LOTE) - 1;
             do {
@@ -1095,13 +1161,75 @@ Deno.serve(async (req: Request) => {
                 }, 1, maxTentOmie);
                 totalPag = r.totalPaginas;
                 fetched += r.registros.length;
+                // v18: marcas da página (uma busca por página)
+                let marcas: Map < string, { id_interno: string; hash: string | null; em: number } > | null = null;
+                const hashDoReg = new Map < Record < string, unknown > , { extId: string; hash: string } > ();
+                let retratoAntes: Map < string, string > | null = null;
+                const limiteFresco = Date.now() - revalidarMin * 60000;
+                const ehIgual = (reg: Record < string, unknown > ): boolean => {
+                    const h = hashDoReg.get(reg);
+                    if (!marcas || !h) return false;
+                    const m = marcas.get(h.extId);
+                    return !!m && m.hash === h.hash && m.em >= limiteFresco
+                };
+                const paraGravar: Array < { id_externo: string; id_interno: string; hash: string } > = [];
+                if (hashModo !== 'atual' && entMapa && r.registros.length > 0) {
+                    try {
+                        for (const reg of r.registros) {
+                            const ex = extIdDe(handler, reg);
+                            if (ex) hashDoReg.set(reg, { extId: ex, hash: await sha256Hex(hashSal + '|' + canonico(reg)) })
+                        };
+                        const { data: mh, error: mhErr } = await sb.rpc('integracao_sync_hash_buscar', {
+                            p_tenant_id: tId,
+                            p_empresa_id: eId,
+                            p_erp_provedor_id: erp_provedor_id,
+                            p_entidade: entMapa,
+                            p_ids_externos: [...new Set([...hashDoReg.values()].map(x => x.extId))]
+                        });
+                        if (mhErr) throw mhErr;
+                        marcas = new Map();
+                        for (const m of (mh ?? []) as Array < { id_externo: string; id_interno: string; hash_conteudo: string | null; hash_em: string | null } > )
+                            marcas.set(m.id_externo, { id_interno: m.id_interno, hash: m.hash_conteudo, em: m.hash_em ? Date.parse(m.hash_em) : 0 });
+                        if (hashModo === 'sombra') {
+                            const seriaPular = [...new Set(r.registros.filter(ehIgual).map(reg => marcas!.get(hashDoReg.get(reg)!.extId)!.id_interno))];
+                            if (seriaPular.length > 0) {
+                                const { data: ra, error: raErr } = await sb.rpc('integracao_sync_digest', {
+                                    p_tenant_id: tId,
+                                    p_entidade: entMapa,
+                                    p_ids: seriaPular
+                                });
+                                if (raErr) throw raErr;
+                                retratoAntes = new Map();
+                                for (const id of seriaPular) retratoAntes.set(id, '');
+                                for (const x of (ra ?? []) as Array < { ref_id: string; marca: string } > ) retratoAntes.set(x.ref_id, x.marca)
+                            }
+                        }
+                    } catch (e) {
+                        hashStats.falhas++;
+                        console.error('[sync-entidade] marca indisponivel nesta pagina, seguindo pelo caminho de hoje:', e);
+                        marcas = null;
+                        retratoAntes = null
+                    }
+                };
                 for (const reg of r.registros) {
+                    // v18: pular o que não mudou (modo ativo)
+                    if (marcas) {
+                        const h = hashDoReg.get(reg);
+                        if (!h || !marcas.has(h.extId) || !marcas.get(h.extId)!.hash) hashStats.sem_marca++;
+                        else if (ehIgual(reg)) hashStats.iguais++;
+                        else hashStats.alterados_ou_vencidos++;
+                        if (hashModo === 'ativo' && ehIgual(reg)) {
+                            hashStats.pulados++;
+                            continue
+                        }
+                    };
                     try {
                         const {
                             id,
                             inserido
                             ,
-                            ignorado
+                            ignorado,
+                            completo
                         } = await handler.upsert(sb, tId, eId, reg, ctx);
                         if (ignorado) {
                             ignorados++;
@@ -1125,10 +1253,48 @@ Deno.serve(async (req: Request) => {
                             inseridos++
                         } else {
                             atualizados++
-                        }
+                        };
+                        // v18: marca só de registro concluído sem falha
+                        const hReg = marcas ? hashDoReg.get(reg) : undefined;
+                        if (hReg && completo !== false) paraGravar.push({ id_externo: hReg.extId, id_interno: id, hash: hReg.hash })
                     } catch (e) {
                         errors++;
                         console.error('[sync-entidade] Erro:', e)
+                    }
+                };
+                // v18: grava as marcas da página e mede a divergência do modo sombra
+                if (marcas && paraGravar.length > 0) {
+                    const { data: ng, error: gErr } = await sb.rpc('integracao_sync_hash_gravar', {
+                        p_tenant_id: tId,
+                        p_empresa_id: eId,
+                        p_erp_provedor_id: erp_provedor_id,
+                        p_entidade: entMapa,
+                        p_itens: paraGravar,
+                        p_revalidar_min: revalidarMin
+                    });
+                    if (gErr) {
+                        hashStats.falhas++;
+                        console.error('[sync-entidade] falha ao gravar marcas:', gErr.message)
+                    } else hashStats.gravados += Number(ng) || 0
+                };
+                if (retratoAntes && retratoAntes.size > 0) {
+                    const { data: rd, error: rdErr } = await sb.rpc('integracao_sync_digest', {
+                        p_tenant_id: tId,
+                        p_entidade: entMapa,
+                        p_ids: [...retratoAntes.keys()]
+                    });
+                    if (rdErr) {
+                        hashStats.falhas++;
+                        console.error('[sync-entidade] falha ao medir divergencia:', rdErr.message)
+                    } else {
+                        const depois = new Map < string, string > ();
+                        for (const x of (rd ?? []) as Array < { ref_id: string; marca: string } > ) depois.set(x.ref_id, x.marca);
+                        for (const [id, antes] of retratoAntes) {
+                            if ((depois.get(id) ?? '') !== antes) {
+                                hashStats.divergentes++;
+                                if (hashStats.divergentes_ids.length < 20) hashStats.divergentes_ids.push(id)
+                            }
+                        }
                     }
                 };
                 paginaFinal = pag;
@@ -1177,7 +1343,10 @@ Deno.serve(async (req: Request) => {
             p_erros: errors,
             p_mensagem_erro: errMsg ?? (concluido ? null : `parcial: pag ${paginaFinal}/${totalPag}`),
             p_duracao_ms: dur,
-            p_payload_amostra: ignorados > 0 ? { ignorados_cfop: ignorados } : null,
+            p_payload_amostra: (ignorados > 0 || hashModo !== 'atual') ? {
+                ...(ignorados > 0 ? { ignorados_cfop: ignorados } : {}),
+                ...(hashModo !== 'atual' ? { hash: { modo: hashModo, revalidar_min: revalidarMin, ...hashStats } } : {})
+            } : null,
             p_disparado_por: 'cron'
         });
         results.push({
@@ -1194,7 +1363,8 @@ Deno.serve(async (req: Request) => {
             errors,
             ignorados,
             duration_ms: dur,
-            error: errMsg
+            error: errMsg,
+            hash: hashModo !== 'atual' ? { modo: hashModo, ...hashStats } : undefined
         })
         } finally {
             // v17: devolve a vez mesmo com erro
