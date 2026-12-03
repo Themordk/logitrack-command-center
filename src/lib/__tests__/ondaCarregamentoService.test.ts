@@ -18,7 +18,7 @@ import {
 
 const filtros: FiltrosListaOndas = {
   empresaId: "e", status: null, dataDe: "2026-11-22", dataAte: "2026-11-22", numeroOnda: null, numeroDocumento: null,
-  numeroNf: null, tipoSaidaId: null, parceiroCodigoErp: null, vendedor: null, transportador: null, sku: null, page: 1, pageSize: 20,
+  numeroNf: null, tipoSaidaId: null, parceiroNome: null, vendedor: null, transportador: null, sku: null, page: 1, pageSize: 20,
 };
 
 describe("ondaCarregamentoService", () => {
@@ -46,6 +46,14 @@ describe("ondaCarregamentoService", () => {
     expect(rpc.mock.calls[0][0]).toBe("rpc_ondas_carregamento_lista");
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_empresa_id: "e", p_data_de: "2026-11-22", p_page: 1, p_page_size: 20 });
     expect(r[0]).toMatchObject({ total_itens: 3, total_esperado: 5, operadores: ["Ana (SEP)"], docs_sem_nf: null, qtd_sem_saldo: 2, tipo_saida_descricao: "Venda" });
+  });
+
+  it("filtro Parceiro vai como p_parceiro_nome (o código ERP antigo não é mais enviado)", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    await fetchListaOndas({ ...filtros, parceiroNome: "jose lindolfo" });
+    const args = rpc.mock.calls[0][1] as Record<string, unknown>;
+    expect(args.p_parceiro_nome).toBe("jose lindolfo");
+    expect(args).not.toHaveProperty("p_parceiro_codigo_erp");
   });
 
   it("docs_sem_nf: 0 vira número (selo só quando a RPC devolve valor)", () => {

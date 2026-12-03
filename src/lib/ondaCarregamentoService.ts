@@ -68,7 +68,8 @@ export interface FiltrosListaOndas {
   numeroDocumento: number | null;
   numeroNf: string | null;
   tipoSaidaId: string | null;
-  parceiroCodigoErp: string | null;
+  /** Razão social/fantasia (contém, sem acento) ou código ERP igual; qualquer pedido da onda. */
+  parceiroNome: string | null;
   vendedor: string | null;
   transportador: string | null;
   sku: string | null;
@@ -161,7 +162,7 @@ export async function fetchListaOndas(f: FiltrosListaOndas): Promise<OndaListaRo
     p_numero_documento: f.numeroDocumento,
     p_numero_nf: f.numeroNf,
     p_tipo_saida_id: f.tipoSaidaId,
-    p_parceiro_codigo_erp: f.parceiroCodigoErp,
+    p_parceiro_nome: f.parceiroNome,
     p_vendedor: f.vendedor,
     p_transportador: f.transportador,
     p_sku: f.sku,

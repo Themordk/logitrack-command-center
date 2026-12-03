@@ -205,7 +205,7 @@ export function MovimentoSaidaPage() {
   const [filterEntrega, setFilterEntrega] = useState<string>("");
   const [filterNumeroDocumento, setFilterNumeroDocumento] = useState("");
   const [filterTipoSaidaId, setFilterTipoSaidaId] = useState("");
-  const [filterParceiroCodigoErp, setFilterParceiroCodigoErp] = useState("");
+  const [filterParceiroNome, setFilterParceiroNome] = useState("");
   const [filterVendedor, setFilterVendedor] = useState("");
   const [filterTransportador, setFilterTransportador] = useState("");
 
@@ -213,7 +213,7 @@ export function MovimentoSaidaPage() {
   const debouncedNumeroDocumento = useDebounce(filterNumeroDocumento, 400);
   const [filterNumeroNf, setFilterNumeroNf] = useState("");
   const debouncedNumeroNf = useDebounce(filterNumeroNf, 400);
-  const debouncedParceiroCodigoErp = useDebounce(filterParceiroCodigoErp, 400);
+  const debouncedParceiroNome = useDebounce(filterParceiroNome, 400);
   const debouncedVendedor = useDebounce(filterVendedor, 400);
   const debouncedTransportador = useDebounce(filterTransportador, 400);
   const [filterSku, setFilterSku] = useState("");
@@ -276,7 +276,7 @@ export function MovimentoSaidaPage() {
   // Reset page when filters change
   useEffect(() => {
     setPage(1);
-  }, [filterStatus, debouncedOnda, filterDateFrom, filterDateTo, debouncedNumeroDocumento, debouncedNumeroNf, debouncedSku, filterTipoSaidaId, debouncedParceiroCodigoErp, debouncedVendedor, debouncedTransportador, tenantId, empresaId]);
+  }, [filterStatus, debouncedOnda, filterDateFrom, filterDateTo, debouncedNumeroDocumento, debouncedNumeroNf, debouncedSku, filterTipoSaidaId, debouncedParceiroNome, debouncedVendedor, debouncedTransportador, tenantId, empresaId]);
 
   // Tipo Saida options
   const tipoSaidaOptionsQuery = useQuery({
@@ -303,13 +303,13 @@ export function MovimentoSaidaPage() {
     numeroDocumento: debouncedNumeroDocumento ? Number(debouncedNumeroDocumento) : null,
     numeroNf: debouncedNumeroNf.trim() || null,
     tipoSaidaId: filterTipoSaidaId || null,
-    parceiroCodigoErp: debouncedParceiroCodigoErp || null,
+    parceiroNome: debouncedParceiroNome.trim() || null,
     vendedor: debouncedVendedor || null,
     transportador: debouncedTransportador || null,
     sku: debouncedSku.trim() || null,
     page,
     pageSize,
-  }), [empresaId, filterStatus, filterDateFrom, filterDateTo, debouncedOnda, debouncedNumeroDocumento, debouncedNumeroNf, filterTipoSaidaId, debouncedParceiroCodigoErp, debouncedVendedor, debouncedTransportador, debouncedSku, page]);
+  }), [empresaId, filterStatus, filterDateFrom, filterDateTo, debouncedOnda, debouncedNumeroDocumento, debouncedNumeroNf, filterTipoSaidaId, debouncedParceiroNome, debouncedVendedor, debouncedTransportador, debouncedSku, page]);
 
   const listQuery = useQuery({
     queryKey: ondasKeys.lista(tenantId, filtrosLista),
@@ -939,8 +939,17 @@ export function MovimentoSaidaPage() {
           </select>
         </div>
         <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Cód. ERP Parceiro</label>
-          <input type="text" value={filterParceiroCodigoErp} onChange={(e) => setFilterParceiroCodigoErp(e.target.value)} placeholder="Código" className={cn(inputClass, "w-28")} />
+          <label htmlFor="filtro-parceiro-onda" className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Parceiro</label>
+          <input
+            id="filtro-parceiro-onda"
+            type="text"
+            value={filterParceiroNome}
+            onChange={(e) => setFilterParceiroNome(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); }}
+            placeholder="Nome"
+            title="Razão social ou nome fantasia (parte do nome, sem diferenciar acentos) ou código ERP exato. Acha a onda por qualquer pedido dela."
+            className={cn(inputClass, "w-40")}
+          />
         </div>
         <div>
           <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Vendedor</label>
@@ -967,7 +976,9 @@ export function MovimentoSaidaPage() {
                   ? `Nenhuma onda com a NF ${debouncedNumeroNf.trim()} no período selecionado. Ajuste as datas para ampliar a busca.`
                   : debouncedSku.trim()
                     ? `Nenhuma onda com o SKU ${debouncedSku.trim()} no período selecionado. Ajuste as datas para ampliar a busca.`
-                    : "Nenhuma onda encontrada."}
+                    : debouncedParceiroNome.trim()
+                      ? `Nenhuma onda com o parceiro "${debouncedParceiroNome.trim()}" no período selecionado. Ajuste as datas para ampliar a busca.`
+                      : "Nenhuma onda encontrada."}
               </p>
             ) : (
               filteredMovimentos.map((mov) => {
