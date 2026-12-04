@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const rpc = vi.fn();
 const toastError = vi.fn();
@@ -111,5 +111,39 @@ describe("Curva ABC · filtro de saldo atual na tela", () => {
     gerar();
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(toastError.mock.calls[0][0]).toMatch(/Faixa de saldo inválida/);
+  });
+});
+
+describe("Curva ABC · lista no celular", () => {
+  const larguraOriginal = window.innerWidth;
+  const definirLargura = (w: number) =>
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: w });
+
+  beforeEach(() => {
+    rpc.mockReset();
+    definirLargura(375);
+  });
+  afterEach(() => definirLargura(larguraOriginal));
+
+  it("mostra um cartão por SKU com classe, métricas e saldo crítico em destaque", async () => {
+    rpc.mockResolvedValueOnce({
+      data: { resumo: resumo(2, 10), itens: [{ ...item, posicao: 6, sku: "611", classe: "A", saldo_atual: 0, valor_saida: 6300, qtd_saida: 20 }, { ...item, posicao: 9, sku: "700", classe: "C", saldo_atual: 3 }] },
+      error: null,
+    });
+    const { container } = render(<CurvaAbcReportPage />);
+    gerar();
+
+    const cartao = await screen.findByRole("article", { name: "SKU 611, classe A" });
+    expect(container.querySelector("table")).toBeNull();
+    expect(within(cartao).getByText("6º")).toBeInTheDocument();
+    expect(within(cartao).getByText("Qtd. saída")).toBeInTheDocument();
+    expect(within(cartao).getByText("20")).toBeInTheDocument();
+    expect(within(cartao).getByText(/R\$\s?6\.300,00/)).toBeInTheDocument();
+    expect(within(cartao).getByText("0")).toHaveClass("text-danger");
+    expect(screen.getByRole("article", { name: "SKU 700, classe C" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Ordenar por" })).toBeInTheDocument();
+    // percentuais em pt-BR e artigo certo no card da classe
+    expect(screen.getByText("80,00% da quantidade")).toBeInTheDocument();
+    expect(within(cartao).getByText(/Particip\. 10,00% · Acum\. 90,00%/)).toBeInTheDocument();
   });
 });
