@@ -17,16 +17,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Filter,
-  Search,
-  X,
-  FileX,
-  FileInput,
-  FileOutput,
-  DollarSign,
-} from "lucide-react";
+import { KpiCard, StatusPill, type Tone } from "@/components/ds";
+import { Filter, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { formatDateTime, formatDate, nowDisplay } from "@/utils/dateTime";
 import {
@@ -39,6 +32,23 @@ import {
 } from "../utils/exporters";
 
 const TODOS = "__TODOS__";
+
+/**
+ * Situação do documento (status vem de fn_relatorio_documentos_cancelados):
+ * pedido de cancelamento ainda em aberto pede atenção; cancelado/excluído é estado final, neutro.
+ */
+const STATUS_SELO: Record<number, { rotulo: string; tom: Tone }> = {
+  8: { rotulo: "Cancelamento solicitado", tom: "warning" },
+  9: { rotulo: "Cancelado", tom: "neutral" },
+  99: { rotulo: "Excluído", tom: "neutral" },
+};
+
+function SeloStatus({ status, rotulo }: { status: number; rotulo: string }) {
+  const selo = STATUS_SELO[status];
+  return <StatusPill tone={selo?.tom ?? "neutral"}>{selo?.rotulo ?? rotulo}</StatusPill>;
+}
+
+const fmtBRL = (v: number) => Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export function DocumentosCanceladosPage() {
   const { tenantId, empresaId, empresaVersion, usuarioNome } = useTenant();
@@ -83,6 +93,8 @@ export function DocumentosCanceladosPage() {
       setData(results);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       console.error(err);
       toast.error("Erro ao gerar relatório.");
@@ -97,29 +109,12 @@ export function DocumentosCanceladosPage() {
   const totalEntrada = data.filter((r) => r.tipo_documento === "ENTRADA").length;
   const totalSaida = data.filter((r) => r.tipo_documento === "SAIDA").length;
 
-  const badgeStatusCls = (status: number) =>
-    status === 8
-      ? "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30"
-      : status === 9
-        ? "bg-red-500/15 text-red-400 border border-red-500/30"
-        : "bg-gray-500/15 text-gray-400 border border-gray-500/30";
-
   const columns: ReportColumn[] = [
     {
       key: "tipo_documento",
       label: "Tipo",
       width: "90px",
-      render: (v) => (
-        <span
-          className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium inline-block ${
-            v === "ENTRADA"
-              ? "bg-blue-500/15 text-blue-400 border border-blue-500/30"
-              : "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30"
-          }`}
-        >
-          {v === "ENTRADA" ? "Entrada" : "Saída"}
-        </span>
-      ),
+      render: (v) => <StatusPill tone="neutral" dot={false}>{v === "ENTRADA" ? "Entrada" : "Saída"}</StatusPill>,
     },
     {
       key: "numero_documento",
@@ -141,7 +136,7 @@ export function DocumentosCanceladosPage() {
       width: "120px",
       align: "right",
       render: (v) => (
-        <span className="font-mono">
+        <span className="font-mono tabular-nums">
           {Number(v ?? 0).toLocaleString("pt-BR", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
@@ -164,13 +159,7 @@ export function DocumentosCanceladosPage() {
       key: "status_label",
       label: "Status",
       width: "160px",
-      render: (v, row) => (
-        <span
-          className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium inline-block ${badgeStatusCls(Number(row.status))}`}
-        >
-          {v}
-        </span>
-      ),
+      render: (v, row) => <SeloStatus status={Number(row.status)} rotulo={v} />,
     },
     {
       key: "cancelamento_solicitado_em",
@@ -242,8 +231,54 @@ export function DocumentosCanceladosPage() {
     });
   const handlePrint = () => window.print();
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as DocumentoCanceladoRow;
+    const entrada = r.tipo_documento === "ENTRADA";
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const rodape = [
+      r.cancelamento_motivo ? <span key="mot" className="font-medium text-foreground">{r.cancelamento_motivo}</span> : null,
+      r.cancelamento_solicitado_em ? `Cancelado em ${formatDateTime(r.cancelamento_solicitado_em)}` : null,
+      r.cancelamento_origem ? `Origem ${r.cancelamento_origem}` : null,
+      r.tipo_doc_descricao || null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`${entrada ? "NF" : "Pedido"} ${r.numero_documento ?? "sem número"}, ${STATUS_SELO[r.status]?.rotulo ?? r.status_label}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-body-sm font-medium">
+            {entrada ? "NF" : "Pedido"} <span className="font-mono">{r.numero_documento ?? "—"}</span>
+          </span>
+          <SeloStatus status={r.status} rotulo={r.status_label} />
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.parceiro_nome || "—"}</p>
+        <dl className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2">
+          {metrica("Valor", fmtBRL(r.valor_total))}
+          {metrica("Itens", r.qtd_itens.toLocaleString("pt-BR"))}
+          {metrica("Data doc.", r.data_documento ? formatDate(r.data_documento) : "—")}
+        </dl>
+        {rodape.length > 0 && (
+          <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+            {rodape.map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+          </p>
+        )}
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Documentos Cancelados"
         subtitle="Rastreabilidade de documentos cancelados pelo ERP"
@@ -325,68 +360,13 @@ export function DocumentosCanceladosPage() {
 
       {/* KPIs */}
       {generated && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <FileX size={16} className="text-destructive" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Total de Documentos
-                </p>
-                <p className="text-lg font-bold text-foreground">
-                  {data.length.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <DollarSign size={16} className="text-destructive" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Valor Total Cancelado
-                </p>
-                <p className="text-lg font-bold text-destructive">
-                  {totalValor.toLocaleString("pt-BR", {
-                    style: "currency",
-                    currency: "BRL",
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-yellow-500/10 flex items-center justify-center">
-                <FileInput size={16} className="text-yellow-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Docs. Entrada</p>
-                <p className="text-lg font-bold text-foreground">
-                  {totalEntrada.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                <FileOutput size={16} className="text-primary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Docs. Saída</p>
-                <p className="text-lg font-bold text-foreground">
-                  {totalSaida.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-1 gap-3 print:hidden sm:grid-cols-2">
+          <KpiCard
+            label="Documentos cancelados"
+            value={data.length.toLocaleString("pt-BR")}
+            context={`${totalEntrada.toLocaleString("pt-BR")} de entrada · ${totalSaida.toLocaleString("pt-BR")} de saída`}
+          />
+          <KpiCard label="Valor cancelado" value={fmtBRL(totalValor)} />
         </div>
       )}
 
@@ -396,6 +376,8 @@ export function DocumentosCanceladosPage() {
           data={data}
           loading={loading}
           emptyMessage="Nenhum documento cancelado encontrado no período selecionado."
+          mobileCard={cartaoMobile}
+          mobileCardHeight={160}
         />
       )}
     </div>
