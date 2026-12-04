@@ -13,7 +13,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { StatusPill, type Tone } from "@/components/ds";
+import { StatusPill } from "@/components/ds";
+import { SLA_SELO, tomDuracao, tomPercSla } from "../utils/slaExibicao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ParceiroFilter } from "../components/ParceiroFilter";
@@ -22,14 +23,6 @@ import { Filter, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTimeShort, nowDisplay } from "@/utils/dateTime";
 import { exportToExcel, exportToPdf, fmtDateTimeBR, type ExportColumn } from "../utils/exporters";
-
-/** Selo do status de SLA: um tom por significado (src/AGENTS.md). */
-const SLA_SELO: Record<StatusSla, { rotulo: string; tom: Tone }> = {
-  DENTRO: { rotulo: "Dentro SLA", tom: "success" },
-  ALERTA: { rotulo: "Alerta", tom: "warning" },
-  FORA: { rotulo: "Fora SLA", tom: "danger" },
-  EM_ANDAMENTO: { rotulo: "Em andamento", tom: "info" },
-};
 
 export function RecebimentoReportPage() {
   const { tenantId, empresaId, empresaVersion, usuarioNome } = useTenant();
@@ -131,15 +124,7 @@ export function RecebimentoReportPage() {
     return m ? <StatusPill tone={m.tom}>{m.rotulo}</StatusPill> : <span className="text-muted-foreground">{s || "—"}</span>;
   };
 
-  // % do SLA consumido: acima de 100 estourou, acima de 80 está em alerta; dentro fica neutro
-  const tomPercSla = (v: number) => (v > 100 ? "text-danger" : v > 80 ? "text-warning" : "text-foreground");
-
-  const durClass = (min: number | null, refMaxMin: number) => {
-    if (min == null) return "text-muted-foreground";
-    if (min > refMaxMin) return "text-danger font-semibold";
-    if (min > refMaxMin * 0.7) return "text-warning";
-    return "text-foreground";
-  };
+  const durClass = tomDuracao;
 
   const columns: ReportColumn[] = [
     { key: "numero_movimento", label: "Mov.", width: "70px", align: "center", render: (v) => <span className="font-mono text-foreground">#{v ?? "—"}</span> },
