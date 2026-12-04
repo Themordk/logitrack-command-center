@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatDateTimeNaive, formatDate, nowDisplay } from "@/utils/dateTime";
 import {
   exportToExcel,
@@ -65,6 +66,7 @@ export function EstoqueReportPage() {
   const [generatedAt, setGeneratedAt] = useState("");
   const [showFilters, setShowFilters] = useState(true);
   const [visualizarCaixa, setVisualizarCaixa] = useState(false);
+  const isMobile = useIsMobile();
 
   // Filter states
   const [filterSku, setFilterSku] = useState("");
@@ -223,6 +225,8 @@ export function EstoqueReportPage() {
         setAppliedFilters(filters);
         setGeneratedAt(nowDisplay());
         setGenerated(true);
+        // no celular os filtros ocupam a tela inteira: recolhe para mostrar o resultado
+        if (isMobile) setShowFilters(false);
       }
     }
   };
@@ -299,6 +303,84 @@ export function EstoqueReportPage() {
       render: (v) => formatDateTimeNaive(v),
     },
   ];
+
+  // Celular (< 768 px): um cartão por posição no lugar da linha de 14 colunas
+  const rotuloTipoEndereco = (t: string) =>
+    t === "PICKING" ? "Picking" : t === "PULMAO" ? "Pulmão" : t || "—";
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as EstoqueRow;
+    const temValidade = !!r.data_validade && r.data_validade !== "1900-01-01";
+    const qtd = (key: "quantidade_disponivel" | "quantidade_bloqueada" | "quantidade_total", label: string, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className="text-body-sm font-medium tabular-nums truncate">
+          <QtdComCaixa qtd={r[key]} fator={r.fator_caixa} modo={visualizarCaixa} className={className} />
+        </dd>
+      </div>
+    );
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku} no endereço ${r.endereco_descricao || "sem endereço"}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-mono text-body-sm font-medium">{r.endereco_descricao || "Sem endereço"}</span>
+            {r.codigo_endereco != null && (
+              <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
+                cód. {Number(r.codigo_endereco).toLocaleString("pt-BR")}
+              </span>
+            )}
+          </div>
+          {r.tipo_endereco && (
+            <span
+              className={cn(
+                "inline-flex h-6 shrink-0 items-center rounded-md border px-2 text-caption font-medium",
+                r.tipo_endereco === "PICKING" && "border-zona-picking/30 bg-zona-picking/10 text-zona-picking",
+                r.tipo_endereco === "PULMAO" && "border-zona-pulmao/30 bg-zona-pulmao/10 text-zona-pulmao",
+                r.tipo_endereco !== "PICKING" && r.tipo_endereco !== "PULMAO" && "border-border text-muted-foreground",
+              )}
+            >
+              {rotuloTipoEndereco(r.tipo_endereco)}
+            </span>
+          )}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">
+          <span className="font-mono font-medium">{r.sku}</span>
+          <span className="text-muted-foreground"> · </span>
+          {r.descricao}
+        </p>
+        <dl className="grid grid-cols-3 gap-2">
+          {qtd("quantidade_disponivel", "Disponível", cn(Number(r.quantidade_disponivel) === 0 && "text-muted-foreground"))}
+          {qtd("quantidade_bloqueada", "Bloqueado", cn(Number(r.quantidade_bloqueada) > 0 && "text-warning"))}
+          {qtd("quantidade_total", "Total", cn(Number(r.quantidade_total) === 0 && "text-muted-foreground"))}
+        </dl>
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {[
+            r.lote ? `Lote ${r.lote}` : null,
+            temValidade ? (
+              <span key="val" className={cn(r.vencido && "font-medium text-danger")}>
+                {r.vencido ? "Vencido em " : "Val. "}{formatDate(r.data_validade!)}
+              </span>
+            ) : null,
+            r.preco_custo > 0 ? fmtBRL(r.valor_total) : "Sem custo",
+            Number(r.enderecos_do_sku) > 1 ? (
+              <span key="end" className="text-warning">em {fmtInt(r.enderecos_do_sku)} endereços</span>
+            ) : null,
+            r.marca || null,
+            r.atualizado_em ? `Atualizado ${formatDateTimeNaive(r.atualizado_em)}` : null,
+          ]
+            .filter(Boolean)
+            .map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+        </p>
+      </article>
+    );
+  };
 
   const activeFilters: Record<string, string> = {};
   if (filterArmazemId) activeFilters["Armazém"] = armazens.find(a => a.id === filterArmazemId)?.descricao || filterArmazemId;
@@ -430,7 +512,7 @@ export function EstoqueReportPage() {
   const handlePrint = () => window.print();
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Posição de Estoque"
         subtitle="Relatório analítico de saldos por endereço"
@@ -573,8 +655,8 @@ export function EstoqueReportPage() {
                   />
                 </div>
               ))}
-              <div className="flex items-end lg:col-start-1">
-                <label className="flex items-center gap-2 h-8 cursor-pointer select-none">
+              <div className="col-span-2 flex items-end md:col-span-1 lg:col-start-1">
+                <label className="flex min-h-8 items-center gap-2 cursor-pointer select-none">
                   <Checkbox
                     checked={filterMultiLocalizacao}
                     onCheckedChange={(v) => setFilterMultiLocalizacao(v === true)}
@@ -582,8 +664,8 @@ export function EstoqueReportPage() {
                   <span className="text-xs">Apenas produtos com mais de uma localização</span>
                 </label>
               </div>
-              <div className="flex items-end">
-                <label className="flex items-center gap-2 h-8 cursor-pointer select-none">
+              <div className="col-span-2 flex items-end md:col-span-1">
+                <label className="flex min-h-8 items-center gap-2 cursor-pointer select-none">
                   <Checkbox
                     checked={filterApenasComSaldo}
                     onCheckedChange={(v) => setFilterApenasComSaldo(v === true)}
@@ -591,8 +673,8 @@ export function EstoqueReportPage() {
                   <span className="text-xs">Apenas posições com saldo</span>
                 </label>
               </div>
-              <div className="flex items-end">
-                <label className="flex items-center gap-2 h-8 cursor-pointer select-none">
+              <div className="col-span-2 flex items-end md:col-span-1">
+                <label className="flex min-h-8 items-center gap-2 cursor-pointer select-none">
                   <Switch checked={visualizarCaixa} onCheckedChange={setVisualizarCaixa} />
                   <span className="text-xs">Visualizar em Caixa</span>
                 </label>
@@ -618,27 +700,29 @@ export function EstoqueReportPage() {
             <div key={c.label} className="border border-border rounded-lg bg-card px-3 py-2" title={c.hint}>
               <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{c.label}</div>
               <div className={cn("text-sm font-bold tabular-nums", c.tone)}>{c.value}</div>
-              {c.sub && <div className="text-[10px] text-muted-foreground tabular-nums truncate">{c.sub}</div>}
+              {c.sub && <div className="text-[10px] text-muted-foreground tabular-nums md:truncate">{c.sub}</div>}
             </div>
           ))}
         </div>
       )}
 
       {/* Table */}
-      {generated && <ReportTable columns={columns} data={data} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={180} />
+      )}
 
       {generated && total > ESTOQUE_PAGE_SIZE && appliedFilters && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * ESTOQUE_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
             {Math.min((page + 1) * ESTOQUE_PAGE_SIZE, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0}
             onClick={() => loadPage(appliedFilters, page - 1)}>
             <ChevronLeft size={14} />
           </Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas}
             onClick={() => loadPage(appliedFilters, page + 1)}>
             <ChevronRight size={14} />
           </Button>

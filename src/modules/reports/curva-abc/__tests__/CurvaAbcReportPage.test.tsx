@@ -135,6 +135,7 @@ describe("Curva ABC · lista no celular", () => {
 
     const cartao = await screen.findByRole("article", { name: "SKU 611, classe A" });
     expect(container.querySelector("table")).toBeNull();
+    expect(screen.getByText("Mostrar")).toBeInTheDocument(); // filtros recolhidos depois de gerar
     expect(within(cartao).getByText("6º")).toBeInTheDocument();
     expect(within(cartao).getByText("Qtd. saída")).toBeInTheDocument();
     expect(within(cartao).getByText("20")).toBeInTheDocument();

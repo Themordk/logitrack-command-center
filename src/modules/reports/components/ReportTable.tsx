@@ -86,6 +86,11 @@ export function ReportTable({
 
   const hasWrap = columns.some((c) => c.wrap);
 
+  // Dados novos (outro relatório ou outra página): volta ao topo da lista
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [data]);
+
   const handleSort = (key: string) => {
     if (sortKey === key) {
       setSortDir(sortDir === "asc" ? "desc" : "asc");
