@@ -185,6 +185,14 @@ describe("ReportTable — cartões no celular (mobileCard)", () => {
     expect(textos()).toEqual(["9000002|2", "9000001|1", "9000000|0"]);
   });
 
+  it("lista curta ocupa só a própria altura; altura fixa só com rolagem virtual", () => {
+    definirLargura(375);
+    render(<ReportTable columns={columns} data={makeRows(3)} mobileCard={cartao} />);
+    const area = screen.getByTestId("report-table-scroll");
+    expect(area.className).toContain("max-h-[calc(100dvh-7rem)]");
+    expect(area.className).not.toContain("min-h-[320px]");
+  });
+
   it("lista vazia mostra a mensagem", () => {
     definirLargura(375);
     render(<ReportTable columns={columns} data={[]} mobileCard={cartao} emptyMessage="Nada aqui." />);
@@ -205,6 +213,7 @@ describe("ReportTable — cartões no celular (mobileCard)", () => {
       const n = screen.queryAllByTestId("cartao").length;
       expect(n).toBeGreaterThan(0);
       expect(n).toBeLessThan(100);
+      expect(screen.getByTestId("report-table-scroll").className).toContain("h-[calc(100dvh-7rem)]");
     } finally {
       if (original) Object.defineProperty(HTMLElement.prototype, "clientHeight", original);
       if (offsetOriginal) Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetOriginal);

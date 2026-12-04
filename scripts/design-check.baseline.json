@@ -2,7 +2,7 @@
   "gerado_em": "2026-12-04",
   "totais": {
     "cores_de_paleta": 2483,
-    "cor_fixa_em_classe": 1811,
+    "cor_fixa_em_classe": 1808,
     "texto_minusculo": 875,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
@@ -267,7 +267,6 @@
       "src/lib/recebimentoStatus.ts": 5,
       "src/modules/reports/baixo-giro/BaixoGiroReportPage.tsx": 15,
       "src/modules/reports/curva-abc/CurvaAbcReportPage.tsx": 8,
-      "src/modules/reports/entregas/EntregasMotivosReportPage.tsx": 3,
       "src/modules/reports/estoque/EstoqueReportPage.tsx": 5,
       "src/modules/reports/inventario/InventarioReportPage.tsx": 18,
       "src/modules/reports/movimentacoes/MovimentacoesReportPage.tsx": 5,
