@@ -63,7 +63,7 @@ export function ResumoNumeros({ numeros, contexto }: {
           </div>
         ))}
       </dl>
-      {contexto && <p className="text-caption text-muted-foreground">{contexto}</p>}
+      {contexto && <p className="line-clamp-2 text-caption text-muted-foreground">{contexto}</p>}
     </div>
   );
 }

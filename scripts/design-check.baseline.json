@@ -1,13 +1,13 @@
 {
   "gerado_em": "2026-12-04",
   "totais": {
-    "cores_de_paleta": 2250,
-    "cor_fixa_em_classe": 1790,
-    "texto_minusculo": 805,
+    "cores_de_paleta": 2178,
+    "cor_fixa_em_classe": 1785,
+    "texto_minusculo": 768,
     "cantos_exagerados": 90,
     "emoji_na_interface": 22,
     "efeito_decorativo": 13,
-    "titulo_solto": 44
+    "titulo_solto": 43
   },
   "por_arquivo": {
     "cores_de_paleta": {
@@ -107,7 +107,6 @@
       "src/pages/InventarioPage.tsx": 22,
       "src/pages/MontagemCargaPage.tsx": 12,
       "src/pages/MotivosOcorrenciaPage.tsx": 10,
-      "src/pages/MovimentoSaidaPage.tsx": 72,
       "src/pages/NovoInventarioPage.tsx": 8,
       "src/pages/OcorrenciaDetalhePage.tsx": 28,
       "src/pages/OcorrenciaSlaConfigPage.tsx": 12,
@@ -261,7 +260,6 @@
       "src/modules/reports/ocupacao/ocupacao.service.ts": 6,
       "src/modules/reports/validade-lote/ValidadeLoteReportPage.tsx": 17,
       "src/pages/EtiquetaTemplatesPage.tsx": 2,
-      "src/pages/MovimentoSaidaPage.tsx": 5,
       "src/pages/coletor/AbastecimentoColetaPage.tsx": 22,
       "src/pages/coletor/AbastecimentoDestinoPage.tsx": 16,
       "src/pages/coletor/AbastecimentoListPage.tsx": 40,
@@ -364,7 +362,6 @@
       "src/components/impressao/FilaImpressaoTab.tsx": 5,
       "src/components/impressao/ImpressorasTab.tsx": 1,
       "src/components/integracao/IntegracaoDocumentoStatus.tsx": 3,
-      "src/components/movimentos/ChipPendenciaPicking.tsx": 1,
       "src/components/movimentos/ErpStatusBadge.tsx": 1,
       "src/components/movimentos/OperadoresAtribuidos.tsx": 4,
       "src/components/movimentos/SeletorConvocados.tsx": 3,
@@ -428,7 +425,6 @@
       "src/pages/InventarioItensPage.tsx": 9,
       "src/pages/InventarioPage.tsx": 6,
       "src/pages/MontagemCargaPage.tsx": 7,
-      "src/pages/MovimentoSaidaPage.tsx": 36,
       "src/pages/NovoInventarioPage.tsx": 9,
       "src/pages/OcorrenciaDetalhePage.tsx": 23,
       "src/pages/OcorrenciaSlaConfigPage.tsx": 1,
@@ -625,7 +621,6 @@
       "src/pages/InventarioPage.tsx": 1,
       "src/pages/LoginPage.tsx": 1,
       "src/pages/MontagemCargaPage.tsx": 1,
-      "src/pages/MovimentoSaidaPage.tsx": 1,
       "src/pages/NotFound.tsx": 1,
       "src/pages/NovoInventarioPage.tsx": 1,
       "src/pages/OcorrenciaDetalhePage.tsx": 1,

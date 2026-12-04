@@ -23,8 +23,11 @@ import { LiberarArmazenagemModal } from "@/components/movimento-entrada/LiberarA
 import { LiberarErroTransporteModal } from "@/components/movimento-entrada/LiberarErroTransporteModal";
 import { CancelarExcluirDocumentoDialog } from "@/components/movimento-entrada/CancelarExcluirDocumentoDialog";
 import {
-  ArmazenagensEntradaAba, CarregandoAba, ConferenciasEntradaAba, ErroAbaDetalhe, InformacoesEntradaAba, ItensEntradaAba, PainelItemEntrada,
+  ArmazenagensEntradaAba, ConferenciasEntradaAba, InformacoesEntradaAba, ItensEntradaAba, PainelItemEntrada,
 } from "@/components/movimento-entrada/DetalheAbasEntrada";
+import { CarregandoAba, ErroAbaDetalhe as ErroAbaBase } from "@/components/movimentos/EstadosAba";
+
+const ErroAbaDetalhe = (p: { erro: unknown; onTentar: () => void }) => <ErroAbaBase {...p} contexto="movimento-entrada-detalhe" />;
 import { parseError } from "@/lib/errorMapper";
 import { ErpStatusBadge, atendeFiltroErp, OPCOES_FILTRO_ERP, type FiltroErp } from "@/components/movimentos/ErpStatusBadge";
 import { useTenantHasErp } from "@/hooks/useTenantHasErp";

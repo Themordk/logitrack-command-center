@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Eye, RefreshCw, Search, Unlink } from "lucide-react";
+import { AlertTriangle, Eye, Search, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState, PAINEL_CELULAR, StatusPill } from "@/components/ds";
 import { ChipsFiltro, ListaCartoes } from "@/components/movimentos/celular";
@@ -14,7 +13,7 @@ import { IntegracaoDocumentoStatus } from "@/components/integracao/IntegracaoDoc
 import { DocumentosRemovidosBloco } from "@/components/movimentos/DocumentosRemovidosBloco";
 import { ErpStatusBadge, erpBadgeApplies } from "@/components/movimentos/ErpStatusBadge";
 import { useTableSort } from "@/hooks/useTableSort";
-import { parseError } from "@/lib/errorMapper";
+import { CarregandoAba } from "@/components/movimentos/EstadosAba";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime } from "@/utils/dateTime";
 import type {
@@ -49,31 +48,6 @@ const TD = "px-3 py-2 text-body-sm text-foreground";
 const LINHA = "border-b border-border/60 transition-colors hover:bg-muted/50";
 
 const mesmaSku = (a: string | null | undefined, alvo: string) => !!alvo && (a ?? "").trim().toLowerCase() === alvo;
-
-/* ─────────────────────────── Estados da aba ─────────────────────────── */
-
-export function CarregandoAba({ cartoes }: { cartoes: boolean }) {
-  return (
-    <div className="space-y-2 p-3" aria-busy="true" aria-label="Carregando">
-      {Array.from({ length: cartoes ? 4 : 6 }).map((_, i) => <Skeleton key={i} className={cartoes ? "h-28 w-full" : "h-9 w-full"} />)}
-    </div>
-  );
-}
-
-/** Erro ao carregar uma aba do detalhe: mensagem do errorMapper + tentar de novo. */
-export function ErroAbaDetalhe({ erro, onTentar }: { erro: unknown; onTentar: () => void }) {
-  const parsed = parseError(erro, "movimento-entrada-detalhe");
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-      <AlertTriangle className="h-5 w-5 text-warning" aria-hidden="true" />
-      <p className="text-body-sm text-foreground">{parsed.title}</p>
-      {parsed.instruction && <p className="text-caption text-muted-foreground">{parsed.instruction}</p>}
-      <Button variant="outline" size="sm" onClick={onTentar} className="mt-1">
-        <RefreshCw aria-hidden="true" /> Tentar de novo
-      </Button>
-    </div>
-  );
-}
 
 /* ─────────────────────────── Itens ─────────────────────────── */
 

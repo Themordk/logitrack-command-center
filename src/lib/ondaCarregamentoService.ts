@@ -106,6 +106,52 @@ export interface ItensDetalheOnda {
   contagens: { separacao: number; conferencia: number; documentos: number };
 }
 
+/** Linha da aba Separação (vw_movimento_saida_separacao_detalhe). */
+export interface SeparacaoOnda {
+  tarefa_execucao_id: string;
+  sku: string | null;
+  descricao: string | null;
+  operador: string | null;
+  codigo_hu: string | null;
+  lote: string | null;
+  validade: string | null;
+  quantidade_executada: number;
+  iniciado_em: string | null;
+  concluido_em: string | null;
+  status: string | null;
+  auto_separacao: boolean | null;
+}
+
+/** Linha da aba Conferência (vw_movimento_saida_conferencia_detalhe; sem id próprio). */
+export interface ConferenciaOnda {
+  sku: string | null;
+  descricao_sku: string | null;
+  quantidade_executada: number;
+  lote: string | null;
+  validade: string | null;
+  codigo_hu: string | null;
+  login: string | null;
+  endereco: string | null;
+  iniciado_em: string | null;
+  concluido_em: string | null;
+}
+
+/** Pedido vinculado (vw_movimento_saida_docs_vinculados + integração por pedido). */
+export interface DocumentoOnda {
+  documento_saida_id: string | null;
+  ordem: number | null;
+  numero_pedido: number | string | null;
+  data_emissao: string | null;
+  valor_pedido: number | null;
+  parceiro: string | null;
+  numero_nf: string | number | null;
+  serie_nf: string | number | null;
+  nf_situacao: string | null;
+  chave_nfe: string | null;
+  vendedor: string | null;
+  integracao?: import("@/lib/integracaoStatus").IntegracaoDocumento | null;
+}
+
 // Linhas das views de separação/conferência/documentos: mesmas colunas de antes (select *).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type LinhaView = Record<string, any>;
@@ -204,9 +250,12 @@ async function fetchSecaoView(movimentoId: string, secao: Exclude<SecaoDetalheOn
   return r?.[campo] ?? [];
 }
 
-export const fetchSeparacaoDetalheOnda = (id: string) => fetchSecaoView(id, "separacao", "separacao");
-export const fetchConferenciaDetalheOnda = (id: string) => fetchSecaoView(id, "conferencia", "conferencia");
-export const fetchDocumentosDetalheOnda = (id: string) => fetchSecaoView(id, "informacoes", "documentos");
+export const fetchSeparacaoDetalheOnda = async (id: string): Promise<SeparacaoOnda[]> =>
+  (await fetchSecaoView(id, "separacao", "separacao")).map((r) => ({ ...r, quantidade_executada: num(r.quantidade_executada) }) as SeparacaoOnda);
+export const fetchConferenciaDetalheOnda = async (id: string): Promise<ConferenciaOnda[]> =>
+  (await fetchSecaoView(id, "conferencia", "conferencia")).map((r) => ({ ...r, quantidade_executada: num(r.quantidade_executada) }) as ConferenciaOnda);
+export const fetchDocumentosDetalheOnda = async (id: string): Promise<DocumentoOnda[]> =>
+  (await fetchSecaoView(id, "informacoes", "documentos")) as DocumentoOnda[];
 
 /* ---------------------------------------------------------------- cache */
 
