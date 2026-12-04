@@ -179,7 +179,11 @@ export function ReportTable({
         <div
           ref={scrollRef}
           data-testid="report-table-scroll"
-          className="h-[calc(100dvh-7rem)] min-h-[320px] overflow-y-auto overscroll-contain"
+          className={cn(
+            "overflow-y-auto overscroll-contain",
+            // a rolagem virtual precisa de altura fixa; lista curta ocupa só o que tem
+            virtualize ? "h-[calc(100dvh-7rem)] min-h-[320px]" : "max-h-[calc(100dvh-7rem)]",
+          )}
         >
           {sorted.length === 0 ? (
             <div className="rounded-lg border border-border py-12 text-center text-body-sm text-muted-foreground">

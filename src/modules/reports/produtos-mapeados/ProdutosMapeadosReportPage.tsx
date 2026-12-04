@@ -8,6 +8,7 @@ import {
   fetchProdutosMapeadosPage,
   fetchProdutosMapeadosAll,
   PRODUTOS_MAPEADOS_PAGE_SIZE,
+  rotuloTipoPicking,
   type ProdutosMapeadosFilter,
   type ProdutosMapeadoRow,
   type ProdutosMapeadosResumo,
@@ -15,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ds";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft, ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
@@ -111,6 +113,8 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
       setAppliedFilters(filters);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     }
   };
 
@@ -127,15 +131,15 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
 
   const columns: ReportColumn[] = [
     { key: "sku", label: "SKU", width: "110px", render: (v) => <span className="font-mono text-foreground">{v}</span> },
-    { key: "referencia", label: "Referência", width: "120px", render: (v) => <span className="font-mono text-[10px]">{v || "—"}</span> },
+    { key: "referencia", label: "Referência", width: "120px", render: (v) => <span className="font-mono text-caption">{v || "—"}</span> },
     colDescricaoProduto(),
     { key: "marca", label: "Marca", width: "110px", render: (v) => v || "—" },
     colTextoLongo({ key: "parceiro_nome", label: "Parceiro", minWidth: 180, maxWidth: 260 }),
-    { key: "endereco_descricao", label: "Endereço Picking", width: "150px", render: (v) => <span className="font-mono text-[10px]">{v || "—"}</span> },
+    { key: "endereco_descricao", label: "Endereço Picking", width: "150px", render: (v) => <span className="font-mono text-caption">{v || "—"}</span> },
     {
       key: "skus_no_endereco", label: "SKUs no End.", width: "90px", align: "center",
       render: (v) => (
-        <span className={cn(v > 1 ? "font-semibold text-[hsl(var(--status-busy))]" : "text-muted-foreground")}
+        <span className={cn("tabular-nums", v > 1 ? "font-semibold text-warning" : "text-muted-foreground")}
           title={v > 1 ? "Endereço compartilhado por mais de um SKU" : undefined}>
           {Number(v).toLocaleString("pt-BR")}
         </span>
@@ -143,7 +147,7 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
     },
     { key: "est_minimo", label: "Est. Mínimo", width: "100px", align: "right", render: (v) => Number(v).toLocaleString("pt-BR") },
     { key: "est_maximo", label: "Est. Máximo", width: "100px", align: "right", render: (v) => Number(v).toLocaleString("pt-BR") },
-    { key: "tipo_picking", label: "Tipo", width: "100px", render: (v) => v || "—" },
+    { key: "tipo_picking", label: "Tipo", width: "100px", render: (v) => rotuloTipoPicking(v) || "—" },
     { key: "mapeado_em", label: "Mapeado em", width: "120px", render: (v) => (v ? formatDateTime(v) : semAuditoria) },
     { key: "mapeado_por", label: "Mapeado por", width: "140px", render: (v) => (v ? <span className="truncate">{v}</span> : semAuditoria) },
   ];
@@ -231,7 +235,7 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
       label: "End. compartilhados",
       value: fmtInt(resumo.qtd_enderecos_compartilhados),
       sub: `${fmtInt(resumo.qtd_mapeamentos_compartilhados)} mapeamentos · ${pct(resumo.qtd_enderecos_compartilhados, resumo.qtd_enderecos)} dos end.`,
-      tone: resumo.qtd_enderecos_compartilhados > 0 ? "text-[hsl(var(--status-busy))]" : "text-foreground",
+      tone: resumo.qtd_enderecos_compartilhados > 0 ? "text-warning" : "text-foreground",
       hint: "Endereços de picking com mais de um SKU mapeado (considera todos os mapeamentos ativos do armazém)",
     },
     {
@@ -249,8 +253,62 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
     },
   ] : [];
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as ProdutosMapeadoRow;
+    const tipo = rotuloTipoPicking(r.tipo_picking);
+    const compartilhado = r.skus_no_endereco > 1;
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const rodape: React.ReactNode[] = [
+      compartilhado ? (
+        <span key="comp" className="font-medium text-warning">
+          {fmtInt(r.skus_no_endereco)} SKUs no endereço
+        </span>
+      ) : null,
+      // autoria primeiro: é o dado próprio deste relatório; o resto pode ser cortado no fim da 2ª linha
+      r.mapeado_em
+        ? `Mapeado em ${formatDateTime(r.mapeado_em)}${r.mapeado_por ? ` por ${r.mapeado_por}` : ""}`
+        : "Sem registro do mapeamento",
+      r.parceiro_nome || null,
+      r.marca || null,
+      r.referencia ? `Ref. ${r.referencia}` : null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku}, ${r.endereco_descricao || "sem endereço"}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate font-mono text-body-sm font-medium">{r.sku}</span>
+          {tipo && <StatusPill tone="neutral">{tipo}</StatusPill>}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+          {metrica(
+            "Endereço",
+            <span className="font-mono" title={r.endereco_descricao || undefined}>{r.endereco_descricao || "—"}</span>,
+          )}
+          {metrica("Est. mínimo", fmtInt(r.est_minimo))}
+          {metrica("Est. máximo", fmtInt(r.est_maximo))}
+        </dl>
+        <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+          {rodape.map((parte, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {parte}
+            </span>
+          ))}
+        </p>
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Produtos Mapeados em Picking"
         subtitle="Produtos com endereço de picking cadastrado e ativo"
@@ -330,7 +388,7 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
               </div>
             </div>
             {(filterDataInicio || filterDataFim) && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 Mapeamentos anteriores ao registro de auditoria não têm data nem usuário e ficam fora quando há filtro de data.
               </p>
             )}
@@ -366,20 +424,22 @@ export function ProdutosMapeadosReportPage({ onNavigate }: { onNavigate?: (p: st
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={170} />
+      )}
 
       {generated && total > PRODUTOS_MAPEADOS_PAGE_SIZE && appliedFilters && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * PRODUTOS_MAPEADOS_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
             {Math.min((page + 1) * PRODUTOS_MAPEADOS_PAGE_SIZE, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0}
             onClick={() => loadPage(appliedFilters, page - 1)}>
             <ChevronLeft size={14} />
           </Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas}
             onClick={() => loadPage(appliedFilters, page + 1)}>
             <ChevronRight size={14} />
           </Button>

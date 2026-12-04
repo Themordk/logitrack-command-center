@@ -129,3 +129,15 @@ describe("produtosMapeados.service", () => {
     expect(rows[6874].picking_id).toBe("6874");
   });
 });
+
+describe("rotuloTipoPicking", () => {
+  it("traduz o enum para caixa de frase e passa valores desconhecidos", async () => {
+    const { rotuloTipoPicking } = await import("../produtosMapeados.service");
+    expect(rotuloTipoPicking("FRACIONADO")).toBe("Fracionado");
+    expect(rotuloTipoPicking("MASTER")).toBe("Master");
+    expect(rotuloTipoPicking("PDV")).toBe("PDV");
+    expect(rotuloTipoPicking("OUTRO")).toBe("OUTRO");
+    expect(rotuloTipoPicking("")).toBe("");
+    expect(rotuloTipoPicking(null)).toBe("");
+  });
+});

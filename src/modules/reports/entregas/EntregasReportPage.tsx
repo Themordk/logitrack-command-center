@@ -6,6 +6,7 @@ import { colTextoLongo } from "../components/reportColumns";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { StatusPill, type Tone } from "@/components/ds";
 import { ArrowLeft, ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -29,12 +30,24 @@ import { filtrosIniciais, rotuloOpcao, useOpcoesFiltroEntregas } from "./filtros
 const OPCOES_RESULTADO = (Object.keys(ROTULO_RESULTADO) as ResultadoEntregaRelatorio[])
   .map((value) => ({ value, label: ROTULO_RESULTADO[value] }));
 
-const TOM_RESULTADO: Record<ResultadoEntregaRelatorio, string> = {
-  ENTREGUE: "bg-[hsl(var(--status-free))]/15 text-[hsl(var(--status-free))]",
-  NAO_ENTREGUE: "bg-destructive/15 text-destructive",
-  PENDENTE: "bg-[hsl(var(--status-busy))]/15 text-[hsl(var(--status-busy))]",
-  NAO_VISITADA: "bg-muted text-muted-foreground",
+/** Um tom por significado (src/AGENTS.md); tentativa estornada perde a cor e fica neutra. */
+const TOM_RESULTADO: Record<ResultadoEntregaRelatorio, Tone> = {
+  ENTREGUE: "success",
+  NAO_ENTREGUE: "danger",
+  PENDENTE: "info",
+  NAO_VISITADA: "neutral",
 };
+
+function SeloResultado({ r }: { r: EntregaTentativaRow }) {
+  return (
+    <StatusPill
+      tone={r.estornada ? "neutral" : TOM_RESULTADO[r.resultado] ?? "neutral"}
+      title={r.estornada ? `Estornada${r.motivo_estorno ? `: ${r.motivo_estorno}` : ""}` : undefined}
+    >
+      {textoResultado(r)}
+    </StatusPill>
+  );
+}
 
 export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
   const { tenantId, empresaId, empresaVersion, usuarioNome } = useTenant();
@@ -91,7 +104,11 @@ export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) =>
       motivo_id: motivoId || undefined,
       incluir_estornadas: incluirEstornadas,
     };
-    if (await loadPage(f, 0)) { setAplicado(f); setGeneratedAt(nowDisplay()); setGenerated(true); }
+    if (await loadPage(f, 0)) {
+      setAplicado(f); setGeneratedAt(nowDisplay()); setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
+    }
   };
 
   const handleClear = () => { setBase(filtrosIniciais()); setResultado(""); setMotivoId(""); setIncluirEstornadas(false); };
@@ -101,12 +118,7 @@ export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) =>
     { key: "data_evento", label: "Data/hora", width: "120px", render: (v) => formatDateTime(v) },
     {
       key: "resultado", label: "Resultado", width: "130px",
-      render: (_v, r: EntregaTentativaRow) => (
-        <span className={cn("inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold", TOM_RESULTADO[r.resultado], r.estornada && "line-through opacity-70")}
-          title={r.estornada ? `Estornada${r.motivo_estorno ? `: ${r.motivo_estorno}` : ""}` : undefined}>
-          {textoResultado(r)}
-        </span>
-      ),
+      render: (_v, r: EntregaTentativaRow) => <SeloResultado r={r} />,
     },
     { key: "numero_carga", label: "Carga", width: "70px", render: (v) => <span className="font-mono">{v}</span> },
     { key: "numero_saida", label: "Saída", width: "55px", align: "center", render: (v) => `${v}ª` },
@@ -188,15 +200,66 @@ export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) =>
   const fmt = (v: number) => v.toLocaleString("pt-BR");
   const cards = resumo ? [
     { label: "Tentativas", value: fmt(resumo.tentativas), sub: `${fmt(resumo.pedidos)} pedidos`, tone: "text-foreground" },
-    { label: "Entregues", value: fmt(resumo.entregues), sub: `${pctTexto(resumo.entregues, resumo.tentativas)} das tentativas`, tone: "text-[hsl(var(--status-free))]" },
-    { label: "Não entregues", value: fmt(resumo.nao_entregues), sub: `${pctTexto(resumo.nao_entregues, resumo.tentativas)} das tentativas`, tone: resumo.nao_entregues > 0 ? "text-destructive" : "text-foreground" },
+    { label: "Entregues", value: fmt(resumo.entregues), sub: `${pctTexto(resumo.entregues, resumo.tentativas)} das tentativas`, tone: "text-foreground" },
+    { label: "Não entregues", value: fmt(resumo.nao_entregues), sub: `${pctTexto(resumo.nao_entregues, resumo.tentativas)} das tentativas`, tone: resumo.nao_entregues > 0 ? "text-danger" : "text-foreground" },
     { label: "1ª tentativa", value: pctTexto(resumo.entregues_primeira, resumo.pedidos_entregues), sub: `${fmt(resumo.entregues_primeira)} de ${fmt(resumo.pedidos_entregues)} entregues`, tone: "text-foreground", hint: "Pedidos entregues já na primeira tentativa" },
-    { label: "Pendentes / não visitadas", value: `${fmt(resumo.pendentes)} / ${fmt(resumo.nao_visitadas)}`, sub: "em rota · saída cancelada", tone: "text-[hsl(var(--status-busy))]", hint: "Paradas sem tentativa: ainda em rota, ou de saída cancelada/encerrada sem passar no cliente" },
+    { label: "Pendentes / não visitadas", value: `${fmt(resumo.pendentes)} / ${fmt(resumo.nao_visitadas)}`, sub: "em rota · saída cancelada", tone: resumo.pendentes + resumo.nao_visitadas > 0 ? "text-warning" : "text-foreground", hint: "Paradas sem tentativa: ainda em rota, ou de saída cancelada/encerrada sem passar no cliente" },
     { label: "Com ressalva", value: fmt(resumo.com_ressalva), sub: `${fmt(resumo.fora_de_ordem)} fora de ordem${resumo.estornadas ? ` · ${fmt(resumo.estornadas)} estornadas` : ""}`, tone: "text-foreground" },
   ] : [];
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as EntregaTentativaRow;
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const local = [r.bairro, r.cidade].filter(Boolean).join(", ");
+    // o que explica o resultado vem primeiro; o resto pode ser cortado no fim da 2ª linha
+    const rodape: React.ReactNode[] = [
+      r.motivo ? <span key="mot" className="font-medium text-foreground">{r.motivo}</span> : null,
+      r.fora_de_ordem ? <span key="ord" className="font-medium text-warning">Fora de ordem</span> : null,
+      r.ressalvas ? `Ressalva: ${r.ressalvas}` : null,
+      r.entregador || null,
+      <span key="carga">
+        Carga <span className="font-mono">{r.numero_carga}</span> · {r.numero_saida}ª saída · parada {r.sequencia_parada}
+      </span>,
+      r.veiculo || null,
+      local || null,
+      r.recebedor_nome ? `Recebido por ${r.recebedor_nome}` : null,
+      r.tipo_linha === "TENTATIVA" && !r.tem_foto ? "Sem foto" : null,
+      r.estornada ? `Estornada por ${r.estornada_por ?? "—"} em ${formatDateTime(r.estornada_em)}` : null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`Pedido ${r.numero_pedido || "sem número"}, ${textoResultado(r)}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-body-sm font-medium tabular-nums">{formatDateTime(r.data_evento)}</span>
+          <SeloResultado r={r} />
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.cliente || "—"}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Pedido", <span className="font-mono">{r.numero_pedido || "—"}</span>)}
+          {metrica("NF", <span className="font-mono">{r.numero_nf || "—"}</span>)}
+          {metrica("Tentativa", r.numero_tentativa ? `${r.numero_tentativa}ª` : "—", r.numero_tentativa ? undefined : "text-muted-foreground")}
+        </dl>
+        <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+          {rodape.map((parte, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {parte}
+            </span>
+          ))}
+        </p>
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Saídas e Tentativas de Entrega"
         subtitle="Todas as tentativas na porta do cliente, deram certo ou não, e as paradas que ficaram sem visita"
@@ -229,7 +292,7 @@ export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) =>
                 </div>
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               Cada registro na porta do cliente é uma linha e nunca é apagado. Estornos ficam marcados; reentregas aparecem como 2ª, 3ª tentativa.
             </p>
             <div className="flex items-center gap-2">
@@ -253,16 +316,18 @@ export function EntregasReportPage({ onNavigate }: { onNavigate?: (p: string) =>
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={170} />
+      )}
 
       {generated && total > ENTREGAS_PAGE_SIZE && aplicado && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * ENTREGAS_PAGE_SIZE + 1).toLocaleString("pt-BR")}–{Math.min((page + 1) * ENTREGAS_PAGE_SIZE, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0} onClick={() => loadPage(aplicado, page - 1)}><ChevronLeft size={14} /></Button>
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0} onClick={() => loadPage(aplicado, page - 1)}><ChevronLeft size={14} /></Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas} onClick={() => loadPage(aplicado, page + 1)}><ChevronRight size={14} /></Button>
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas} onClick={() => loadPage(aplicado, page + 1)}><ChevronRight size={14} /></Button>
         </div>
       )}
     </div>
