@@ -177,7 +177,7 @@ export function MovimentoEntradaPage() {
   const [filterTipoEntradaId, setFilterTipoEntradaId] = useState("");
   const [filterPlacaVeiculo, setFilterPlacaVeiculo] = useState("");
   const [filterBoxId, setFilterBoxId] = useState("");
-  const [filterParceiroCodigoErp, setFilterParceiroCodigoErp] = useState("");
+  const [filterParceiro, setFilterParceiro] = useState("");
   const [filterDateFrom, setFilterDateFrom] = useState(hojeLocal);
   const [filterDateTo, setFilterDateTo] = useState(hojeLocal);
   const [page, setPage] = useState(1);
@@ -237,12 +237,12 @@ export function MovimentoEntradaPage() {
   }, [itemTab, selectedMov]);
 
   const debouncedPlaca = useDebounce(filterPlacaVeiculo, 400);
-  const debouncedParceiroErp = useDebounce(filterParceiroCodigoErp, 400);
+  const debouncedParceiro = useDebounce(filterParceiro, 400);
 
   // Volta à 1ª página quando um filtro muda
   useEffect(() => {
     setPage(1);
-  }, [debouncedNumero, debouncedDocumento, debouncedSku, debouncedPlaca, debouncedParceiroErp, filterStatus, filterTipoEntradaId, filterBoxId, filterDateFrom, filterDateTo, tenantId, empresaId, armazemId]);
+  }, [debouncedNumero, debouncedDocumento, debouncedSku, debouncedPlaca, debouncedParceiro, filterStatus, filterTipoEntradaId, filterBoxId, filterDateFrom, filterDateTo, tenantId, empresaId, armazemId]);
 
   // Tipos de entrada e boxes para filtros
   const tiposEntradaQuery = useQuery({
@@ -277,7 +277,7 @@ export function MovimentoEntradaPage() {
   const listQuery = useQuery({
     queryKey: [
       "movimentos-entrada-rpc", tenantId, empresaId, armazemId, filterStatus, filterTipoEntradaId, filterBoxId, filterDateFrom, filterDateTo,
-      debouncedNumero, debouncedDocumento, debouncedSku, debouncedPlaca, debouncedParceiroErp, page,
+      debouncedNumero, debouncedDocumento, debouncedSku, debouncedPlaca, debouncedParceiro, page,
     ],
     queryFn: async () => {
       const { data, error } = await (supabase as any).rpc("listar_movimentos_entrada", {
@@ -291,10 +291,12 @@ export function MovimentoEntradaPage() {
         p_tipo_entrada_id: filterTipoEntradaId || null,
         p_placa_veiculo: debouncedPlaca ? debouncedPlaca.toUpperCase() : null,
         p_box_id: filterBoxId || null,
-        p_parceiro_codigo_erp: debouncedParceiroErp || null,
         p_sku: debouncedSku.trim() || null,
         p_page: page,
         p_page_size: pageSize,
+        // Razão social/fantasia contém ou código ERP igual, em qualquer NF do movimento
+        // (decidido em listar_movimentos_entrada). Só vai quando preenchido.
+        ...(debouncedParceiro.trim() ? { p_parceiro_nome: debouncedParceiro.trim() } : {}),
       });
       if (error) throw error;
       return (data || []) as MovimentoEntradaListItem[];
@@ -588,11 +590,11 @@ export function MovimentoEntradaPage() {
   };
 
   const hoje = hojeLocal();
-  const qtdFiltros = [filterNumero, filterDocumento, filterSku, filterTipoEntradaId, filterBoxId, filterPlacaVeiculo, filterParceiroCodigoErp, filterErp]
+  const qtdFiltros = [filterNumero, filterDocumento, filterSku, filterTipoEntradaId, filterBoxId, filterPlacaVeiculo, filterParceiro, filterErp]
     .filter((v) => !!v).length + (filterDateFrom !== hoje || filterDateTo !== hoje ? 1 : 0);
   const limparFiltros = () => {
     setFilterNumero(""); setFilterDocumento(""); setFilterSku(""); setFilterTipoEntradaId(""); setFilterBoxId("");
-    setFilterPlacaVeiculo(""); setFilterParceiroCodigoErp(""); setFilterErp(""); setFilterStatus("");
+    setFilterPlacaVeiculo(""); setFilterParceiro(""); setFilterErp(""); setFilterStatus("");
     setFilterDateFrom(hoje); setFilterDateTo(hoje);
   };
 
@@ -698,8 +700,10 @@ export function MovimentoEntradaPage() {
       <CampoDocumento label="Placa" htmlFor="mov-placa" className="md:w-28">
         <input id="mov-placa" type="text" value={filterPlacaVeiculo} onChange={(e) => setFilterPlacaVeiculo(e.target.value.toUpperCase())} placeholder="ABC1D23" className={cn(CAMPO_FILTRO, "font-mono")} />
       </CampoDocumento>
-      <CampoDocumento label="Cód. ERP do parceiro" htmlFor="mov-parceiro-erp" className="col-span-2 md:w-40">
-        <input id="mov-parceiro-erp" type="text" value={filterParceiroCodigoErp} onChange={(e) => setFilterParceiroCodigoErp(e.target.value)} placeholder="Código" className={CAMPO_FILTRO} />
+      <CampoDocumento label="Parceiro" htmlFor="mov-parceiro" className="col-span-2 md:w-56">
+        <input id="mov-parceiro" type="text" value={filterParceiro} onChange={(e) => setFilterParceiro(e.target.value)} placeholder="Nome ou código ERP"
+          title="Razão social ou nome fantasia (parte do nome, sem diferenciar acentos) ou código ERP exato. Acha o movimento por qualquer NF dele."
+          className={CAMPO_FILTRO} />
       </CampoDocumento>
     </>
   );
@@ -709,6 +713,8 @@ export function MovimentoEntradaPage() {
       title="Nenhum movimento encontrado"
       description={debouncedSku.trim()
         ? `Nenhum movimento com o SKU ${debouncedSku.trim()} no período. Amplie as datas para buscar mais.`
+        : debouncedParceiro.trim()
+          ? `Nenhum movimento com o parceiro "${debouncedParceiro.trim()}" no período. Amplie as datas para buscar mais.`
         : "Os movimentos aparecem quando documentos de entrada geram um movimento no período escolhido."}
     />
   );

@@ -86,6 +86,15 @@ describe("Movimento de entrada · celular", () => {
     expect(container.querySelector("table")).toBeNull();
     expect(screen.queryByLabelText("Nº do movimento")).toBeNull();
 
+    // Sem parceiro digitado o parâmetro novo nem vai (o banco antigo continua atendendo)
+    expect(rpc.mock.calls.find(([fn]) => fn === "listar_movimentos_entrada")![1]).not.toHaveProperty("p_parceiro_nome");
+    fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    fireEvent.change(screen.getByLabelText("Parceiro"), { target: { value: "  pneus maxzez " } });
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("listar_movimentos_entrada", expect.objectContaining({ p_parceiro_nome: "pneus maxzez" })));
+    expect(rpc.mock.calls.some(([, a]) => "p_parceiro_codigo_erp" in (a as object))).toBe(false);
+    fireEvent.change(screen.getByLabelText("Parceiro"), { target: { value: "" } });
+
     fireEvent.click(screen.getByRole("button", { name: "Divergência" }));
     await waitFor(() =>
       expect(rpc).toHaveBeenCalledWith("listar_movimentos_entrada", expect.objectContaining({ p_status: "DIVERGENCIA" })));
