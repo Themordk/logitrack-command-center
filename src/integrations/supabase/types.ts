@@ -14680,6 +14680,8 @@ export type Database = {
           p_limite_a?: number
           p_limite_b?: number
           p_marca?: string
+          p_saldo_max?: number
+          p_saldo_min?: number
           p_sku?: string
           p_subgrupo_id?: string
           p_tenant_id: string
