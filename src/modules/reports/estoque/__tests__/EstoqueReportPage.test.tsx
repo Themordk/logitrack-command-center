@@ -118,12 +118,22 @@ describe("Posição de Estoque · desktop", () => {
   });
   afterEach(() => definirLargura(larguraOriginal));
 
-  it("continua com a tabela e mantém os filtros abertos", async () => {
+  it("continua com a tabela e também recolhe os filtros depois de gerar", async () => {
     fetchPage.mockResolvedValueOnce({ rows: linhas, resumo: resumo(2) });
     const { container } = render(<EstoqueReportPage />);
     gerar();
     await waitFor(() => expect(container.querySelector("table")).not.toBeNull());
     expect(screen.queryAllByRole("article")).toHaveLength(0);
+    expect(screen.getByText("Mostrar")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Mostrar"));
+    expect(screen.getByRole("button", { name: /gerar relatório/i })).toBeInTheDocument();
+  });
+
+  it("se a consulta falhar, os filtros continuam abertos para corrigir", async () => {
+    fetchPage.mockRejectedValueOnce(new Error("falhou"));
+    render(<EstoqueReportPage />);
+    gerar();
+    await waitFor(() => expect(fetchPage).toHaveBeenCalled());
     expect(screen.getByText("Ocultar")).toBeInTheDocument();
   });
 });

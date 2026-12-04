@@ -77,6 +77,9 @@ describe("Curva ABC · filtro de saldo atual na tela", () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     expect(rpc).toHaveBeenLastCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({ p_saldo_min: 1, p_saldo_max: 2 }));
 
+    // depois de gerar os filtros ficam recolhidos: reabre para mudar a faixa
+    expect(screen.getByText("Mostrar")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Mostrar"));
     fireEvent.change(campoDe(), { target: { value: "" } });
     gerar();
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));

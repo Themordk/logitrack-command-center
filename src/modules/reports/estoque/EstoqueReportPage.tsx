@@ -24,7 +24,6 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { formatDateTimeNaive, formatDate, nowDisplay } from "@/utils/dateTime";
 import {
   exportToExcel,
@@ -66,7 +65,6 @@ export function EstoqueReportPage() {
   const [generatedAt, setGeneratedAt] = useState("");
   const [showFilters, setShowFilters] = useState(true);
   const [visualizarCaixa, setVisualizarCaixa] = useState(false);
-  const isMobile = useIsMobile();
 
   // Filter states
   const [filterSku, setFilterSku] = useState("");
@@ -225,8 +223,8 @@ export function EstoqueReportPage() {
         setAppliedFilters(filters);
         setGeneratedAt(nowDisplay());
         setGenerated(true);
-        // no celular os filtros ocupam a tela inteira: recolhe para mostrar o resultado
-        if (isMobile) setShowFilters(false);
+        // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+        setShowFilters(false);
       }
     }
   };

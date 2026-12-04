@@ -21,7 +21,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { AlertTriangle, Filter, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { nowDisplay } from "@/utils/dateTime";
 import { exportToExcel, exportToPdf, type ExportColumn } from "../utils/exporters";
 import { toast } from "sonner";
@@ -64,7 +63,6 @@ export function CurvaAbcReportPage() {
   const [generatedAt, setGeneratedAt] = useState("");
   const [filtrosGerados, setFiltrosGerados] = useState<Record<string, string> | null>(null);
   const [showFilters, setShowFilters] = useState(true);
-  const isMobile = useIsMobile();
 
   const [dataInicio, setDataInicio] = useState(def.inicio);
   const [dataFim, setDataFim] = useState(def.fim);
@@ -150,8 +148,8 @@ export function CurvaAbcReportPage() {
       setFiltrosGerados(montarFiltrosAtivos(saldoMin, saldoMax));
       setGeneratedAt(nowDisplay());
       setGenerated(true);
-      // no celular os filtros ocupam a tela inteira: recolhe para mostrar o resultado
-      if (isMobile) setShowFilters(false);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       toast.error(mapCurvaAbcError(err));
     } finally {
