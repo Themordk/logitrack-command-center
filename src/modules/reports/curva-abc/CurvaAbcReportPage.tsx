@@ -40,9 +40,9 @@ const CRITERIO_SUBTITULO: Record<CurvaAbcCriterio, string> = {
 };
 
 const CRITERIO_ROTULO: Record<CurvaAbcCriterio, string> = {
-  QUANTIDADE: "quantidade",
-  VALOR: "valor",
-  ACESSOS: "acessos",
+  QUANTIDADE: "da quantidade",
+  VALOR: "do valor",
+  ACESSOS: "dos acessos",
 };
 
 function defaultDateRange() {
@@ -170,7 +170,8 @@ export function CurvaAbcReportPage() {
   const limiteAExib = resumo ? Math.round(resumo.limite_a * 100) : limiteA;
   const limiteBExib = resumo ? Math.round(resumo.limite_b * 100) : limiteB;
 
-  const fmtPct = (v: number) => `${(v * 100).toFixed(2)}%`;
+  const fmtPct = (v: number) =>
+    `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
   const fmtNum = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const fmtBRL = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const fmtMetrica = (v: number) => (criterioExib === "VALOR" ? fmtBRL(v) : fmtNum(v));
@@ -217,6 +218,45 @@ export function CurvaAbcReportPage() {
     { key: "classe", label: "Classe", align: "center", width: "70px", render: (v) => classeBadge(v) },
   ];
 
+  // Celular (< 768 px): um cartão por SKU no lugar da linha de 11 colunas
+  const cartaoMobile = (r: CurvaAbcItem) => {
+    const critico = Number(r.saldo_atual) === 0 && (r.classe === "A" || r.classe === "B");
+    const metrica = (key: string, label: string, valor: string, className?: string) => (
+      <div className="min-w-0">
+        <dt className={cn("text-caption text-muted-foreground", destaqueCriterio(key) && "text-primary")}>{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    return (
+      <article className="rounded-lg border border-border bg-card p-3 space-y-2" aria-label={`SKU ${r.sku}, classe ${r.classe}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="text-caption text-muted-foreground tabular-nums">{fmtNum(r.posicao)}º</span>
+            <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+          </div>
+          {classeBadge(r.classe)}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("qtd_saida", "Qtd. saída", fmtNum(r.qtd_saida))}
+          {metrica("valor_saida", "Valor saída", fmtBRL(r.valor_saida))}
+          {metrica(
+            "saldo_atual", "Saldo atual", fmtNum(r.saldo_atual),
+            critico ? "text-danger" : Number(r.saldo_atual) === 0 ? "text-muted-foreground" : undefined,
+          )}
+        </dl>
+        <p className="truncate text-caption text-muted-foreground tabular-nums">
+          {[
+            `Acessos ${fmtNum(r.acessos)}`,
+            `Particip. ${fmtPct(r.participacao)}`,
+            `Acum. ${fmtPct(r.acumulado)}`,
+            r.marca || null,
+          ].filter(Boolean).join(" · ")}
+        </p>
+      </article>
+    );
+  };
+
   const montarFiltrosAtivos = (saldoMin?: number, saldoMax?: number): Record<string, string> => {
     const f: Record<string, string> = {
       Período: `${dataInicio} → ${dataFim}`,
@@ -259,7 +299,7 @@ export function CurvaAbcReportPage() {
   const handlePrint = () => window.print();
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Curva ABC de Estoque"
         subtitle={`Classificação por ${CRITERIO_SUBTITULO[criterioExib]} no período — A ≤ ${limiteAExib}% · B ≤ ${limiteBExib}%`}
@@ -400,7 +440,7 @@ export function CurvaAbcReportPage() {
                 <div key={classe} className={cn("border rounded-lg p-3 space-y-1", classeCores[classe])}>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold">Classe {classe}</span>
-                    <span className="text-xs font-semibold">{fmtPct(c.participacao)} do {CRITERIO_ROTULO[criterioExib]}</span>
+                    <span className="text-xs font-semibold">{fmtPct(c.participacao)} {CRITERIO_ROTULO[criterioExib]}</span>
                   </div>
                   <div className="text-xs">
                     {fmtNum(c.skus)} SKU(s) · {fmtPct(pctSkus)} dos SKUs
@@ -425,7 +465,7 @@ export function CurvaAbcReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading} />}
+      {generated && <ReportTable columns={columns} data={data} loading={loading} mobileCard={cartaoMobile} />}
     </div>
   );
 }
