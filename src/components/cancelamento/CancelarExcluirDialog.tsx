@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { StatusPill } from "@/components/ds";
+import { PAINEL_CELULAR, StatusPill } from "@/components/ds";
+import { cn } from "@/lib/utils";
 import { parseError } from "@/lib/errorMapper";
 import { pendenciaConfirmacao, type PreviaCancelarExcluirComum } from "@/lib/cancelarExcluir";
 
@@ -100,8 +101,8 @@ export function CancelarExcluirDialog<T>({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !executando) onClose(); }}>
-      <DialogContent className="max-w-xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className={cn("flex max-h-[90vh] max-w-xl flex-col", PAINEL_CELULAR)}>
+        <DialogHeader className="text-left">
           <DialogTitle className="text-heading-sm">{titulo}</DialogTitle>
           <DialogDescription className="text-body-sm">{descricao}</DialogDescription>
         </DialogHeader>
@@ -206,7 +207,7 @@ export function CancelarExcluirDialog<T>({
           )}
         </div>
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 max-sm:flex-col-reverse">
           <Button variant="outline" onClick={onClose} disabled={executando}>Voltar</Button>
           {previa?.pode && (
             <Button variant="destructive" onClick={confirmar} disabled={!!pendencia || executando} title={pendencia ?? undefined}>

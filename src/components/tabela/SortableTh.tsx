@@ -24,7 +24,7 @@ export function SortableTh({ label, sortKey, activeKey, dir, onSort, align = "le
         type="button"
         onClick={() => onSort(sortKey)}
         className={cn(
-          "inline-flex items-center gap-1 uppercase hover:text-foreground transition-colors",
+          "inline-flex items-center gap-1 hover:text-foreground transition-colors",
           align === "right" && "flex-row-reverse",
           active && "text-primary",
         )}
