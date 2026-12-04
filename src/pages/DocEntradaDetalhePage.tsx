@@ -2,11 +2,12 @@ import { HistoricoMovimentosCard } from "@/components/movimentos/DocumentosRemov
 import { EventosIntegracaoDocumentoCard } from "@/pages/integracao/eventos-documento/components/EventosIntegracaoDocumentoCard";
 import { Fragment, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, FileText, Package, Hash, Clock, MapPin, AlertTriangle, User, Truck } from "lucide-react";
+import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { EmptyState, PageHeader, SectionCard, StatusPill, type Tone } from "@/components/ds";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { formatDateTime, formatDate } from "@/utils/dateTime";
 import { DescricaoCell } from "@/components/DescricaoCell";
 
@@ -46,20 +47,19 @@ interface ItemRow {
   lotes?: { id: string; lote: string; validade: string; fabricacao: string; serie: string | null; quantidade: number }[];
 }
 
-const STATUS_MAP: Record<number, { label: string; cls: string }> = {
-  0: { label: "Pendente", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
-  1: { label: "Em Movimento", cls: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30" },
-  2: { label: "Concluído", cls: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
-  99: { label: "Excluído", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
+/** Situação do documento: aguardando movimento = neutral, em movimento = info, concluído = success, excluído = neutral. */
+const STATUS_MAP: Record<number, { label: string; tom: Tone }> = {
+  0: { label: "Pendente", tom: "neutral" },
+  1: { label: "Em movimento", tom: "info" },
+  2: { label: "Concluído", tom: "success" },
+  99: { label: "Excluído", tom: "neutral" },
 };
 
-function InfoItem({ label, value, icon }: { label: string; value: React.ReactNode; icon?: React.ReactNode }) {
+function InfoItem({ label, value, className, valorClassName }: { label: string; value: React.ReactNode; className?: string; valorClassName?: string }) {
   return (
-    <div className="flex flex-col gap-0.5 min-w-0">
-      <span className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1 whitespace-nowrap">
-        {icon}{label}
-      </span>
-      <span className="text-sm font-medium text-foreground break-words">{value || "—"}</span>
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("break-words text-body-sm font-medium text-foreground", valorClassName)}>{value || "—"}</dd>
     </div>
   );
 }
@@ -69,6 +69,7 @@ function fmtMoney(v: number | null | undefined): string {
 }
 
 export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props) {
+  const isMobile = useIsMobile();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [header, setHeader] = useState<Header | null>(null);
@@ -176,7 +177,7 @@ export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props)
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-4 animate-fade-in">
+      <div className="flex flex-col gap-4">
         <Skeleton className="h-10 w-48" />
         <Skeleton className="h-56" />
         <Skeleton className="h-64" />
@@ -186,135 +187,143 @@ export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props)
 
   if (error || !header) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[40vh] gap-4 animate-fade-in">
-        <AlertTriangle className="text-destructive" size={40} />
-        <p className="text-muted-foreground">{error || "Documento não encontrado."}</p>
-        <Button variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft size={14} /> {backLabel || "Voltar"}
+      <div className="flex flex-col gap-4">
+        <Button variant="ghost" size="sm" className="-ml-2 self-start text-muted-foreground" onClick={onBack}>
+          <ArrowLeft aria-hidden="true" /> {backLabel || "Voltar"}
         </Button>
+        <EmptyState
+          icon={AlertTriangle}
+          title="Não foi possível abrir o documento"
+          description={`${error || "Documento não encontrado."} Volte para a lista e tente de novo.`}
+        />
       </div>
     );
   }
 
-  const statusInfo = STATUS_MAP[header.status] || { label: String(header.status), cls: "bg-secondary text-secondary-foreground" };
+  const statusInfo = STATUS_MAP[header.status] || { label: String(header.status), tom: "neutral" as Tone };
   const totalSkus = items.length;
   const totalQtde = items.reduce((s, it) => s + Number(it.quantidade || 0), 0);
 
   return (
-    <div className="flex flex-col gap-4 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Button variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft size={14} /> {backLabel || "Voltar"}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Button variant="ghost" size="sm" className="-ml-2 self-start text-muted-foreground" onClick={onBack}>
+          <ArrowLeft aria-hidden="true" /> {backLabel || "Voltar"}
         </Button>
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Detalhe do Documento de Entrada</h2>
-          <p className="text-xs text-muted-foreground">
-            Nº Nota: <span className="font-mono">{header.numero_nota}</span> · {parceiro?.razaosocial || "—"}
-          </p>
-        </div>
+        <PageHeader
+          className="mb-0"
+          title={`NF ${header.numero_nota}`}
+          meta={<StatusPill tone={statusInfo.tom}>{statusInfo.label}</StatusPill>}
+          description={parceiro?.razaosocial || "Documento de entrada"}
+        />
       </div>
 
       {header.status === 99 && (
-        <Card className="border-red-500/30 bg-red-500/5">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <AlertTriangle size={16} className="text-red-500" />
-              Documento Excluído
-              <Badge className="ml-2 text-[10px] bg-red-500/15 text-red-400 border-red-500/30">EXCLUÍDO</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <InfoItem label="Excluído por" value={exclusao?.usuario} icon={<User size={10} />} />
-            <InfoItem label="Excluído em" value={formatDateTime(header.excluido_em)} icon={<Clock size={10} />} />
+        <SectionCard title="Documento excluído">
+          <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <InfoItem label="Excluído por" value={exclusao?.usuario} />
+            <InfoItem label="Excluído em" value={formatDateTime(header.excluido_em)} valorClassName="tabular-nums" />
             <InfoItem label="Motivo" value={exclusao?.motivo} />
-            <InfoItem label="Ocorrência" value={exclusao?.numero_ocorrencia ? `#${exclusao.numero_ocorrencia}` : "—"} icon={<Hash size={10} />} />
-            <div className="col-span-2 md:col-span-4">
-              <InfoItem label="Observação" value={header.observacao_exclusao} />
-            </div>
-          </CardContent>
-        </Card>
+            <InfoItem label="Ocorrência" value={exclusao?.numero_ocorrencia ? `#${exclusao.numero_ocorrencia}` : "—"} valorClassName="font-mono" />
+            <InfoItem className="col-span-2 md:col-span-4" label="Observação" value={header.observacao_exclusao} />
+          </dl>
+        </SectionCard>
       )}
 
-      {/* Card 1: Dados do Documento */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <FileText size={16} className="text-primary" />
-            Dados do Documento
-            <Badge className={`ml-2 text-[10px] ${statusInfo.cls}`}>{statusInfo.label}</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <InfoItem label="Nº Nota" value={header.numero_nota} icon={<Hash size={10} />} />
-          <InfoItem label="Data Emissão" value={formatDate(header.data_emissao)} icon={<Clock size={10} />} />
-          <InfoItem label="Data Entrada" value={formatDate(header.data_entrada)} icon={<Clock size={10} />} />
-          <InfoItem label="Tipo Entrada" value={tipoEntrada} />
-          <InfoItem label="Parceiro" value={parceiro?.razaosocial} icon={<User size={10} />} />
-          <InfoItem label="CNPJ" value={parceiro?.cnpj} />
-          <InfoItem label="Armazém" value={armazem} icon={<MapPin size={10} />} />
-          <InfoItem label="Qtd Volumes" value={header.qtd_volume ?? "—"} icon={<Truck size={10} />} />
-          <InfoItem label="Chave de Acesso" value={header.chave_nfe} icon={<Hash size={10} />} />
-          <InfoItem label="Valor Produtos" value={fmtMoney(header.valor_total_produtos)} />
-          <InfoItem label="Valor Total Nota" value={fmtMoney(header.valor_total_nota)} />
-          <InfoItem label="Criado em" value={formatDateTime(header.created_at)} icon={<Clock size={10} />} />
-        </CardContent>
-      </Card>
+      <SectionCard title="Dados do documento">
+        <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <InfoItem label="Nº da nota" value={header.numero_nota} valorClassName="font-mono" />
+          <InfoItem label="Emissão" value={formatDate(header.data_emissao)} valorClassName="tabular-nums" />
+          <InfoItem label="Entrada" value={formatDate(header.data_entrada)} valorClassName="tabular-nums" />
+          <InfoItem label="Tipo de entrada" value={tipoEntrada} />
+          <InfoItem className="col-span-2 md:col-span-1" label="Parceiro" value={parceiro?.razaosocial} />
+          <InfoItem label="CNPJ" value={parceiro?.cnpj} valorClassName="font-mono" />
+          <InfoItem label="Armazém" value={armazem} />
+          <InfoItem label="Volumes" value={header.qtd_volume ?? "—"} valorClassName="tabular-nums" />
+          <InfoItem className="col-span-2 md:col-span-1" label="Chave de acesso" value={header.chave_nfe} valorClassName="break-all font-mono" />
+          <InfoItem label="Valor dos produtos" value={fmtMoney(header.valor_total_produtos)} valorClassName="tabular-nums" />
+          <InfoItem label="Valor total da nota" value={fmtMoney(header.valor_total_nota)} valorClassName="tabular-nums" />
+          <InfoItem label="Criado em" value={formatDateTime(header.created_at)} valorClassName="tabular-nums" />
+        </dl>
+      </SectionCard>
 
-      {/* Card 2: Itens */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Package size={16} className="text-primary" />
-            Itens do Documento ({items.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {items.length === 0 ? (
-            <p className="text-sm text-muted-foreground p-6">Nenhum item encontrado.</p>
-          ) : (
-            <table className="w-full text-sm">
+      <SectionCard flush title={`Itens do documento (${items.length})`}>
+        {items.length === 0 ? (
+          <EmptyState title="Nenhum item neste documento" description="Os itens aparecem quando o documento é importado ou cadastrado com produtos." />
+        ) : isMobile ? (
+          <div className="space-y-2 p-3" data-testid="itens-cartoes">
+            {items.map((it) => (
+              <article key={it.id} className="space-y-2 rounded-lg border border-border bg-card p-3" aria-label={`SKU ${it.produto_sku}`}>
+                <p className="font-mono text-body-sm font-medium text-foreground">{it.produto_sku}</p>
+                <p className="line-clamp-2 text-body-sm text-foreground">{it.produto_descricao}</p>
+                <dl className="grid grid-cols-3 gap-2">
+                  <InfoItem label="Quantidade" value={Number(it.quantidade).toLocaleString("pt-BR")} valorClassName="tabular-nums" />
+                  <InfoItem label="Valor unit." value={fmtMoney(it.valor_unidade)} valorClassName="truncate tabular-nums" />
+                  <InfoItem label="Valor total" value={fmtMoney(it.valor_total)} valorClassName="truncate tabular-nums" />
+                </dl>
+                {it.lotes && it.lotes.length > 0 && (
+                  <ul className="space-y-1 border-t border-border pt-2 text-caption text-muted-foreground">
+                    {it.lotes.map((l) => (
+                      <li key={l.id} className="tabular-nums">
+                        Lote <span className="font-mono text-foreground">{l.lote || "—"}</span>
+                        {" · "}{Number(l.quantidade).toLocaleString("pt-BR")} un
+                        {l.validade && <> · validade {formatDate(l.validade)}</>}
+                        {l.fabricacao && <> · fabricação {formatDate(l.fabricacao)}</>}
+                        {l.serie && <> · série <span className="font-mono">{l.serie}</span></>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ))}
+            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-body-sm">
+              <span className="text-muted-foreground">Total: {totalSkus} SKU{totalSkus === 1 ? "" : "s"} · {totalQtde.toLocaleString("pt-BR")} un</span>
+              <span className="font-medium tabular-nums text-foreground">{fmtMoney(header.valor_total_produtos)}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-body-sm">
               <thead>
-                <tr className="border-b border-border bg-secondary/30">
-                  <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase">SKU</th>
-                  <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase">Produto</th>
-                  <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Quantidade</th>
-                  <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Valor Unit.</th>
-                  <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Valor Total</th>
+                <tr className="border-b border-border bg-muted/50 text-caption text-muted-foreground">
+                  <th className="px-4 py-2 text-left font-medium">SKU</th>
+                  <th className="px-4 py-2 text-left font-medium">Produto</th>
+                  <th className="px-4 py-2 text-right font-medium">Quantidade</th>
+                  <th className="px-4 py-2 text-right font-medium">Valor unit.</th>
+                  <th className="px-4 py-2 text-right font-medium">Valor total</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((it) => (
                   <Fragment key={it.id}>
-                    <tr className="border-b border-border/50">
-                      <td className="px-4 py-2.5 font-mono text-xs text-foreground">{it.produto_sku}</td>
-                      <td className="px-4 py-2.5 text-foreground"><DescricaoCell text={it.produto_descricao} /></td>
-                      <td className="px-4 py-2.5 text-right font-mono text-foreground">{Number(it.quantidade).toLocaleString("pt-BR")}</td>
-                      <td className="px-4 py-2.5 text-right font-mono text-muted-foreground">{fmtMoney(it.valor_unidade)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono text-foreground">{fmtMoney(it.valor_total)}</td>
+                    <tr className="border-b border-border">
+                      <td className="px-4 py-2 font-mono text-foreground">{it.produto_sku}</td>
+                      <td className="px-4 py-2 text-foreground"><DescricaoCell text={it.produto_descricao} /></td>
+                      <td className="px-4 py-2 text-right tabular-nums text-foreground">{Number(it.quantidade).toLocaleString("pt-BR")}</td>
+                      <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{fmtMoney(it.valor_unidade)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums text-foreground">{fmtMoney(it.valor_total)}</td>
                     </tr>
                     {it.lotes && it.lotes.length > 0 && (
-                      <tr key={`${it.id}-lotes`} className="border-b border-border/50 bg-secondary/10">
+                      <tr key={`${it.id}-lotes`} className="border-b border-border bg-muted/20">
                         <td colSpan={5} className="px-8 py-2">
-                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Lotes</div>
-                          <table className="w-full text-xs">
+                          <table className="w-full text-caption">
                             <thead>
-                              <tr className="text-[10px] uppercase text-muted-foreground">
-                                <th className="text-left py-1 pr-4">Lote</th>
-                                <th className="text-left py-1 pr-4">Validade</th>
-                                <th className="text-left py-1 pr-4">Fabricação</th>
-                                <th className="text-left py-1 pr-4">Série</th>
-                                <th className="text-right py-1">Quantidade</th>
+                              <tr className="text-muted-foreground">
+                                <th className="py-1 pr-4 text-left font-medium">Lote</th>
+                                <th className="py-1 pr-4 text-left font-medium">Validade</th>
+                                <th className="py-1 pr-4 text-left font-medium">Fabricação</th>
+                                <th className="py-1 pr-4 text-left font-medium">Série</th>
+                                <th className="py-1 text-right font-medium">Quantidade</th>
                               </tr>
                             </thead>
                             <tbody>
                               {it.lotes.map((l) => (
                                 <tr key={l.id} className="text-foreground">
                                   <td className="py-0.5 pr-4 font-mono">{l.lote || "—"}</td>
-                                  <td className="py-0.5 pr-4">{formatDate(l.validade)}</td>
-                                  <td className="py-0.5 pr-4">{formatDate(l.fabricacao)}</td>
+                                  <td className="py-0.5 pr-4 tabular-nums">{formatDate(l.validade)}</td>
+                                  <td className="py-0.5 pr-4 tabular-nums">{formatDate(l.fabricacao)}</td>
                                   <td className="py-0.5 pr-4 font-mono">{l.serie || "—"}</td>
-                                  <td className="py-0.5 text-right font-mono">{Number(l.quantidade).toLocaleString("pt-BR")}</td>
+                                  <td className="py-0.5 text-right tabular-nums">{Number(l.quantidade).toLocaleString("pt-BR")}</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -326,19 +335,19 @@ export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props)
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t border-border bg-secondary/30 font-medium">
-                  <td colSpan={2} className="px-4 py-2.5 text-xs text-muted-foreground uppercase">
-                    Total: {totalSkus} SKU(s)
+                <tr className="border-t border-border bg-muted/30 font-medium">
+                  <td colSpan={2} className="px-4 py-2 text-muted-foreground">
+                    Total: {totalSkus} SKU{totalSkus === 1 ? "" : "s"}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-foreground">{totalQtde.toLocaleString("pt-BR")}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-foreground">{totalQtde.toLocaleString("pt-BR")}</td>
                   <td></td>
-                  <td className="px-4 py-2.5 text-right font-mono text-foreground">{fmtMoney(header.valor_total_produtos)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-foreground">{fmtMoney(header.valor_total_produtos)}</td>
                 </tr>
               </tfoot>
             </table>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        )}
+      </SectionCard>
 
       <HistoricoMovimentosCard documentoId={documentoId} tipo="entrada" />
       <EventosIntegracaoDocumentoCard entidade="documento_entrada" documentoId={documentoId} />
