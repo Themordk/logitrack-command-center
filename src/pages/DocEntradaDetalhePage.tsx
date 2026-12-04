@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
 import { EmptyState, PageHeader, SectionCard, StatusPill, type Tone } from "@/components/ds";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { InfoDocumento, ItensDocumentoCartoes } from "@/components/documentos/documentoCelular";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatDate } from "@/utils/dateTime";
 import { DescricaoCell } from "@/components/DescricaoCell";
@@ -54,15 +55,6 @@ const STATUS_MAP: Record<number, { label: string; tom: Tone }> = {
   2: { label: "Concluído", tom: "success" },
   99: { label: "Excluído", tom: "neutral" },
 };
-
-function InfoItem({ label, value, className, valorClassName }: { label: string; value: React.ReactNode; className?: string; valorClassName?: string }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className={cn("break-words text-body-sm font-medium text-foreground", valorClassName)}>{value || "—"}</dd>
-    </div>
-  );
-}
 
 function fmtMoney(v: number | null | undefined): string {
   return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -221,29 +213,29 @@ export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props)
       {header.status === 99 && (
         <SectionCard title="Documento excluído">
           <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <InfoItem label="Excluído por" value={exclusao?.usuario} />
-            <InfoItem label="Excluído em" value={formatDateTime(header.excluido_em)} valorClassName="tabular-nums" />
-            <InfoItem label="Motivo" value={exclusao?.motivo} />
-            <InfoItem label="Ocorrência" value={exclusao?.numero_ocorrencia ? `#${exclusao.numero_ocorrencia}` : "—"} valorClassName="font-mono" />
-            <InfoItem className="col-span-2 md:col-span-4" label="Observação" value={header.observacao_exclusao} />
+            <InfoDocumento label="Excluído por" value={exclusao?.usuario} />
+            <InfoDocumento label="Excluído em" value={formatDateTime(header.excluido_em)} valorClassName="tabular-nums" />
+            <InfoDocumento label="Motivo" value={exclusao?.motivo} />
+            <InfoDocumento label="Ocorrência" value={exclusao?.numero_ocorrencia ? `#${exclusao.numero_ocorrencia}` : "—"} valorClassName="font-mono" />
+            <InfoDocumento className="col-span-2 md:col-span-4" label="Observação" value={header.observacao_exclusao} />
           </dl>
         </SectionCard>
       )}
 
       <SectionCard title="Dados do documento">
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <InfoItem label="Nº da nota" value={header.numero_nota} valorClassName="font-mono" />
-          <InfoItem label="Emissão" value={formatDate(header.data_emissao)} valorClassName="tabular-nums" />
-          <InfoItem label="Entrada" value={formatDate(header.data_entrada)} valorClassName="tabular-nums" />
-          <InfoItem label="Tipo de entrada" value={tipoEntrada} />
-          <InfoItem className="col-span-2 md:col-span-1" label="Parceiro" value={parceiro?.razaosocial} />
-          <InfoItem label="CNPJ" value={parceiro?.cnpj} valorClassName="font-mono" />
-          <InfoItem label="Armazém" value={armazem} />
-          <InfoItem label="Volumes" value={header.qtd_volume ?? "—"} valorClassName="tabular-nums" />
-          <InfoItem className="col-span-2 md:col-span-1" label="Chave de acesso" value={header.chave_nfe} valorClassName="break-all font-mono" />
-          <InfoItem label="Valor dos produtos" value={fmtMoney(header.valor_total_produtos)} valorClassName="tabular-nums" />
-          <InfoItem label="Valor total da nota" value={fmtMoney(header.valor_total_nota)} valorClassName="tabular-nums" />
-          <InfoItem label="Criado em" value={formatDateTime(header.created_at)} valorClassName="tabular-nums" />
+          <InfoDocumento label="Nº da nota" value={header.numero_nota} valorClassName="font-mono" />
+          <InfoDocumento label="Emissão" value={formatDate(header.data_emissao)} valorClassName="tabular-nums" />
+          <InfoDocumento label="Entrada" value={formatDate(header.data_entrada)} valorClassName="tabular-nums" />
+          <InfoDocumento label="Tipo de entrada" value={tipoEntrada} />
+          <InfoDocumento className="col-span-2 md:col-span-1" label="Parceiro" value={parceiro?.razaosocial} />
+          <InfoDocumento label="CNPJ" value={parceiro?.cnpj} valorClassName="font-mono" />
+          <InfoDocumento label="Armazém" value={armazem} />
+          <InfoDocumento label="Volumes" value={header.qtd_volume ?? "—"} valorClassName="tabular-nums" />
+          <InfoDocumento className="col-span-2 md:col-span-1" label="Chave de acesso" value={header.chave_nfe} valorClassName="break-all font-mono" />
+          <InfoDocumento label="Valor dos produtos" value={fmtMoney(header.valor_total_produtos)} valorClassName="tabular-nums" />
+          <InfoDocumento label="Valor total da nota" value={fmtMoney(header.valor_total_nota)} valorClassName="tabular-nums" />
+          <InfoDocumento label="Criado em" value={formatDateTime(header.created_at)} valorClassName="tabular-nums" />
         </dl>
       </SectionCard>
 
@@ -251,36 +243,13 @@ export function DocEntradaDetalhePage({ documentoId, onBack, backLabel }: Props)
         {items.length === 0 ? (
           <EmptyState title="Nenhum item neste documento" description="Os itens aparecem quando o documento é importado ou cadastrado com produtos." />
         ) : isMobile ? (
-          <div className="space-y-2 p-3" data-testid="itens-cartoes">
-            {items.map((it) => (
-              <article key={it.id} className="space-y-2 rounded-lg border border-border bg-card p-3" aria-label={`SKU ${it.produto_sku}`}>
-                <p className="font-mono text-body-sm font-medium text-foreground">{it.produto_sku}</p>
-                <p className="line-clamp-2 text-body-sm text-foreground">{it.produto_descricao}</p>
-                <dl className="grid grid-cols-3 gap-2">
-                  <InfoItem label="Quantidade" value={Number(it.quantidade).toLocaleString("pt-BR")} valorClassName="tabular-nums" />
-                  <InfoItem label="Valor unit." value={fmtMoney(it.valor_unidade)} valorClassName="truncate tabular-nums" />
-                  <InfoItem label="Valor total" value={fmtMoney(it.valor_total)} valorClassName="truncate tabular-nums" />
-                </dl>
-                {it.lotes && it.lotes.length > 0 && (
-                  <ul className="space-y-1 border-t border-border pt-2 text-caption text-muted-foreground">
-                    {it.lotes.map((l) => (
-                      <li key={l.id} className="tabular-nums">
-                        Lote <span className="font-mono text-foreground">{l.lote || "—"}</span>
-                        {" · "}{Number(l.quantidade).toLocaleString("pt-BR")} un
-                        {l.validade && <> · validade {formatDate(l.validade)}</>}
-                        {l.fabricacao && <> · fabricação {formatDate(l.fabricacao)}</>}
-                        {l.serie && <> · série <span className="font-mono">{l.serie}</span></>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
-            ))}
-            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-body-sm">
-              <span className="text-muted-foreground">Total: {totalSkus} SKU{totalSkus === 1 ? "" : "s"} · {totalQtde.toLocaleString("pt-BR")} un</span>
-              <span className="font-medium tabular-nums text-foreground">{fmtMoney(header.valor_total_produtos)}</span>
-            </div>
-          </div>
+          <ItensDocumentoCartoes
+            valorTotal={header.valor_total_produtos}
+            itens={items.map((it) => ({
+              id: it.id, sku: it.produto_sku, descricao: it.produto_descricao, quantidade: it.quantidade,
+              valorUnit: it.valor_unidade, valorTotal: it.valor_total, lotes: it.lotes,
+            }))}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body-sm">

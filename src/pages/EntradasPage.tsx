@@ -5,16 +5,17 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
-import { Loader2, ChevronLeft, ChevronRight, Truck, Plus, Eye, Trash2, RefreshCw, Filter, MoreHorizontal, ArrowDownToLine, X } from "lucide-react";
+import { Loader2, ChevronLeft, ChevronRight, Truck, Plus, Eye, Trash2, RefreshCw, Filter } from "lucide-react";
 import { CadastroDocEntradaPage } from "./CadastroDocEntradaPage";
 import { DocEntradaDetalhePage } from "./DocEntradaDetalhePage";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BarraAcoesCelular, EmptyState, ESPACO_BARRA_CELULAR, PageHeader, PAINEL_CELULAR, StatusPill } from "@/components/ds";
-import { useDisponibilidadeImportacao } from "@/components/erp/useImportacaoFluxo";
-import { motivoBotaoDesativado } from "@/components/erp/importacaoFluxo";
+import { EmptyState, ESPACO_BARRA_CELULAR, PageHeader, PAINEL_CELULAR, StatusPill } from "@/components/ds";
+import {
+  BarraSelecaoDocumentos, CampoDocumento, CartaoDocumento, MenuMaisAcoesDocumentos, SelecionadosDialog,
+} from "@/components/documentos/documentoCelular";
+import { CAMPO_FILTRO, CAMPO_FORM, moedaBR } from "@/components/documentos/documentoFormato";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { BotaoImportarERP } from "@/components/erp/ImportarDoERPModal";
@@ -323,7 +324,7 @@ export function EntradasPage() {
   const qtdFiltros = [filtroNumero, filtroParceiro, filtroDataInicio, filtroDataFim, filtroTipoEntrada].filter(Boolean).length;
   const podeGerar = pode(ACAO.entradaGerarMovimento);
   const qtdSel = selected.size;
-  const moeda = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const moeda = moedaBR;
 
   return (
     <div className={cn("flex flex-col gap-4 md:flex-1 md:min-h-0", isMobile && !isExcluidos && qtdSel > 0 && ESPACO_BARRA_CELULAR)}>
@@ -388,7 +389,8 @@ export function EntradasPage() {
           </Button>
         )}
         {!isExcluidos && isMobile && (
-          <MenuMaisAcoes
+          <MenuMaisAcoesDocumentos
+            evento="importar.documento_entrada"
             onAtualizar={atualizarDados}
             atualizando={refreshState !== "idle"}
             onNovo={acoes.criar ? () => setShowCadastro(true) : undefined}
@@ -400,7 +402,7 @@ export function EntradasPage() {
       {/* Filtros de busca: sempre visíveis no desktop; no celular, recolhidos atrás de "Filtros" */}
       {!isExcluidos && (!isMobile || filtrosAbertos) && (
         <div id="entradas-filtros" className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3 md:flex md:flex-wrap md:items-end md:p-4">
-          <Campo label="Nº do documento" htmlFor="filtro-numero" className="col-span-2 md:w-44">
+          <CampoDocumento label="Nº do documento" htmlFor="filtro-numero" className="col-span-2 md:w-44">
             <input
               id="filtro-numero"
               type="text"
@@ -408,50 +410,50 @@ export function EntradasPage() {
               placeholder="Buscar por número"
               value={filtroNumero}
               onChange={(e) => { setFiltroNumero(e.target.value); handleFiltroChange(); }}
-              className={inputCls}
+              className={CAMPO_FILTRO}
             />
-          </Campo>
-          <Campo label="Parceiro" htmlFor="filtro-parceiro" className="col-span-2 md:w-56">
+          </CampoDocumento>
+          <CampoDocumento label="Parceiro" htmlFor="filtro-parceiro" className="col-span-2 md:w-56">
             <input
               id="filtro-parceiro"
               type="text"
               placeholder="Nome do parceiro"
               value={filtroParceiro}
               onChange={(e) => { setFiltroParceiro(e.target.value); handleFiltroChange(); }}
-              className={inputCls}
+              className={CAMPO_FILTRO}
             />
-          </Campo>
-          <Campo label="Emissão de" htmlFor="filtro-data-ini" className="md:w-40">
+          </CampoDocumento>
+          <CampoDocumento label="Emissão de" htmlFor="filtro-data-ini" className="md:w-40">
             <input
               id="filtro-data-ini"
               type="date"
               value={filtroDataInicio}
               onChange={(e) => { setFiltroDataInicio(e.target.value); handleFiltroChange(); }}
-              className={inputCls}
+              className={CAMPO_FILTRO}
             />
-          </Campo>
-          <Campo label="Emissão até" htmlFor="filtro-data-fim" className="md:w-40">
+          </CampoDocumento>
+          <CampoDocumento label="Emissão até" htmlFor="filtro-data-fim" className="md:w-40">
             <input
               id="filtro-data-fim"
               type="date"
               value={filtroDataFim}
               onChange={(e) => { setFiltroDataFim(e.target.value); handleFiltroChange(); }}
-              className={inputCls}
+              className={CAMPO_FILTRO}
             />
-          </Campo>
-          <Campo label="Tipo de entrada" htmlFor="filtro-tipo-entrada" className="col-span-2 md:w-48">
+          </CampoDocumento>
+          <CampoDocumento label="Tipo de entrada" htmlFor="filtro-tipo-entrada" className="col-span-2 md:w-48">
             <select
               id="filtro-tipo-entrada"
               value={filtroTipoEntrada}
               onChange={(e) => { setFiltroTipoEntrada(e.target.value); handleFiltroChange(); }}
-              className={inputCls}
+              className={CAMPO_FILTRO}
             >
               <option value="">Todos</option>
               {(tiposEntradaQuery.data ?? []).map((t) => (
                 <option key={t.id} value={t.id}>{t.descricao}</option>
               ))}
             </select>
-          </Campo>
+          </CampoDocumento>
           {hasFilters && (
             <Button variant="ghost" size="sm" className="col-span-2 md:col-span-1" onClick={clearFilters}>
               Limpar filtros
@@ -490,7 +492,17 @@ export function EntradasPage() {
             {docs.map((doc) => (
               <CartaoDocumento
                 key={doc.id}
-                doc={doc}
+                rotulo={`NF ${doc.numero_nota}`}
+                parceiro={doc.parceiro_nome || "—"}
+                metricas={[
+                  { label: "Emissão", valor: formatDate(doc.data_emissao) },
+                  { label: "SKUs", valor: doc.total_skus ?? 0 },
+                  { label: "Volumes", valor: doc.qtd_volume ?? "—" },
+                ]}
+                rodape={<>
+                  <span className="font-medium text-foreground">{moeda(doc.valor_total_nota)}</span> · {doc.tipo_entrada_descricao}
+                  {isExcluidos && <> · excluído {doc.excluido_em ? formatDateTime(doc.excluido_em) : "—"} por {doc.excluido_por_nome || "—"}</>}
+                </>}
                 excluido={isExcluidos}
                 selecionado={selected.has(doc.id)}
                 onSelecionar={() => toggleSelect(doc)}
@@ -604,58 +616,22 @@ export function EntradasPage() {
       </div>
 
       {/* Celular: com documentos marcados, as ações ficam presas à base da tela */}
-      <BarraAcoesCelular
+      <BarraSelecaoDocumentos
         aberta={isMobile && !isExcluidos && qtdSel > 0}
-        aria-label="Ações dos documentos selecionados"
-        contexto={
-          <>
-            <span className="font-medium text-foreground tabular-nums">{qtdSel} selecionado{qtdSel === 1 ? "" : "s"}</span>
-            <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setVerSelecionados(true)}>Ver</Button>
-            <Button variant="link" size="sm" className="ml-auto h-auto px-1" onClick={limparSelecao}>Limpar</Button>
-          </>
-        }
-      >
-        {acoes.excluir && (
-          <Button variant="outline" className="h-11 border-danger/40 text-danger hover:bg-danger/10 hover:text-danger" onClick={() => setShowExcluir(true)}>
-            <Trash2 aria-hidden="true" />Excluir
-          </Button>
-        )}
-        {podeGerar && (
-          <Button className="h-11 flex-1" onClick={openModal}>
-            <Truck aria-hidden="true" />Gerar movimento
-          </Button>
-        )}
-      </BarraAcoesCelular>
+        qtd={qtdSel}
+        onVer={() => setVerSelecionados(true)}
+        onLimpar={limparSelecao}
+        onExcluir={acoes.excluir ? () => setShowExcluir(true) : undefined}
+        acaoPrincipal={podeGerar ? { rotulo: "Gerar movimento", icone: <Truck aria-hidden="true" />, onClick: openModal } : undefined}
+      />
 
-      {/* Documentos marcados, inclusive de outras páginas */}
-      <Dialog open={verSelecionados} onOpenChange={setVerSelecionados}>
-        <DialogContent className={cn("sm:max-w-lg", PAINEL_CELULAR)}>
-          <DialogHeader>
-            <DialogTitle className="text-heading-sm">{qtdSel} documento{qtdSel === 1 ? "" : "s"} selecionado{qtdSel === 1 ? "" : "s"}</DialogTitle>
-            <DialogDescription>A seleção vale para todas as páginas da lista.</DialogDescription>
-          </DialogHeader>
-          <ul className="max-h-[50dvh] divide-y divide-border overflow-y-auto rounded-md border border-border">
-            {Array.from(selected.values()).map((d) => (
-              <li key={d.id} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="font-mono text-body-sm text-foreground">NF {d.numero_nota}</p>
-                  <p className="truncate text-caption text-muted-foreground">{d.parceiro_nome}</p>
-                </div>
-                <span className="shrink-0 text-body-sm tabular-nums text-muted-foreground">{moeda(d.valor_total_nota)}</span>
-                <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground"
-                  aria-label={`Tirar NF ${d.numero_nota} da seleção`} onClick={() => toggleSelect(d)}>
-                  <X aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-            {qtdSel === 0 && <li className="px-3 py-6 text-center text-body-sm text-muted-foreground">Nenhum documento selecionado.</li>}
-          </ul>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => { limparSelecao(); setVerSelecionados(false); }} disabled={qtdSel === 0}>Limpar seleção</Button>
-            <Button onClick={() => setVerSelecionados(false)}>Fechar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SelecionadosDialog
+        aberto={verSelecionados}
+        onAbertoChange={setVerSelecionados}
+        itens={Array.from(selected.values()).map((d) => ({ id: d.id, rotulo: `NF ${d.numero_nota}`, parceiro: d.parceiro_nome || "—", valor: d.valor_total_nota }))}
+        onRemover={(id) => { const d = selected.get(id); if (d) toggleSelect(d); }}
+        onLimpar={limparSelecao}
+      />
 
       {/* Modal Gerar Movimento */}
       <Dialog open={showModal} onOpenChange={setShowModal}>
@@ -665,40 +641,40 @@ export function EntradasPage() {
             <DialogDescription>{qtdSel} documento{qtdSel === 1 ? "" : "s"} selecionado{qtdSel === 1 ? "" : "s"}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <Campo label="Box *" htmlFor="gerar-box">
+            <CampoDocumento label="Box *" htmlFor="gerar-box">
               <select
                 id="gerar-box"
                 value={formData.box_id}
                 onChange={(e) => setFormData({ ...formData, box_id: e.target.value })}
-                className={inputModalCls}
+                className={CAMPO_FORM}
               >
                 <option value="">Selecione</option>
                 {boxes.map((b) => <option key={b.id} value={b.id}>{b.descricao}</option>)}
               </select>
-            </Campo>
-            <Campo label="Armazém" htmlFor="gerar-armazem">
+            </CampoDocumento>
+            <CampoDocumento label="Armazém" htmlFor="gerar-armazem">
               <select
                 id="gerar-armazem"
                 value={formData.armazem_id}
                 onChange={(e) => setFormData({ ...formData, armazem_id: e.target.value })}
-                className={inputModalCls}
+                className={CAMPO_FORM}
               >
                 <option value="">Selecione</option>
                 {armazens.map((a) => <option key={a.id} value={a.id}>{a.descricao}</option>)}
               </select>
-            </Campo>
+            </CampoDocumento>
             <div className="grid grid-cols-2 gap-3">
-              <Campo label="Placa do veículo" htmlFor="gerar-placa">
+              <CampoDocumento label="Placa do veículo" htmlFor="gerar-placa">
                 <input
                   id="gerar-placa"
                   value={formData.placa_veiculo}
                   onChange={(e) => setFormData({ ...formData, placa_veiculo: e.target.value })}
                   placeholder="ABC-1234"
                   autoCapitalize="characters"
-                  className={cn(inputModalCls, "font-mono uppercase")}
+                  className={cn(CAMPO_FORM, "font-mono uppercase")}
                 />
-              </Campo>
-              <Campo label="Valor da descarga" htmlFor="gerar-descarga">
+              </CampoDocumento>
+              <CampoDocumento label="Valor da descarga" htmlFor="gerar-descarga">
                 <input
                   id="gerar-descarga"
                   type="number"
@@ -707,9 +683,9 @@ export function EntradasPage() {
                   value={formData.valor_descarga}
                   onChange={(e) => setFormData({ ...formData, valor_descarga: e.target.value })}
                   placeholder="0,00"
-                  className={cn(inputModalCls, "tabular-nums")}
+                  className={cn(CAMPO_FORM, "tabular-nums")}
                 />
-              </Campo>
+              </CampoDocumento>
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <label className="flex min-h-9 cursor-pointer items-center gap-2 text-body text-foreground">
@@ -721,7 +697,7 @@ export function EntradasPage() {
                 Crossdocking
               </label>
             </div>
-            <Campo label="Observação" htmlFor="gerar-observacao">
+            <CampoDocumento label="Observação" htmlFor="gerar-observacao">
               <textarea
                 id="gerar-observacao"
                 value={formData.observacao}
@@ -729,7 +705,7 @@ export function EntradasPage() {
                 rows={3}
                 className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-            </Campo>
+            </CampoDocumento>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowModal(false)}>Cancelar</Button>
@@ -753,108 +729,5 @@ export function EntradasPage() {
         tipoDocumento="entrada"
       />
     </div>
-  );
-}
-
-const inputCls = "h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-body text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const inputModalCls = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-body text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-function Campo({ label, htmlFor, className, children }: { label: string; htmlFor: string; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={htmlFor} className="text-body-sm font-medium text-muted-foreground">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-/** Ações menos frequentes da tela no celular, num menu só. */
-function MenuMaisAcoes({ onAtualizar, atualizando, onNovo, onImportar }: {
-  onAtualizar: () => void; atualizando: boolean; onNovo?: () => void; onImportar: () => void;
-}) {
-  // Mesma regra do BotaoImportarERP: o banco diz se há fluxo; tooltip não existe no toque, então o motivo vira texto
-  const { linha, isLoading, isError } = useDisponibilidadeImportacao("importar.documento_entrada");
-  const motivoImportar = isLoading ? null : motivoBotaoDesativado(linha, isError);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Mais ações">
-          <MoreHorizontal aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuItem className="min-h-11 gap-2" disabled={atualizando} onSelect={onAtualizar}>
-          <RefreshCw className={cn("h-4 w-4", atualizando && "animate-spin")} aria-hidden="true" />Atualizar lista
-        </DropdownMenuItem>
-        {onNovo && (
-          <DropdownMenuItem className="min-h-11 gap-2" onSelect={onNovo}>
-            <Plus className="h-4 w-4" aria-hidden="true" />Novo documento
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem className="min-h-11 items-start gap-2" disabled={isLoading || !!motivoImportar} onSelect={onImportar}>
-          <ArrowDownToLine className="mt-0.5 h-4 w-4" aria-hidden="true" />
-          <span className="flex flex-col">
-            Importar do ERP
-            {motivoImportar && <span className="text-caption text-muted-foreground">{motivoImportar}</span>}
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** Cartão de um documento na lista do celular: tocar marca; "Ver" abre o detalhe. */
-function CartaoDocumento({ doc, excluido, selecionado, onSelecionar, onVer }: {
-  doc: DocEntry; excluido: boolean; selecionado: boolean; onSelecionar: () => void; onVer: () => void;
-}) {
-  const moeda = Number(doc.valor_total_nota || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  return (
-    <article
-      aria-label={`NF ${doc.numero_nota}, ${doc.parceiro_nome}${selecionado ? ", selecionada" : ""}`}
-      className={cn(
-        "space-y-2 rounded-lg border bg-card p-3 transition-colors",
-        selecionado ? "border-primary bg-primary/5" : "border-border",
-        !excluido && "cursor-pointer",
-      )}
-      onClick={excluido ? undefined : onSelecionar}
-    >
-      <div className="flex items-center gap-3">
-        {!excluido && (
-          <span onClick={(e) => e.stopPropagation()} className="flex">
-            <Checkbox
-              className="h-5 w-5"
-              aria-label={`Selecionar NF ${doc.numero_nota}`}
-              checked={selecionado}
-              onCheckedChange={onSelecionar}
-            />
-          </span>
-        )}
-        <span className="min-w-0 flex-1 truncate font-mono text-body font-medium text-foreground">NF {doc.numero_nota}</span>
-        {excluido && <StatusPill tone="neutral">Excluído</StatusPill>}
-        <Button variant="ghost" size="sm" className="-mr-1 shrink-0" onClick={(e) => { e.stopPropagation(); onVer(); }}
-          aria-label={`Ver detalhes da NF ${doc.numero_nota}`}>
-          <Eye aria-hidden="true" />Ver
-        </Button>
-      </div>
-      <p className="line-clamp-2 text-body-sm text-foreground">{doc.parceiro_nome}</p>
-      <dl className="grid grid-cols-3 gap-2">
-        <div className="min-w-0">
-          <dt className="text-caption text-muted-foreground">Emissão</dt>
-          <dd className="truncate text-body-sm font-medium tabular-nums">{formatDate(doc.data_emissao)}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-caption text-muted-foreground">SKUs</dt>
-          <dd className="truncate text-body-sm font-medium tabular-nums">{doc.total_skus ?? 0}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-caption text-muted-foreground">Volumes</dt>
-          <dd className="truncate text-body-sm font-medium tabular-nums">{doc.qtd_volume ?? "—"}</dd>
-        </div>
-      </dl>
-      <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
-        <span className="font-medium text-foreground">{moeda}</span> · {doc.tipo_entrada_descricao}
-        {excluido && <> · excluído {doc.excluido_em ? formatDateTime(doc.excluido_em) : "—"} por {doc.excluido_por_nome || "—"}</>}
-      </p>
-    </article>
   );
 }
