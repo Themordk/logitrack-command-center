@@ -27,6 +27,16 @@ export function classeFaixa(pct: number | null | undefined, f: FaixasArmazem = F
 export function corFaixa(pct: number | null | undefined, f: FaixasArmazem = FAIXAS_PADRAO): string {
   return PALETA[classificar(pct, f.lista).cor].hex;
 }
+/**
+ * Tom do indicador (KpiCard) pela meta do armazém: abaixo da faixa de atenção = danger,
+ * abaixo da meta = warning; na meta ou acima fica sem cor (o normal não é verde).
+ */
+export function tomMeta(pct: number | null | undefined, f: FaixasArmazem = FAIXAS_PADRAO): "warning" | "danger" | undefined {
+  if (pct == null || Number.isNaN(pct)) return undefined;
+  if (pct < f.atencao) return "danger";
+  if (pct < f.bom) return "warning";
+  return undefined;
+}
 export function nomeFaixa(pct: number | null | undefined, f: FaixasArmazem = FAIXAS_PADRAO): string {
   return classificar(pct, f.lista).nome;
 }

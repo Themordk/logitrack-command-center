@@ -1,13 +1,13 @@
 {
   "gerado_em": "2026-12-04",
   "totais": {
-    "cores_de_paleta": 2464,
+    "cores_de_paleta": 2397,
     "cor_fixa_em_classe": 1790,
-    "texto_minusculo": 867,
+    "texto_minusculo": 848,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
     "efeito_decorativo": 15,
-    "titulo_solto": 49
+    "titulo_solto": 48
   },
   "por_arquivo": {
     "cores_de_paleta": {
@@ -95,11 +95,6 @@
       "src/modules/reports/movimentacoes/MovimentacoesReportPage.tsx": 4,
       "src/modules/reports/movimentacoes/TarefaDetalhePage.tsx": 44,
       "src/modules/reports/movimentacoes/movimentacoes.service.ts": 15,
-      "src/modules/reports/produtividade/ProdutividadeDashboardPage.tsx": 18,
-      "src/modules/reports/produtividade/ProdutividadeOperadorPage.tsx": 5,
-      "src/modules/reports/produtividade/QualidadeDadoPanel.tsx": 12,
-      "src/modules/reports/produtividade/TarefasColaboradorPage.tsx": 30,
-      "src/modules/reports/produtividade/TrocasDonoPanel.tsx": 2,
       "src/modules/reports/produtividade/produtividadeCalculo.ts": 4,
       "src/pages/AbastecimentoDetalhePage.tsx": 15,
       "src/pages/AbastecimentoPage.tsx": 9,
@@ -428,11 +423,6 @@
       "src/modules/reports/movimentacoes/MovimentacoesReportPage.tsx": 4,
       "src/modules/reports/movimentacoes/TarefaDetalhePage.tsx": 6,
       "src/modules/reports/ocupacao/OcupacaoReportPage.tsx": 3,
-      "src/modules/reports/produtividade/ProdutividadeDashboardPage.tsx": 7,
-      "src/modules/reports/produtividade/ProdutividadeOperadorPage.tsx": 4,
-      "src/modules/reports/produtividade/QualidadeDadoPanel.tsx": 3,
-      "src/modules/reports/produtividade/TarefasColaboradorPage.tsx": 3,
-      "src/modules/reports/produtividade/TrocasDonoPanel.tsx": 2,
       "src/modules/reports/produtos-mapeados/ProdutosMapeadosReportPage.tsx": 2,
       "src/modules/reports/recebimento/RecebimentoReportPage.tsx": 2,
       "src/modules/reports/validade-lote/ValidadeLoteReportPage.tsx": 3,
@@ -637,7 +627,6 @@
       "src/modules/lms/LmsModuloPage.tsx": 1,
       "src/modules/reports/components/ReportHeader.tsx": 1,
       "src/modules/reports/ocupacao/OcupacaoReportPage.tsx": 1,
-      "src/modules/reports/produtividade/ProdutividadeDashboardPage.tsx": 1,
       "src/pages/AbastecimentoDetalhePage.tsx": 1,
       "src/pages/AbastecimentoGeracaoPage.tsx": 1,
       "src/pages/AbastecimentoPage.tsx": 1,
