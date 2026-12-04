@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchValidadeLotePage, fetchValidadeLoteAll, type ValidadeLoteFilter } from "../validadeLote.service";
+import { fetchValidadeLotePage, fetchValidadeLoteAll, descreverDiasParaVencer, type ValidadeLoteFilter } from "../validadeLote.service";
 import { supabase } from "@/integrations/supabase/client";
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -124,5 +124,16 @@ describe("validadeLote.service", () => {
     expect(rows[0].id).toBe("0");
     expect(rows[1000].id).toBe("1000");
     expect(rows[2499].id).toBe("2499");
+  });
+});
+
+describe("descreverDiasParaVencer", () => {
+  it("separa rótulo e valor para vencidos, hoje e futuros", () => {
+    expect(descreverDiasParaVencer(-1)).toEqual({ rotulo: "Vencido há", valor: "1 dia" });
+    expect(descreverDiasParaVencer(-45)).toEqual({ rotulo: "Vencido há", valor: "45 dias" });
+    expect(descreverDiasParaVencer(0)).toEqual({ rotulo: "Vence", valor: "hoje" });
+    expect(descreverDiasParaVencer(1)).toEqual({ rotulo: "Vence em", valor: "1 dia" });
+    expect(descreverDiasParaVencer(1200)).toEqual({ rotulo: "Vence em", valor: "1.200 dias" });
+    expect(descreverDiasParaVencer(Number.NaN)).toEqual({ rotulo: "Dias p/ vencer", valor: "—" });
   });
 });
