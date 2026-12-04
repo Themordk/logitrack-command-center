@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { StatusPill, type Tone } from "@/components/ds";
 import { formatDate, nowDisplay } from "@/utils/dateTime";
 import { exportToExcel, exportToPdf, fmtDateBR, type ExportColumn } from "../utils/exporters";
 
@@ -23,6 +24,13 @@ const CLASS_LABEL: Record<BaixoGiroClassificacao, string> = {
   BAIXO_GIRO: "Baixo Giro",
   OBSOLETO: "Obsoleto",
   SEM_MOVIMENTO: "Sem Movimento",
+};
+
+// Selo do cartão (caixa de frase, um tom por significado)
+const CLASS_SELO: Record<BaixoGiroClassificacao, { rotulo: string; tom: Tone }> = {
+  BAIXO_GIRO: { rotulo: "Baixo giro", tom: "warning" },
+  OBSOLETO: { rotulo: "Obsoleto", tom: "danger" },
+  SEM_MOVIMENTO: { rotulo: "Sem movimento", tom: "danger" },
 };
 
 const ORDENACAO_LABEL: Record<BaixoGiroOrdenacao, string> = {
@@ -134,6 +142,8 @@ export function BaixoGiroReportPage() {
       setAppliedFilters(filters);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     }
   };
 
@@ -183,6 +193,56 @@ export function BaixoGiroReportPage() {
     },
     { key: "classificacao", label: "Classificação", align: "center", width: "110px", render: (v) => classBadge(v) },
   ];
+
+  // Celular (< 768 px): um cartão por SKU no lugar da linha de 10 colunas
+  const corDias = (v: number | null) =>
+    v === null ? undefined : v >= limiteObs ? "text-danger" : v >= limiteBaixo ? "text-warning" : undefined;
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as BaixoGiroRow;
+    const selo = CLASS_SELO[r.classificacao];
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku}, ${selo?.rotulo ?? r.classificacao}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate font-mono text-body-sm font-medium">{r.sku}</span>
+          {selo && <StatusPill tone={selo.tom}>{selo.rotulo}</StatusPill>}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Dias parado", r.dias_parado === null ? "—" : fmtNum(r.dias_parado), corDias(r.dias_parado))}
+          {metrica("Saldo", fmtNum(r.saldo))}
+          {metrica("Custo total", r.preco_custo > 0 ? fmtBRL(r.custo_total) : "—", r.preco_custo > 0 ? undefined : "text-muted-foreground")}
+        </dl>
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {[
+            r.ultima_saida ? (
+              `Última saída ${formatDate(r.ultima_saida)}`
+            ) : (
+              <span key="nunca" className="font-medium text-danger">Nunca saiu</span>
+            ),
+            r.entrada_mais_antiga ? `Entrada mais antiga ${formatDate(r.entrada_mais_antiga)}` : null,
+            r.preco_custo > 0 ? `Custo unit. ${fmtBRL(r.preco_custo)}` : "Sem custo",
+            r.marca || null,
+          ]
+            .filter(Boolean)
+            .map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+        </p>
+      </article>
+    );
+  };
 
   const totalRegistros = resumo?.total_registros ?? 0;
   const totalPaginas = Math.max(1, Math.ceil(totalRegistros / BAIXO_GIRO_PAGE_SIZE));
@@ -260,7 +320,7 @@ export function BaixoGiroReportPage() {
   ] : [];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Baixo Giro / Obsoletos"
         subtitle="Produtos com saldo sem saída (Saída/Separação) há mais dias que o limite definido"
@@ -371,20 +431,22 @@ export function BaixoGiroReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={160} />
+      )}
 
       {generated && totalRegistros > BAIXO_GIRO_PAGE_SIZE && appliedFilters && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * BAIXO_GIRO_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
             {Math.min((page + 1) * BAIXO_GIRO_PAGE_SIZE, totalRegistros).toLocaleString("pt-BR")} de {totalRegistros.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0}
             onClick={() => loadPage(appliedFilters, page - 1)}>
             <ChevronLeft size={14} />
           </Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas}
             onClick={() => loadPage(appliedFilters, page + 1)}>
             <ChevronRight size={14} />
           </Button>
