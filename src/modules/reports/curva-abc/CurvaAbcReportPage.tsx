@@ -148,6 +148,8 @@ export function CurvaAbcReportPage() {
       setFiltrosGerados(montarFiltrosAtivos(saldoMin, saldoMax));
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       toast.error(mapCurvaAbcError(err));
     } finally {

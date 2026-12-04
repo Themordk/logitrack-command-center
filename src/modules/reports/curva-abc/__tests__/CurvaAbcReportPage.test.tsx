@@ -77,6 +77,9 @@ describe("Curva ABC · filtro de saldo atual na tela", () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     expect(rpc).toHaveBeenLastCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({ p_saldo_min: 1, p_saldo_max: 2 }));
 
+    // depois de gerar os filtros ficam recolhidos: reabre para mudar a faixa
+    expect(screen.getByText("Mostrar")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Mostrar"));
     fireEvent.change(campoDe(), { target: { value: "" } });
     gerar();
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
@@ -135,6 +138,7 @@ describe("Curva ABC · lista no celular", () => {
 
     const cartao = await screen.findByRole("article", { name: "SKU 611, classe A" });
     expect(container.querySelector("table")).toBeNull();
+    expect(screen.getByText("Mostrar")).toBeInTheDocument(); // filtros recolhidos depois de gerar
     expect(within(cartao).getByText("6º")).toBeInTheDocument();
     expect(within(cartao).getByText("Qtd. saída")).toBeInTheDocument();
     expect(within(cartao).getByText("20")).toBeInTheDocument();
