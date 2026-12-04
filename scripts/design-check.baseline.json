@@ -1,9 +1,9 @@
 {
   "gerado_em": "2026-12-04",
   "totais": {
-    "cores_de_paleta": 2486,
+    "cores_de_paleta": 2483,
     "cor_fixa_em_classe": 1840,
-    "texto_minusculo": 889,
+    "texto_minusculo": 888,
     "cantos_exagerados": 90,
     "emoji_na_interface": 23,
     "efeito_decorativo": 15,
@@ -93,7 +93,6 @@
       "src/modules/lms/score/ScoreDetalhe.tsx": 1,
       "src/modules/lms/score/ScoreOperadorCard.tsx": 1,
       "src/modules/reports/cancelamentos/CancelamentosPage.tsx": 2,
-      "src/modules/reports/cortes/CortesReportPage.tsx": 3,
       "src/modules/reports/documentos-cancelados/DocumentosCanceladosPage.tsx": 17,
       "src/modules/reports/movimentacoes/MovimentacoesReportPage.tsx": 4,
       "src/modules/reports/movimentacoes/TarefaDetalhePage.tsx": 44,
@@ -427,7 +426,6 @@
       "src/modules/reports/ciclo-pedido/CicloPedidoReportPage.tsx": 13,
       "src/modules/reports/components/MultiSelectFilter.tsx": 2,
       "src/modules/reports/components/ParceiroFilter.tsx": 1,
-      "src/modules/reports/cortes/CortesReportPage.tsx": 1,
       "src/modules/reports/curva-abc/CurvaAbcReportPage.tsx": 2,
       "src/modules/reports/documentos-cancelados/DocumentosCanceladosPage.tsx": 2,
       "src/modules/reports/entregas/EntregasMotivosReportPage.tsx": 2,
