@@ -5,6 +5,10 @@ import { toast } from "sonner";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { parseError } from "@/lib/errorMapper";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PAINEL_CELULAR } from "@/components/ds";
+import { cn } from "@/lib/utils";
 
 interface ExcluirDocumentosModalProps {
   isOpen: boolean;
@@ -21,7 +25,7 @@ interface ResumoDoc {
 }
 
 const inputClass =
-  "w-full h-10 px-3 rounded-lg border border-border bg-secondary/40 text-sm text-foreground outline-none focus:border-primary";
+  "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function ExcluirDocumentosModal({
   isOpen,
@@ -130,35 +134,40 @@ export function ExcluirDocumentosModal({
     }
   };
 
+  const qtd = documentoIds.length;
+  const rotuloDoc = isEntrada ? "documento de entrada" : "documento de saída";
+  const rotuloDocs = isEntrada ? "documentos de entrada" : "documentos de saída";
+
   return (
     <Dialog open={isOpen} onOpenChange={(v) => !v && !executing && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className={cn("sm:max-w-lg", PAINEL_CELULAR)}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle size={18} className="text-amber-500" />
-            Excluir {documentoIds.length} Documento(s) de {isEntrada ? "Entrada" : "Saída"}
+          <DialogTitle className="text-heading-sm">
+            Excluir {qtd} {qtd === 1 ? rotuloDoc : rotuloDocs}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-1">
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              Esta ação irá excluir os documentos selecionados e gerar uma ocorrência operacional para
-              rastreabilidade. Os documentos poderão ser reimportados do ERP após a exclusão.
+        <div className="min-w-0 space-y-4">
+          <div role="note" className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-body-sm text-foreground">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <p>
+              Os documentos saem da lista de pendentes e uma ocorrência operacional registra a exclusão.
+              Depois, eles podem ser importados do ERP de novo.
             </p>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">
-              Motivo da Exclusão *
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="excluir-motivo" className="text-body-sm font-medium text-muted-foreground">
+              Motivo da exclusão *
             </label>
             <select
+              id="excluir-motivo"
               value={motivoId}
               onChange={(e) => setMotivoId(e.target.value)}
               disabled={loading || executing}
               className={inputClass}
             >
-              <option value="">Selecione...</option>
+              <option value="">Selecione</option>
               {motivos.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.descricao}
@@ -166,41 +175,42 @@ export function ExcluirDocumentosModal({
               ))}
             </select>
             {!loading && motivos.length === 0 && (
-              <p className="mt-1 text-[11px] text-destructive">
-                Nenhum motivo de ocorrência cadastrado para exclusão. Cadastre em Configurações &gt; Motivos de
-                Ocorrência.
+              <p className="text-caption text-danger">
+                Nenhum motivo de exclusão cadastrado. Cadastre em Configurações › Motivos de ocorrência.
               </p>
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Observação</label>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="excluir-observacao" className="text-body-sm font-medium text-muted-foreground">Observação</label>
             <textarea
+              id="excluir-observacao"
               value={observacao}
               onChange={(e) => setObservacao(e.target.value)}
               rows={2}
-              placeholder="Descreva o motivo da exclusão..."
+              placeholder="Descreva o motivo da exclusão"
               disabled={executing}
-              className="w-full px-3 py-2 rounded-lg border border-border bg-secondary/40 text-sm text-foreground outline-none focus:border-primary resize-none"
+              className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
-          <div className="rounded-lg border border-border bg-secondary/30">
-            <div className="px-3 py-2 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
-              Documentos a excluir
+          <div className="min-w-0 rounded-md border border-border">
+            <div className="border-b border-border px-3 py-2 text-caption font-medium text-muted-foreground">
+              {isEntrada ? "Documentos a excluir" : "Pedidos a excluir"}
             </div>
-            <div className="max-h-40 overflow-auto divide-y divide-border/50">
+            <div className="max-h-40 divide-y divide-border overflow-auto">
               {loading ? (
-                <div className="flex items-center justify-center py-6">
-                  <Loader2 size={16} className="animate-spin text-muted-foreground" />
+                <div className="space-y-2 p-3" aria-busy="true">
+                  <Skeleton className="h-5 w-full" />
+                  <Skeleton className="h-5 w-2/3" />
                 </div>
               ) : (
                 resumo.map((d) => (
-                  <div key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                    <span className="font-mono text-foreground">
+                  <div key={d.id} className="flex min-w-0 items-center gap-3 px-3 py-2 text-body-sm">
+                    <span className="shrink-0 font-mono text-foreground">
                       {isEntrada ? "NF" : "Pedido"} {d.numero}
                     </span>
-                    <span className="text-muted-foreground truncate">{d.parceiro}</span>
+                    <span className="min-w-0 flex-1 truncate text-right text-muted-foreground" title={d.parceiro}>{d.parceiro}</span>
                   </div>
                 ))
               )}
@@ -208,22 +218,14 @@ export function ExcluirDocumentosModal({
           </div>
         </div>
 
-        <DialogFooter>
-          <button
-            onClick={onClose}
-            disabled={executing}
-            className="px-4 py-2 rounded-lg border border-border text-sm text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-50 transition-colors"
-          >
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={executing}>
             Cancelar
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={executing || loading || !motivoId}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-50 transition-colors"
-          >
-            {executing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-            Confirmar Exclusão
-          </button>
+          </Button>
+          <Button variant="destructive" onClick={handleConfirm} disabled={executing || loading || !motivoId}>
+            {executing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+            Excluir {qtd === 1 ? "documento" : "documentos"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

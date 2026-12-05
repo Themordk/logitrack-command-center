@@ -4,6 +4,11 @@ import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, Save, ArrowLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { BarraAcoesCelular, EmptyState, ESPACO_BARRA_CELULAR, PageHeader, PAINEL_CELULAR, SectionCard } from "@/components/ds";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
+import { dataLocalISO } from "@/lib/dateUtils";
 import { ProdutoSearchInput, ProdutoSearchResult } from "@/components/produto/ProdutoSearchInput";
 import { ParceiroSearchInput } from "@/components/parceiro/ParceiroSearchInput";
 import { parseError } from "@/lib/errorMapper";
@@ -21,11 +26,12 @@ interface DocItem {
 
 export function CadastroDocEntradaPage({ onBack }: { onBack?: () => void }) {
   const { tenantId, empresaId, empresaVersion } = useTenant();
+  const isMobile = useIsMobile();
 
   // Header
   const [numeroNota, setNumeroNota] = useState("");
-  const [dataEmissao, setDataEmissao] = useState(new Date().toISOString().slice(0, 10));
-  const [dataEntrada, setDataEntrada] = useState(new Date().toISOString().slice(0, 10));
+  const [dataEmissao, setDataEmissao] = useState(dataLocalISO());
+  const [dataEntrada, setDataEntrada] = useState(dataLocalISO());
   const [parceiroId, setParceiroId] = useState("");
   const [tipoEntradaId, setTipoEntradaId] = useState("");
   const [armazemId, setArmazemId] = useState("");
@@ -133,7 +139,7 @@ export function CadastroDocEntradaPage({ onBack }: { onBack?: () => void }) {
       const { error: itemErr } = await (supabase as any).from("documento_entrada_item").insert(docItems);
       if (itemErr) throw itemErr;
 
-      toast.success("Documento de entrada registrado com sucesso!");
+      toast.success("Documento de entrada salvo.");
       if (onBack) onBack();
       else {
         // Reset form
@@ -152,50 +158,44 @@ export function CadastroDocEntradaPage({ onBack }: { onBack?: () => void }) {
     }
   };
 
-  const inputClass = "w-full h-10 px-3 rounded-lg border border-border bg-secondary/40 text-sm text-foreground outline-none focus:border-primary";
+  const inputClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-body text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const moeda = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const botaoSalvar = (classe?: string) => (
+    <Button onClick={handleSave} disabled={saving} className={classe}>
+      {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+      Salvar documento
+    </Button>
+  );
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <button onClick={onBack} className="p-2 rounded-lg hover:bg-secondary transition-colors">
-              <ArrowLeft size={16} className="text-muted-foreground" />
-            </button>
-          )}
-          <div>
-            <h1 className="text-lg font-bold text-foreground">Novo Documento de Entrada</h1>
-            <p className="text-xs text-muted-foreground">Preencha o cabeçalho e adicione itens</p>
-          </div>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
-        >
-          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-          Salvar Documento
-        </button>
+    <div className={cn("flex flex-col gap-4", isMobile && ESPACO_BARRA_CELULAR)}>
+      <div className="flex flex-col gap-2">
+        {onBack && (
+          <Button variant="ghost" size="sm" className="-ml-2 self-start text-muted-foreground" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />Voltar
+          </Button>
+        )}
+        <PageHeader
+          className="mb-0"
+          title="Novo documento de entrada"
+          description="Preencha os dados da nota e adicione os itens"
+          actions={!isMobile && botaoSalvar()}
+        />
       </div>
 
-      {/* Header form */}
-      <div className="card-surface p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">Dados do Documento</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Nº Nota *</label>
-            <input value={numeroNota} onChange={(e) => setNumeroNota(e.target.value)} className={inputClass} placeholder="000000" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Data Emissão *</label>
-            <input type="date" value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className={inputClass} />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Data Entrada *</label>
-            <input type="date" value={dataEntrada} onChange={(e) => setDataEntrada(e.target.value)} className={inputClass} />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Parceiro *</label>
+      <SectionCard title="Dados do documento">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <Campo label="Nº da nota *" htmlFor="doc-numero" className="col-span-2 md:col-span-1">
+            <input id="doc-numero" inputMode="numeric" value={numeroNota} onChange={(e) => setNumeroNota(e.target.value)} className={cn(inputClass, "font-mono")} placeholder="000000" />
+          </Campo>
+          <Campo label="Emissão *" htmlFor="doc-emissao">
+            <input id="doc-emissao" type="date" value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} className={inputClass} />
+          </Campo>
+          <Campo label="Entrada *" htmlFor="doc-entrada">
+            <input id="doc-entrada" type="date" value={dataEntrada} onChange={(e) => setDataEntrada(e.target.value)} className={inputClass} />
+          </Campo>
+          <div className="col-span-2 flex min-w-0 flex-col gap-1">
+            <span className="text-body-sm font-medium text-muted-foreground">Parceiro *</span>
             <ParceiroSearchInput
               value={parceiroId || null}
               onChange={(id) => setParceiroId(id ?? "")}
@@ -203,96 +203,118 @@ export function CadastroDocEntradaPage({ onBack }: { onBack?: () => void }) {
               empresaId={empresaId}
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Tipo de Entrada *</label>
-            <select value={tipoEntradaId} onChange={(e) => setTipoEntradaId(e.target.value)} className={inputClass}>
-              <option value="">Selecione...</option>
+          <Campo label="Tipo de entrada *" htmlFor="doc-tipo" className="col-span-2 md:col-span-1">
+            <select id="doc-tipo" value={tipoEntradaId} onChange={(e) => setTipoEntradaId(e.target.value)} className={inputClass}>
+              <option value="">Selecione</option>
               {tiposEntrada.map((t) => <option key={t.id} value={t.id}>{t.descricao}</option>)}
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Armazém *</label>
-            <select value={armazemId} onChange={(e) => setArmazemId(e.target.value)} className={inputClass}>
-              <option value="">Selecione...</option>
+          </Campo>
+          <Campo label="Armazém *" htmlFor="doc-armazem" className="col-span-2 md:col-span-1">
+            <select id="doc-armazem" value={armazemId} onChange={(e) => setArmazemId(e.target.value)} className={inputClass}>
+              <option value="">Selecione</option>
               {armazens.map((a) => <option key={a.id} value={a.id}>{a.descricao}</option>)}
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Qtd Volumes</label>
-            <input type="number" value={qtdVolume} onChange={(e) => setQtdVolume(e.target.value ? Number(e.target.value) : "")} className={inputClass} placeholder="0" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Valor Total Nota</label>
+          </Campo>
+          <Campo label="Volumes" htmlFor="doc-volumes">
+            <input id="doc-volumes" type="number" inputMode="numeric" value={qtdVolume} onChange={(e) => setQtdVolume(e.target.value ? Number(e.target.value) : "")} className={cn(inputClass, "tabular-nums")} placeholder="0" />
+          </Campo>
+          <Campo label="Valor total da nota" htmlFor="doc-valor">
             <input
+              id="doc-valor"
               readOnly
-              value={valorTotalProdutos.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              className={inputClass + " opacity-70 cursor-not-allowed font-mono"}
-              title="Calculado automaticamente a partir dos itens"
+              value={moeda(valorTotalProdutos)}
+              className={cn(inputClass, "cursor-not-allowed bg-muted/40 tabular-nums text-muted-foreground")}
+              title="Calculado a partir dos itens"
             />
-          </div>
+          </Campo>
         </div>
-      </div>
+      </SectionCard>
 
-      {/* Items */}
-      <div className="card-surface overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">Itens do Documento</h2>
-          <button
-            onClick={() => { resetItemForm(); setShowItemModal(true); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors"
-          >
-            <Plus size={13} /> Adicionar Item
-          </button>
-
-        </div>
+      <SectionCard
+        flush
+        title={`Itens do documento (${items.length})`}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => { resetItemForm(); setShowItemModal(true); }}>
+            <Plus aria-hidden="true" />Adicionar item
+          </Button>
+        }
+      >
         {items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-            <p className="text-sm">Nenhum item adicionado.</p>
+          <EmptyState title="Nenhum item adicionado" description="Use Adicionar item para incluir os produtos da nota." />
+        ) : isMobile ? (
+          <div className="space-y-2 p-3" data-testid="novo-doc-itens">
+            {items.map((item, idx) => (
+              <article key={idx} className="space-y-2 rounded-lg border border-border bg-card p-3" aria-label={item.produto_nome}>
+                <div className="flex items-start gap-2">
+                  <p className="line-clamp-2 min-w-0 flex-1 text-body-sm text-foreground">{item.produto_nome}</p>
+                  <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-danger hover:bg-danger/10 hover:text-danger"
+                    aria-label={`Remover ${item.produto_nome}`} onClick={() => removeItem(idx)}>
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </div>
+                <dl className="grid grid-cols-3 gap-2">
+                  <div className="min-w-0"><dt className="text-caption text-muted-foreground">Quantidade</dt><dd className="text-body-sm font-medium tabular-nums">{item.quantidade.toLocaleString("pt-BR")}</dd></div>
+                  <div className="min-w-0"><dt className="text-caption text-muted-foreground">Valor unit.</dt><dd className="truncate text-body-sm font-medium tabular-nums">{moeda(item.valor_unidade)}</dd></div>
+                  <div className="min-w-0"><dt className="text-caption text-muted-foreground">Valor total</dt><dd className="truncate text-body-sm font-medium tabular-nums">{moeda(item.valor_total)}</dd></div>
+                </dl>
+              </article>
+            ))}
+            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-body-sm">
+              <span className="text-muted-foreground">Total dos produtos</span>
+              <span className="font-medium tabular-nums text-foreground">{moeda(valorTotalProdutos)}</span>
+            </div>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-secondary/30">
-                <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase">Produto</th>
-                <th className="px-4 py-2.5 text-center text-xs font-medium text-muted-foreground uppercase">Quantidade</th>
-                <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Valor Unit.</th>
-                <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Valor Total</th>
-                <th className="px-4 py-2.5 w-12"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item, idx) => (
-                <tr key={idx} className="border-b border-border/50">
-                  <td className="px-4 py-2.5 text-foreground">{item.produto_nome}</td>
-                  <td className="px-4 py-2.5 text-center text-muted-foreground">{item.quantidade}</td>
-                  <td className="px-4 py-2.5 text-right font-mono text-foreground">{item.valor_unidade.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
-                  <td className="px-4 py-2.5 text-right font-mono text-foreground">{item.valor_total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
-                  <td className="px-4 py-2.5">
-                    <button onClick={() => removeItem(idx)} className="p-1 rounded hover:bg-destructive/10 transition-colors">
-                      <Trash2 size={13} className="text-destructive" />
-                    </button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-body-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/50 text-caption text-muted-foreground">
+                  <th className="px-4 py-2 text-left font-medium">Produto</th>
+                  <th className="px-4 py-2 text-right font-medium">Quantidade</th>
+                  <th className="px-4 py-2 text-right font-medium">Valor unit.</th>
+                  <th className="px-4 py-2 text-right font-medium">Valor total</th>
+                  <th className="w-12 px-4 py-2"><span className="sr-only">Ações</span></th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="bg-secondary/20">
-                <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase">Total Produtos</td>
-                <td className="px-4 py-2.5 text-right font-mono font-semibold text-foreground">{valorTotalProdutos.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((item, idx) => (
+                  <tr key={idx} className="border-b border-border">
+                    <td className="px-4 py-2 text-foreground">{item.produto_nome}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{item.quantidade.toLocaleString("pt-BR")}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-foreground">{moeda(item.valor_unidade)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-foreground">{moeda(item.valor_total)}</td>
+                    <td className="px-4 py-2">
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-danger hover:bg-danger/10 hover:text-danger"
+                        aria-label={`Remover ${item.produto_nome}`} onClick={() => removeItem(idx)}>
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-muted/30">
+                  <td colSpan={3} className="px-4 py-2 text-right font-medium text-muted-foreground">Total dos produtos</td>
+                  <td className="px-4 py-2 text-right font-semibold tabular-nums text-foreground">{moeda(valorTotalProdutos)}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         )}
-      </div>
+      </SectionCard>
 
-      {/* Add Item Modal */}
+      {/* Celular: salvar sempre ao alcance, preso à base da tela */}
+      <BarraAcoesCelular aberta={isMobile} aria-label="Salvar documento">
+        {botaoSalvar("h-11 flex-1")}
+      </BarraAcoesCelular>
+
       <Dialog open={showItemModal} onOpenChange={(o) => { setShowItemModal(o); if (!o) resetItemForm(); }}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader><DialogTitle>Adicionar Item</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Produto *</label>
+        <DialogContent className={cn("sm:max-w-xl", PAINEL_CELULAR)}>
+          <DialogHeader><DialogTitle className="text-heading-sm">Adicionar item</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-body-sm font-medium text-muted-foreground">Produto *</span>
               <ProdutoSearchInput
                 value={itemProduto}
                 onChange={(p) => {
@@ -310,65 +332,57 @@ export function CadastroDocEntradaPage({ onBack }: { onBack?: () => void }) {
               />
             </div>
             {itemProduto && (
-              <div className="rounded-lg bg-secondary/30 px-3 py-2 text-[11px] text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
-                <span>SKU: <span className="text-foreground font-mono">{itemProduto.sku}</span></span>
-                {itemProduto.referencia && <span>Ref: <span className="text-foreground">{itemProduto.referencia}</span></span>}
-                {itemProduto.ean_match && <span>EAN: <span className="text-foreground font-mono">{itemProduto.ean_match}</span></span>}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md bg-muted/40 px-3 py-2 text-caption text-muted-foreground">
+                <span>SKU <span className="font-mono text-foreground">{itemProduto.sku}</span></span>
+                {itemProduto.referencia && <span>Ref. <span className="text-foreground">{itemProduto.referencia}</span></span>}
+                {itemProduto.ean_match && <span>EAN <span className="font-mono text-foreground">{itemProduto.ean_match}</span></span>}
               </div>
             )}
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Quantidade *</label>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Campo label="Quantidade *" htmlFor="item-quantidade" className="col-span-2 sm:col-span-1">
                 <input
+                  id="item-quantidade"
                   type="number"
+                  inputMode="decimal"
                   min={0}
                   value={itemForm.quantidade || ""}
                   onChange={(e) => {
                     const qty = Number(e.target.value);
                     setItemForm((f) => ({ ...f, quantidade: qty, valor_total: qty * f.valor_unidade }));
                   }}
-                  className={inputClass}
+                  className={cn(inputClass, "tabular-nums")}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Valor Unit.</label>
-                <input
-                  readOnly
-                  value={itemForm.valor_unidade.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                  className={inputClass + " opacity-70 cursor-not-allowed"}
-                  title="Valor obtido do cadastro do produto"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Valor Total</label>
-                <input
-                  readOnly
-                  value={itemForm.valor_total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                  className={inputClass + " opacity-70 cursor-not-allowed"}
-                />
-              </div>
+              </Campo>
+              <Campo label="Valor unit." htmlFor="item-unit">
+                <input id="item-unit" readOnly value={moeda(itemForm.valor_unidade)}
+                  className={cn(inputClass, "cursor-not-allowed bg-muted/40 tabular-nums text-muted-foreground")} title="Valor do cadastro do produto" />
+              </Campo>
+              <Campo label="Valor total" htmlFor="item-total">
+                <input id="item-total" readOnly value={moeda(itemForm.valor_total)}
+                  className={cn(inputClass, "cursor-not-allowed bg-muted/40 tabular-nums text-muted-foreground")} />
+              </Campo>
             </div>
           </div>
-          <DialogFooter>
-            <button onClick={() => { setShowItemModal(false); resetItemForm(); }} className="px-4 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground transition-colors">Cancelar</button>
-            <button
-              onClick={() => addItem(true)}
-              disabled={!itemProduto || itemForm.quantidade <= 0}
-              className="px-4 py-2 rounded-lg text-sm text-foreground border border-border hover:bg-secondary transition-colors disabled:opacity-50"
-            >
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => { setShowItemModal(false); resetItemForm(); }}>Cancelar</Button>
+            <Button variant="outline" onClick={() => addItem(true)} disabled={!itemProduto || itemForm.quantidade <= 0}>
               Adicionar e continuar
-            </button>
-            <button
-              onClick={() => addItem(false)}
-              disabled={!itemProduto || itemForm.quantidade <= 0}
-              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
+            </Button>
+            <Button onClick={() => addItem(false)} disabled={!itemProduto || itemForm.quantidade <= 0}>
               Adicionar e fechar
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
 
+function Campo({ label, htmlFor, className, children }: { label: string; htmlFor: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={htmlFor} className="text-body-sm font-medium text-muted-foreground">{label}</label>
+      {children}
     </div>
   );
 }

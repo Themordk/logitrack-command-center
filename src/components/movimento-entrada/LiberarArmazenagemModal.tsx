@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Clock, Package } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, PAINEL_CELULAR, StatusPill } from "@/components/ds";
+import { CAMPO_FORM } from "@/components/documentos/documentoFormato";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { parseError } from "@/lib/errorMapper";
-import { DescricaoCell } from "@/components/DescricaoCell";
 
 interface Props {
   open: boolean;
@@ -267,222 +270,138 @@ export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onS
     }));
   };
 
+  const linhaItem = (it: Item, extra?: React.ReactNode) => (
+    <li key={it.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-t border-border/60 px-3 py-2 first:border-t-0">
+      <span className="truncate font-mono text-body-sm text-foreground">{it.produto?.sku ?? "—"}</span>
+      <span className="row-span-2 self-center text-right text-body-sm tabular-nums text-foreground">
+        {fmt(it.qtd_conferida)}<span className="text-muted-foreground"> de {fmt(it.qtd_esperada)}</span>
+        {extra}
+      </span>
+      <span className="line-clamp-2 text-caption text-muted-foreground">{it.produto?.descricao ?? "—"}</span>
+    </li>
+  );
+
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Package size={18} className="text-primary" />
+      <DialogContent className={cn("flex max-h-[90vh] max-w-3xl flex-col overflow-hidden", PAINEL_CELULAR)}>
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-heading-sm">
             {step === "ocorrencias" ? "Registrar ocorrências operacionais" : "Liberar armazenagem"}
           </DialogTitle>
         </DialogHeader>
 
         {loading ? (
-          <div className="flex-1 flex items-center justify-center py-12">
-            <Loader2 className="animate-spin text-muted-foreground" />
+          <div className="space-y-2 py-2" aria-busy="true" aria-label="Carregando itens">
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
           </div>
         ) : step === "vazio" ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-12 gap-3">
-            <Clock size={48} className="text-muted-foreground" />
-            <h3 className="text-base font-semibold text-foreground">Nenhum item conferido para liberação</h3>
-            <p className="text-xs text-muted-foreground max-w-md">
-              Aguarde a conferência dos itens para liberar a armazenagem.
-            </p>
-          </div>
+          <EmptyState
+            title="Nenhum item conferido para liberar"
+            description="A armazenagem pode ser liberada quando a conferência dos itens terminar."
+          />
         ) : step === "resumo" ? (
-          <div className="flex-1 overflow-auto space-y-4 pr-1">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <KpiCard label="Total itens" value={itens.length} tone="neutral" />
-              <KpiCard label="Conferidos" value={grupos.conferidos.length} tone="green" />
-              <KpiCard label="Divergentes" value={grupos.divergentes.length} tone="red" />
-              <KpiCard label="Pendentes" value={grupos.pendentes.length} tone="gray" />
-            </div>
+          <div className="flex-1 space-y-4 overflow-auto pr-1">
+            <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Contador label="Itens" value={itens.length} />
+              <Contador label="Conferidos" value={grupos.conferidos.length} />
+              <Contador label="Divergentes" value={grupos.divergentes.length} tone={grupos.divergentes.length > 0 ? "danger" : undefined} />
+              <Contador label="Pendentes" value={grupos.pendentes.length} tone={grupos.pendentes.length > 0 ? "warning" : undefined} />
+            </dl>
 
             {grupos.conferidos.length > 0 && (
-              <div>
-                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
-                  <CheckCircle2 size={16} className="text-green-400" />
-                  Itens conferidos — serão liberados imediatamente
-                </h3>
-                <div className="rounded-lg border border-border overflow-hidden">
-                  <table className="w-full text-xs">
-                    <thead className="bg-secondary/40 text-muted-foreground">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium">SKU</th>
-                        <th className="text-left px-3 py-2 font-medium">Produto</th>
-                        <th className="text-right px-3 py-2 font-medium">Esperada</th>
-                        <th className="text-right px-3 py-2 font-medium">Conferida</th>
-                        <th className="text-left px-3 py-2 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {grupos.conferidos.map((it) => (
-                        <tr key={it.id} className="border-t border-border/60">
-                          <td className="px-3 py-2 font-mono text-foreground">{it.produto?.sku ?? "—"}</td>
-                          <td className="px-3 py-2 text-foreground"><DescricaoCell text={it.produto?.descricao} minWidth={180} maxWidth={260} /></td>
-                          <td className="px-3 py-2 text-right font-mono">{it.qtd_esperada}</td>
-                          <td className="px-3 py-2 text-right font-mono text-green-400">{it.qtd_conferida}</td>
-                          <td className="px-3 py-2">
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] border bg-green-500/15 text-green-400 border-green-500/30">
-                              Conferido
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <section className="space-y-2">
+                <h3 className="text-body-sm font-medium text-foreground">Conferidos: liberados agora</h3>
+                <ul className="rounded-lg border border-border">{grupos.conferidos.map((it) => linhaItem(it))}</ul>
+              </section>
             )}
 
             {grupos.divergentes.length > 0 && (
-              <div>
-                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
-                  <AlertTriangle size={16} className="text-red-400" />
-                  Itens divergentes — precisam de registro de ocorrência
-                </h3>
-                <div className="rounded-lg border border-border overflow-hidden">
-                  <table className="w-full text-xs">
-                    <thead className="bg-secondary/40 text-muted-foreground">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium">SKU</th>
-                        <th className="text-left px-3 py-2 font-medium">Produto</th>
-                        <th className="text-right px-3 py-2 font-medium">Esperada</th>
-                        <th className="text-right px-3 py-2 font-medium">Conferida</th>
-                        <th className="text-right px-3 py-2 font-medium">Diferença</th>
-                        <th className="text-left px-3 py-2 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {grupos.divergentes.map((it) => {
-                        const diff = Number(it.qtd_conferida) - Number(it.qtd_esperada);
-                        return (
-                          <tr key={it.id} className="border-t border-border/60">
-                            <td className="px-3 py-2 font-mono text-foreground">{it.produto?.sku ?? "—"}</td>
-                            <td className="px-3 py-2 text-foreground"><DescricaoCell text={it.produto?.descricao} minWidth={180} maxWidth={240} /></td>
-                            <td className="px-3 py-2 text-right font-mono">{it.qtd_esperada}</td>
-                            <td className="px-3 py-2 text-right font-mono">{it.qtd_conferida}</td>
-                            <td className="px-3 py-2 text-right font-mono text-red-400">{diff}</td>
-                            <td className="px-3 py-2">
-                              <span className="inline-block px-2 py-0.5 rounded-full text-[10px] border bg-red-500/15 text-red-400 border-red-500/30">
-                                Divergente
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <section className="space-y-2">
+                <h3 className="text-body-sm font-medium text-foreground">Divergentes: precisam de ocorrência</h3>
+                <ul className="rounded-lg border border-border">
+                  {grupos.divergentes.map((it) => {
+                    const diff = Number(it.qtd_conferida) - Number(it.qtd_esperada);
+                    return linhaItem(it, <span className={cn("block text-caption font-medium", diff < 0 ? "text-danger" : "text-warning")}>{textoDif(diff)}</span>);
+                  })}
+                </ul>
+              </section>
             )}
 
             {grupos.pendentes.length > 0 && (
-              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 flex items-start gap-2">
-                <AlertTriangle size={16} className="text-yellow-400 mt-0.5 shrink-0" />
-                <p className="text-xs text-yellow-200">
-                  {grupos.pendentes.length} item(ns) ainda pendente(s). Não serão liberados.
-                </p>
-              </div>
+              <p role="status" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-body-sm text-foreground">
+                {grupos.pendentes.length === 1 ? "1 item ainda não foi conferido e não será liberado." : `${grupos.pendentes.length} itens ainda não foram conferidos e não serão liberados.`}
+              </p>
             )}
           </div>
         ) : (
           // step === "ocorrencias"
-          <div className="flex-1 overflow-auto space-y-3 pr-1">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex-1 space-y-3 overflow-auto pr-1">
+            <p className="text-body-sm text-muted-foreground">
               {conferidosLiberadosCount > 0
-                ? `${conferidosLiberadosCount} item(ns) conferido(s) liberado(s). Registre as ocorrências dos itens abaixo para liberá-los.`
-                : "Registre as ocorrências dos itens abaixo para liberá-los."}
+                ? `${conferidosLiberadosCount === 1 ? "1 item conferido liberado" : `${conferidosLiberadosCount} itens conferidos liberados`}. Registre a ocorrência dos itens abaixo para liberá-los.`
+                : "Registre a ocorrência dos itens abaixo para liberá-los."}
             </p>
             {etapa1Mensagem && (
-              <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-3 flex items-start gap-2">
-                <CheckCircle2 size={16} className="text-green-400 mt-0.5 shrink-0" />
-                <p className="text-xs text-green-200">{etapa1Mensagem}</p>
-              </div>
+              <p role="status" className="rounded-md border border-success/25 bg-success/10 p-3 text-body-sm text-foreground">{etapa1Mensagem}</p>
             )}
             {grupos.divergentes.map((it) => {
               const diff = Number(it.qtd_conferida) - Number(it.qtd_esperada);
-              const isFalta = diff < 0;
               const liberado = liberadosIds.has(it.id);
               const itemLoading = !!loadingItemIds[it.id];
               const motivoSelecionado = !!divergentesForm[it.id]?.motivo_ocorrencia_id;
               return (
-                <div
-                  key={it.id}
-                  className={cn(
-                    "rounded-lg border p-3 space-y-3",
-                    liberado
-                      ? "border-green-500/30 bg-green-500/5 opacity-80"
-                      : "border-red-500/30 bg-red-500/5",
-                  )}
-                >
+                <div key={it.id} className={cn("space-y-3 rounded-lg border border-border p-3", liberado && "opacity-80")}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-mono text-xs text-foreground">{it.produto?.sku ?? "—"}</p>
-                      <p className="text-xs text-muted-foreground truncate">{it.produto?.descricao ?? "—"}</p>
+                      <p className="font-mono text-body-sm text-foreground">{it.produto?.sku ?? "—"}</p>
+                      <p className="line-clamp-2 text-caption text-muted-foreground">{it.produto?.descricao ?? "—"}</p>
                     </div>
-                    {liberado ? (
-                      <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full border bg-green-500/15 text-green-400 border-green-500/30 flex items-center gap-1">
-                        <CheckCircle2 size={10} /> Liberado
-                      </span>
-                    ) : (
-                      <span className={cn(
-                        "shrink-0 text-[10px] px-2 py-0.5 rounded-full border",
-                        isFalta
-                          ? "bg-red-500/15 text-red-400 border-red-500/30"
-                          : "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-                      )}>
-                        {isFalta ? `Falta: ${Math.abs(diff)} un.` : `Sobra: ${diff} un.`}
-                      </span>
-                    )}
+                    {liberado
+                      ? <StatusPill tone="success">Liberado</StatusPill>
+                      : <StatusPill tone={diff < 0 ? "danger" : "warning"}>{textoDif(diff)}</StatusPill>}
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <Field label="Esperada" value={it.qtd_esperada} />
-                    <Field label="Conferida" value={it.qtd_conferida} />
-                    <Field
-                      label="Diferença"
-                      value={diff}
-                      valueClass={diff < 0 ? "text-red-400" : diff > 0 ? "text-yellow-400" : ""}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">
-                      Motivo da ocorrência *
-                    </label>
+                  <dl className="grid grid-cols-3 gap-2">
+                    <Campo label="Esperada" value={fmt(it.qtd_esperada)} />
+                    <Campo label="Conferida" value={fmt(it.qtd_conferida)} />
+                    <Campo label="Diferença" value={`${diff > 0 ? "+" : ""}${fmt(diff)}`} valueClass={diff < 0 ? "text-danger" : diff > 0 ? "text-warning" : ""} />
+                  </dl>
+                  <div className="space-y-1">
+                    <label htmlFor={`motivo-${it.id}`} className="text-body-sm font-medium text-foreground">Motivo da ocorrência</label>
                     <select
+                      id={`motivo-${it.id}`}
                       value={divergentesForm[it.id]?.motivo_ocorrencia_id || ""}
                       onChange={(e) => updateDivergente(it.id, { motivo_ocorrencia_id: e.target.value })}
                       disabled={liberado || itemLoading}
-                      className="w-full h-9 px-3 rounded-md border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60"
+                      className={cn(CAMPO_FORM, "disabled:opacity-60")}
                     >
-                      <option value="">Selecione o motivo...</option>
+                      <option value="">Selecione o motivo</option>
                       {motivos.map((m) => (
                         <option key={m.id} value={m.id}>{m.descricao}</option>
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">
-                      Observação (opcional)
-                    </label>
+                  <div className="space-y-1">
+                    <label htmlFor={`obs-${it.id}`} className="text-body-sm font-medium text-foreground">Observação <span className="font-normal text-muted-foreground">(opcional)</span></label>
                     <textarea
+                      id={`obs-${it.id}`}
                       value={divergentesForm[it.id]?.observacao || ""}
                       onChange={(e) => updateDivergente(it.id, { observacao: e.target.value })}
                       disabled={liberado || itemLoading}
                       rows={2}
-                      className="w-full px-3 py-2 rounded-md border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-primary resize-none disabled:opacity-60"
+                      className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                     />
                   </div>
                   {!liberado && (
                     <div className="flex justify-end">
-                      <button
+                      <Button
+                        variant="outline"
+                        className="max-sm:h-11 max-sm:w-full"
                         onClick={() => handleLiberarItemDivergente(it.id)}
                         disabled={itemLoading || submittingOcorrencias || !motivoSelecionado}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
                       >
-                        {itemLoading && <Loader2 size={12} className="animate-spin" />}
-                        Registrar ocorrência e liberar item
-                      </button>
+                        {itemLoading && <Loader2 className="animate-spin" aria-hidden="true" />}
+                        Registrar e liberar item
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -491,51 +410,31 @@ export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onS
           </div>
         )}
 
-        <DialogFooter className="shrink-0">
+        <DialogFooter className="shrink-0 gap-2 max-sm:flex-col-reverse">
           {step === "vazio" ? (
-            <button
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
-            >
-              Fechar
-            </button>
+            <Button onClick={onClose}>Fechar</Button>
           ) : step === "resumo" ? (
             <>
-              <button
-                onClick={onClose}
-                disabled={liberandoConferidos}
-                className="px-4 py-2 rounded-lg border border-border text-sm text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleLiberarConferidos}
-                disabled={liberandoConferidos || loading || grupos.conferidos.length === 0}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                {liberandoConferidos && <Loader2 size={14} className="animate-spin" />}
-                Liberar {grupos.conferidos.length} item(ns) conferido(s)
-              </button>
+              <Button variant="outline" onClick={onClose} disabled={liberandoConferidos}>Cancelar</Button>
+              <Button onClick={handleLiberarConferidos} disabled={liberandoConferidos || loading || grupos.conferidos.length === 0}>
+                {liberandoConferidos && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {grupos.conferidos.length === 1 ? "Liberar 1 item" : `Liberar ${grupos.conferidos.length} itens`}
+              </Button>
             </>
           ) : (
             <>
-              <button
-                onClick={handleClose}
-                disabled={submittingOcorrencias}
-                className="px-4 py-2 rounded-lg border border-border text-sm text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-              >
+              <Button variant="outline" onClick={handleClose} disabled={submittingOcorrencias}>
                 {divergentesPendentes.length === 0 ? "Fechar" : "Cancelar"}
-              </button>
+              </Button>
               {divergentesPendentes.length > 0 && (
-                <button
+                <Button
                   onClick={handleRegistrarOcorrencias}
                   disabled={submittingOcorrencias || loading || divergentesElegiveis.length === 0}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
                   title={divergentesElegiveis.length === 0 ? "Selecione ao menos um motivo" : undefined}
                 >
-                  {submittingOcorrencias && <Loader2 size={14} className="animate-spin" />}
-                  Registrar todos pendentes ({divergentesElegiveis.length})
-                </button>
+                  {submittingOcorrencias && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  Registrar pendentes ({divergentesElegiveis.length})
+                </Button>
               )}
             </>
           )}
@@ -545,32 +444,23 @@ export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onS
   );
 }
 
-function KpiCard({ label, value, tone }: { label: string; value: number; tone: "neutral" | "green" | "red" | "gray" }) {
-  const toneClass: Record<string, string> = {
-    neutral: "border-border bg-secondary/40",
-    green: "border-green-500/30 bg-green-500/5",
-    red: "border-red-500/30 bg-red-500/5",
-    gray: "border-border bg-secondary/30",
-  };
-  const valueClass: Record<string, string> = {
-    neutral: "text-foreground",
-    green: "text-green-400",
-    red: "text-red-400",
-    gray: "text-muted-foreground",
-  };
+const fmt = (n: number | string | null | undefined) => Number(n ?? 0).toLocaleString("pt-BR");
+const textoDif = (d: number) => (d < 0 ? `Faltam ${fmt(Math.abs(d))}` : `Sobram ${fmt(d)}`);
+
+function Contador({ label, value, tone }: { label: string; value: number; tone?: "danger" | "warning" }) {
   return (
-    <div className={cn("rounded-lg border p-3", toneClass[tone])}>
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={cn("text-2xl font-bold mt-1", valueClass[tone])}>{value}</p>
+    <div className="rounded-lg border border-border p-3">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("mt-1 text-heading font-semibold tabular-nums", tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-foreground")}>{fmt(value)}</dd>
     </div>
   );
 }
 
-function Field({ label, value, valueClass }: { label: string; value: number | string; valueClass?: string }) {
+function Campo({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
-    <div className="rounded-md border border-border bg-background/40 p-2">
-      <p className="text-[10px] uppercase text-muted-foreground">{label}</p>
-      <p className={cn("font-mono text-base font-semibold mt-0.5", valueClass)}>{value}</p>
+    <div className="min-w-0 rounded-md border border-border p-2">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("text-body font-semibold tabular-nums text-foreground", valueClass)}>{value}</dd>
     </div>
   );
 }

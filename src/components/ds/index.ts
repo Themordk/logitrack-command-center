@@ -8,5 +8,7 @@ export { PageSection } from "./PageSection";
 export { KpiCard } from "./KpiCard";
 export { StatusPill } from "./StatusPill";
 export { EmptyState } from "./EmptyState";
+export { BarraAcoesCelular } from "./BarraAcoesCelular";
+export { PAINEL_CELULAR, ESPACO_BARRA_CELULAR } from "./painelCelular";
 export { toneSubtle, toneDot, toneText, type Tone } from "./tones";
 export { chartColor, toneColor, chartAxis, chartGrid, chartTooltip, fmtNumero } from "./chart";
