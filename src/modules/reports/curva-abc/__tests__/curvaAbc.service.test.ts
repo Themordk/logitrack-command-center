@@ -54,6 +54,7 @@ const itensBackend = [
     produto_id: "p1",
     sku: "SKU1",
     descricao: "Produto 1",
+    referencia: "REF-1",
     marca: "Marca",
     grupo_id: null,
     subgrupo_id: null,
@@ -71,6 +72,15 @@ const itensBackend = [
 
 describe("fetchCurvaAbcReport", () => {
   beforeEach(() => rpcMock.mockReset());
+
+  it("repassa a referência do produto e usa null quando o banco não manda", async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: { resumo: resumoBackend, itens: [itensBackend[0], { ...itensBackend[0], produto_id: "p2", referencia: undefined }] },
+      error: null,
+    });
+    const r = await fetchCurvaAbcReport(filtroBase);
+    expect(r.itens.map((i) => i.referencia)).toEqual(["REF-1", null]);
+  });
 
   it("faz uma única chamada à RPC com null para filtros vazios e limites em fração", async () => {
     rpcMock.mockResolvedValueOnce({ data: { resumo: resumoBackend, itens: [] }, error: null });
