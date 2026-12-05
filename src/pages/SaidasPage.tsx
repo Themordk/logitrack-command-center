@@ -5,8 +5,17 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
-import { Loader2, FileText, ChevronLeft, ChevronRight, Truck, Plus, Eye, Trash2, RefreshCcw } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Loader2, ChevronLeft, ChevronRight, Truck, Plus, Eye, Trash2, RefreshCw, Filter } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ESPACO_BARRA_CELULAR, PageHeader, PAINEL_CELULAR, StatusPill } from "@/components/ds";
+import {
+  BarraSelecaoDocumentos, CampoDocumento, CartaoDocumento, MenuMaisAcoesDocumentos, SelecionadosDialog,
+} from "@/components/documentos/documentoCelular";
+import { CAMPO_FILTRO, CAMPO_FORM, moedaBR } from "@/components/documentos/documentoFormato";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { fetchOptions } from "@/hooks/useCrud";
 import { useRefreshCooldown } from "@/hooks/useRefreshCooldown";
 import { CadastroDocSaidaPage } from "./CadastroDocSaidaPage";
@@ -39,7 +48,7 @@ export function SaidasPage() {
   const { tenantId, empresaId, armazemId, usuarioId, empresaVersion } = useTenant();
   const pode = usePodeExecutar();
   const acoes = useAcoesCadastro("web.atividades.saidas");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, DocSaida>>(new Map());
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [aba, setAba] = useState<"pendentes" | "excluidos">("pendentes");
@@ -48,6 +57,9 @@ export function SaidasPage() {
   const [showCadastro, setShowCadastro] = useState(false);
   const [detalheId, setDetalheId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [verSelecionados, setVerSelecionados] = useState(false);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const isMobile = useIsMobile();
 
   // Filtros
   const [filtroNumero, setFiltroNumero] = useState("");
@@ -67,7 +79,6 @@ export function SaidasPage() {
     box_id: "",
     rota_id: "",
     veiculo_id: "",
-    observacao: "",
   });
 
   useEffect(() => { setPage(1); }, [empresaId, armazemId]);
@@ -186,12 +197,25 @@ export function SaidasPage() {
   }, [listQuery.error]);
 
 
-  const toggleSelect = (id: string) => {
-    setSelected((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  // Seleção guarda o documento inteiro: continua valendo ao trocar de página e a barra lista o que foi marcado
+  const toggleSelect = (doc: DocSaida) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(doc.id)) next.delete(doc.id);
+      else next.set(doc.id, doc);
+      return next;
+    });
   };
-  const toggleAll = () => {
-    setSelected(selected.size === docs.length ? new Set() : new Set(docs.map((d) => d.id)));
+  const paginaToda = docs.length > 0 && docs.every((d) => selected.has(d.id));
+  const togglePagina = () => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (paginaToda) docs.forEach((d) => next.delete(d.id));
+      else docs.forEach((d) => next.set(d.id, d));
+      return next;
+    });
   };
+  const limparSelecao = () => setSelected(new Map());
 
   const openModal = async () => {
     if (tenantId) {
@@ -204,7 +228,7 @@ export function SaidasPage() {
       setRotaOptions(rt);
       setVeiculoOptions(vc);
     }
-    setFormData({ box_id: "", rota_id: "", veiculo_id: "", observacao: "" });
+    setFormData({ box_id: "", rota_id: "", veiculo_id: "" });
     setShowModal(true);
   };
 
@@ -215,7 +239,7 @@ export function SaidasPage() {
         p_tenant_id: tenantId,
         p_empresa_id: empresaId,
         p_usuario_id: usuarioId,
-        p_documentos: Array.from(selected),
+        p_documentos: Array.from(selected.keys()),
         p_box_id: formData.box_id || null,
         p_rota_id: formData.rota_id || null,
         p_veiculo_id: formData.veiculo_id || null,
@@ -227,7 +251,7 @@ export function SaidasPage() {
       }
       toast.success(data.mensagem || "Onda de carregamento gerada com sucesso!");
       setShowModal(false);
-      setSelected(new Set());
+      limparSelecao();
       fetchDocs();
     } catch (err: any) {
       toast.error(parseError(err, "gerar-onda-separacao").title);
@@ -237,13 +261,13 @@ export function SaidasPage() {
   };
 
   const totalPages = Math.ceil(total / pageSize);
-  const inputClass = "w-full h-10 px-3 rounded-lg border border-border bg-secondary/40 text-sm text-foreground outline-none focus:border-primary";
 
   const clearFilters = () => {
     setFiltroNumero("");
     setFiltroParceiro("");
     setFiltroDataInicio("");
     setFiltroDataFim("");
+    setFiltroTipoSaida("");
     setPage(1);
   };
 
@@ -271,201 +295,253 @@ export function SaidasPage() {
     );
   }
 
+  const qtdFiltros = [filtroNumero, filtroParceiro, filtroDataInicio, filtroDataFim, filtroTipoSaida].filter(Boolean).length;
+  const podeGerar = pode(ACAO.saidaGerarOnda);
+  const qtdSel = selected.size;
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-foreground">Documentos de Saída {isExcluidos ? "Excluídos" : "Pendentes"}</h1>
-          <p className="text-xs text-muted-foreground">{isExcluidos ? "Documentos excluídos com rastreabilidade de ocorrência" : "Selecione documentos para gerar uma onda de carregamento"}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {!isExcluidos && (
-            <>
-              <button
-                onClick={atualizarDados}
-                disabled={refreshState !== "idle"}
-                className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors disabled:opacity-50"
-                title="Atualizar dados"
-              >
-                <RefreshCcw size={14} className={refreshState === "loading" ? "animate-spin" : ""} />
-                Atualizar Dados
-              </button>
-              {acoes.criar && (
-                <Button variant="outline" size="sm" onClick={() => setShowCadastro(true)}>
-                  <Plus className="h-4 w-4" aria-hidden />
-                  Novo documento
-                </Button>
-              )}
-              <BotaoImportarERP evento="importar.documento_saida" onClick={() => setImportOpen(true)} />
-              {acoes.excluir && (
-                <button onClick={() => setShowExcluir(true)} disabled={selected.size === 0} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                  <Trash2 size={14} /> Excluir Selecionados ({selected.size})
-                </button>
-              )}
-              {pode(ACAO.saidaGerarOnda) && (
-                <Button size="sm" onClick={openModal} disabled={selected.size === 0}>
-                  <Truck className="h-4 w-4" aria-hidden />
-                  Gerar onda ({selected.size})
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+    <div className={cn("flex flex-col gap-4 md:flex-1 md:min-h-0", isMobile && !isExcluidos && qtdSel > 0 && ESPACO_BARRA_CELULAR)}>
+      <PageHeader
+        className="mb-0"
+        title={isMobile ? "Documentos de saída" : `Documentos de saída ${isExcluidos ? "excluídos" : "pendentes"}`}
+        description={isExcluidos ? "Documentos excluídos, com a ocorrência que registrou a exclusão" : "Selecione pedidos para gerar uma onda de carregamento"}
+        actions={!isExcluidos && !isMobile && (
+          <>
+            <Button variant="outline" size="sm" onClick={atualizarDados} disabled={refreshState !== "idle"}>
+              <RefreshCw className={cn(refreshState === "loading" && "animate-spin")} aria-hidden="true" />
+              Atualizar
+            </Button>
+            {acoes.criar && (
+              <Button variant="outline" size="sm" onClick={() => setShowCadastro(true)}>
+                <Plus aria-hidden="true" />
+                Novo documento
+              </Button>
+            )}
+            <BotaoImportarERP evento="importar.documento_saida" onClick={() => setImportOpen(true)} />
+            {acoes.excluir && (
+              <Button variant="destructive" size="sm" onClick={() => setShowExcluir(true)} disabled={qtdSel === 0}>
+                <Trash2 aria-hidden="true" />
+                Excluir ({qtdSel})
+              </Button>
+            )}
+            {podeGerar && (
+              <Button size="sm" onClick={openModal} disabled={qtdSel === 0}>
+                <Truck aria-hidden="true" />
+                Gerar onda ({qtdSel})
+              </Button>
+            )}
+          </>
+        )}
+      />
 
-      <div className="flex items-center gap-2">
-        {(["pendentes", "excluidos"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => { setAba(t); setPage(1); setSelected(new Set()); }}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-              aba === t
-                ? "bg-primary text-primary-foreground border-primary"
-                : "border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
-            }`}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1" role="group" aria-label="Situação dos documentos">
+          {(["pendentes", "excluidos"] as const).map((t) => (
+            <Button
+              key={t}
+              size="sm"
+              variant={aba === t ? "secondary" : "ghost"}
+              aria-pressed={aba === t}
+              onClick={() => { setAba(t); setPage(1); limparSelecao(); }}
+            >
+              {t === "pendentes" ? "Pendentes" : "Excluídos"}
+            </Button>
+          ))}
+        </div>
+        {!isExcluidos && isMobile && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            aria-expanded={filtrosAbertos}
+            aria-controls="saidas-filtros"
+            onClick={() => setFiltrosAbertos((v) => !v)}
           >
-            {t === "pendentes" ? "Pendentes" : "Excluídos"}
-          </button>
-        ))}
+            <Filter aria-hidden="true" />
+            Filtros{qtdFiltros > 0 && ` (${qtdFiltros})`}
+          </Button>
+        )}
+        {!isExcluidos && isMobile && (
+          <MenuMaisAcoesDocumentos
+            evento="importar.documento_saida"
+            onAtualizar={atualizarDados}
+            atualizando={refreshState !== "idle"}
+            onNovo={acoes.criar ? () => setShowCadastro(true) : undefined}
+            onImportar={() => setImportOpen(true)}
+          />
+        )}
       </div>
 
-      {/* Filtros de busca */}
-      {!isExcluidos && (
-        <div className="flex flex-wrap items-end gap-3 p-4 rounded-lg border border-border bg-secondary/30">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase">Nº Pedido</label>
+      {/* Filtros de busca: sempre visíveis no desktop; no celular, recolhidos atrás de "Filtros" */}
+      {!isExcluidos && (!isMobile || filtrosAbertos) && (
+        <div id="saidas-filtros" className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3 md:flex md:flex-wrap md:items-end md:p-4">
+          <CampoDocumento label="Nº do pedido" htmlFor="filtro-pedido" className="col-span-2 md:w-44">
             <input
+              id="filtro-pedido"
               type="text"
-              placeholder="Buscar por número..."
+              inputMode="numeric"
+              placeholder="Número exato"
+              title="Busca exata pelo número do pedido"
               value={filtroNumero}
               onChange={(e) => { setFiltroNumero(e.target.value); handleFiltroChange(); }}
-              className="h-9 w-44 px-3 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-              title="Busca exata pelo número do pedido"
+              className={CAMPO_FILTRO}
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase">Parceiro</label>
+          </CampoDocumento>
+          <CampoDocumento label="Parceiro" htmlFor="filtro-parceiro-saida" className="col-span-2 md:w-56">
             <input
+              id="filtro-parceiro-saida"
               type="text"
-              placeholder="Nome do parceiro..."
+              placeholder="Nome do parceiro"
               value={filtroParceiro}
               onChange={(e) => { setFiltroParceiro(e.target.value); handleFiltroChange(); }}
-              className="h-9 w-52 px-3 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+              className={CAMPO_FILTRO}
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase">Data Emissão (De)</label>
+          </CampoDocumento>
+          <CampoDocumento label="Emissão de" htmlFor="filtro-saida-ini" className="md:w-40">
             <input
+              id="filtro-saida-ini"
               type="date"
               value={filtroDataInicio}
               onChange={(e) => { setFiltroDataInicio(e.target.value); handleFiltroChange(); }}
-              className="h-9 w-40 px-3 rounded-lg border border-border bg-background text-sm text-foreground outline-none focus:border-primary"
+              className={CAMPO_FILTRO}
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase">Data Emissão (Até)</label>
+          </CampoDocumento>
+          <CampoDocumento label="Emissão até" htmlFor="filtro-saida-fim" className="md:w-40">
             <input
+              id="filtro-saida-fim"
               type="date"
               value={filtroDataFim}
               onChange={(e) => { setFiltroDataFim(e.target.value); handleFiltroChange(); }}
-              className="h-9 w-40 px-3 rounded-lg border border-border bg-background text-sm text-foreground outline-none focus:border-primary"
+              className={CAMPO_FILTRO}
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase">Tipo Saída</label>
+          </CampoDocumento>
+          <CampoDocumento label="Tipo de saída" htmlFor="filtro-tipo-saida" className="col-span-2 md:w-48">
             <select
+              id="filtro-tipo-saida"
               value={filtroTipoSaida}
               onChange={(e) => { setFiltroTipoSaida(e.target.value); handleFiltroChange(); }}
-              className="h-9 w-44 px-3 rounded-lg border border-border bg-background text-sm text-foreground outline-none focus:border-primary"
+              className={CAMPO_FILTRO}
             >
               <option value="">Todos</option>
               {(tiposSaidaQuery.data ?? []).map((t) => (
                 <option key={t.id} value={t.id}>{t.descricao}</option>
               ))}
             </select>
-          </div>
+          </CampoDocumento>
           {hasFilters && (
-            <button
-              onClick={() => { clearFilters(); setFiltroTipoSaida(""); }}
-              className="h-9 px-3 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-            >
+            <Button variant="ghost" size="sm" className="col-span-2 md:col-span-1" onClick={clearFilters}>
               Limpar filtros
-            </button>
+            </Button>
           )}
         </div>
       )}
 
-      <div className="card-surface flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card md:flex-1 md:min-h-0">
         {loading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+          <div className="space-y-2 p-3" aria-busy="true" aria-label="Carregando documentos">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className={isMobile ? "h-28 w-full" : "h-9 w-full"} />)}
+          </div>
         ) : docs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-            <FileText size={32} className="mb-2 opacity-40" />
-            <p className="text-sm">{isExcluidos ? "Nenhum documento excluído encontrado." : "Nenhum documento de saída pendente."}</p>
+          <EmptyState
+            title={isExcluidos ? "Nenhum documento excluído" : "Nenhum pedido pendente"}
+            description={isExcluidos
+              ? "Os documentos aparecem aqui quando alguém os exclui, com o motivo registrado."
+              : hasFilters
+                ? "Nenhum pedido atende aos filtros. Ajuste ou limpe os filtros."
+                : "Os pedidos aparecem aqui quando são importados do ERP ou cadastrados."}
+          />
+        ) : isMobile ? (
+          <div className="space-y-2 p-3" data-testid="saidas-cartoes">
+            {!isExcluidos && (
+              <div className="flex items-center gap-3 px-1">
+                <Checkbox id="selecionar-pagina-saida" className="h-5 w-5" checked={paginaToda} onCheckedChange={togglePagina} />
+                <label htmlFor="selecionar-pagina-saida" className="text-body-sm text-muted-foreground">Selecionar todos desta página</label>
+              </div>
+            )}
+            {docs.map((doc) => (
+              <CartaoDocumento
+                key={doc.id}
+                rotulo={`Pedido ${doc.numero_pedido}`}
+                parceiro={doc.parceiro_nome || "—"}
+                metricas={[
+                  { label: "Emissão", valor: formatDate(doc.data_emissao) },
+                  { label: "SKUs", valor: doc.total_skus ?? 0 },
+                ]}
+                rodape={<>
+                  <span className="font-medium text-foreground">{moedaBR(doc.valor_pedido)}</span>
+                  {isExcluidos
+                    ? <> · excluído {doc.excluido_em ? formatDateTime(doc.excluido_em) : "—"} por {doc.excluido_por_nome || "—"}</>
+                    : <> · {doc.tipo_saida_descricao}</>}
+                </>}
+                excluido={isExcluidos}
+                selecionado={selected.has(doc.id)}
+                onSelecionar={() => toggleSelect(doc)}
+                onVer={() => setDetalheId(doc.id)}
+              />
+            ))}
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10">
-                <tr className="border-b border-border bg-secondary backdrop-blur">
+            <table className="w-full text-body-sm">
+              <thead className="sticky top-0 z-10 bg-muted">
+                <tr className="border-b border-border text-caption text-muted-foreground">
                   {!isExcluidos && (
-                    <th className="px-4 py-2.5 text-left w-10 bg-secondary">
-                      <input type="checkbox" checked={selected.size === docs.length && docs.length > 0} onChange={toggleAll} className="rounded border-border" />
+                    <th className="w-10 px-4 py-2 text-left">
+                      <Checkbox aria-label="Selecionar todos desta página" checked={paginaToda} onCheckedChange={togglePagina} />
                     </th>
                   )}
-                  <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Nº Pedido</th>
-                  <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Data Emissão</th>
-                  <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Parceiro</th>
-                  {!isExcluidos && (
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Tipo Saída</th>
-                  )}
-                  <th className="px-4 py-2.5 text-center text-xs font-medium text-muted-foreground uppercase bg-secondary">SKUs</th>
-                  <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground uppercase bg-secondary">Valor</th>
+                  <th className="px-4 py-2 text-left font-medium">Nº pedido</th>
+                  <th className="px-4 py-2 text-left font-medium">Emissão</th>
+                  <th className="px-4 py-2 text-left font-medium">Parceiro</th>
+                  {!isExcluidos && <th className="px-4 py-2 text-left font-medium">Tipo de saída</th>}
+                  <th className="px-4 py-2 text-right font-medium">SKUs</th>
+                  <th className="px-4 py-2 text-right font-medium">Valor</th>
                   {isExcluidos && (
                     <>
-                      <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Excluído em</th>
-                      <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase bg-secondary">Excluído por</th>
-                      <th className="px-4 py-2.5 text-center text-xs font-medium text-muted-foreground uppercase bg-secondary">Status</th>
+                      <th className="px-4 py-2 text-left font-medium">Excluído em</th>
+                      <th className="px-4 py-2 text-left font-medium">Excluído por</th>
+                      <th className="px-4 py-2 text-center font-medium">Situação</th>
                     </>
                   )}
-                  <th className="px-4 py-2.5 text-center text-xs font-medium text-muted-foreground uppercase w-16 bg-secondary">Ações</th>
+                  <th className="w-16 px-4 py-2 text-center font-medium"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
               <tbody>
                 {docs.map((doc) => (
                   <tr
                     key={doc.id}
-                    className={`border-b border-border/50 table-row-hover ${isExcluidos ? "" : "cursor-pointer"}`}
-                    onClick={() => { if (!isExcluidos) toggleSelect(doc.id); }}
+                    className={cn("border-b border-border transition-colors hover:bg-muted/50", !isExcluidos && "cursor-pointer", selected.has(doc.id) && "bg-primary/5")}
+                    onClick={() => { if (!isExcluidos) toggleSelect(doc); }}
                   >
                     {!isExcluidos && (
-                      <td className="px-4 py-2.5"><input type="checkbox" checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} onClick={(e) => e.stopPropagation()} className="rounded border-border" /></td>
+                      <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox aria-label={`Selecionar pedido ${doc.numero_pedido}`} checked={selected.has(doc.id)} onCheckedChange={() => toggleSelect(doc)} />
+                      </td>
                     )}
-                    <td className="px-4 py-2.5 font-mono text-xs text-foreground">{doc.numero_pedido}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground text-xs">{formatDate(doc.data_emissao)}</td>
-                    <td className="px-4 py-2.5 text-foreground">{doc.parceiro_nome}</td>
-                    {!isExcluidos && (
-                      <td className="px-4 py-2.5 text-foreground text-xs">{doc.tipo_saida_descricao}</td>
-                    )}
-                    <td className="px-4 py-2.5 text-center text-muted-foreground">{doc.total_skus}</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-foreground">{doc.valor_pedido.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
+                    <td className="px-4 py-2 font-mono text-foreground">{doc.numero_pedido}</td>
+                    <td className="px-4 py-2 text-muted-foreground tabular-nums">{formatDate(doc.data_emissao)}</td>
+                    <td className="px-4 py-2 text-foreground">{doc.parceiro_nome}</td>
+                    {!isExcluidos && <td className="px-4 py-2 text-foreground">{doc.tipo_saida_descricao}</td>}
+                    <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{doc.total_skus}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-foreground">{moedaBR(doc.valor_pedido)}</td>
                     {isExcluidos && (
                       <>
-                        <td className="px-4 py-2.5 text-muted-foreground text-xs">{doc.excluido_em ? formatDateTime(doc.excluido_em) : "—"}</td>
-                        <td className="px-4 py-2.5 text-muted-foreground text-xs">{doc.excluido_por_nome || "—"}</td>
-                        <td className="px-4 py-2.5 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border bg-red-500/15 text-red-400 border-red-500/30">EXCLUÍDO</span>
-                        </td>
+                        <td className="px-4 py-2 text-muted-foreground tabular-nums">{doc.excluido_em ? formatDateTime(doc.excluido_em) : "—"}</td>
+                        <td className="px-4 py-2 text-muted-foreground">{doc.excluido_por_nome || "—"}</td>
+                        <td className="px-4 py-2 text-center"><StatusPill tone="neutral">Excluído</StatusPill></td>
                       </>
                     )}
-                    <td className="px-4 py-2.5 text-center">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setDetalheId(doc.id); }}
-                        className="p-1.5 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                    <td className="px-4 py-2 text-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground"
+                        aria-label={`Ver detalhes do pedido ${doc.numero_pedido}`}
                         title="Ver detalhes"
+                        onClick={(e) => { e.stopPropagation(); setDetalheId(doc.id); }}
                       >
-                        <Eye size={14} />
-                      </button>
+                        <Eye aria-hidden="true" />
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -473,61 +549,85 @@ export function SaidasPage() {
             </table>
           </div>
         )}
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-border bg-secondary/20">
-          <span className="text-xs text-muted-foreground">
-            {total} documento{total === 1 ? "" : "s"}{hasFilters ? ` (filtrado)` : ""}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 md:px-4">
+          <span className="text-caption text-muted-foreground tabular-nums">
+            {total} documento{total === 1 ? "" : "s"}{hasFilters ? " (filtrado)" : ""}
+            {!isMobile && qtdSel > 0 && (
+              <>
+                {" · "}{qtdSel} selecionado{qtdSel === 1 ? "" : "s"}{" "}
+                <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setVerSelecionados(true)}>Ver</Button>
+                <Button variant="link" size="sm" className="h-auto px-1" onClick={limparSelecao}>Limpar</Button>
+              </>
+            )}
           </span>
           <div className="flex items-center gap-1">
-            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="p-1.5 rounded hover:bg-secondary disabled:opacity-30"><ChevronLeft size={14} /></button>
-            <span className="text-xs text-muted-foreground px-2">{page} / {Math.max(1, totalPages)}</span>
-            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="p-1.5 rounded hover:bg-secondary disabled:opacity-30"><ChevronRight size={14} /></button>
+            <Button variant="ghost" size={isMobile ? "sm" : "icon"} className={cn(!isMobile && "h-8 w-8")}
+              onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} aria-label="Página anterior">
+              <ChevronLeft aria-hidden="true" />{isMobile && "Anterior"}
+            </Button>
+            <span className="px-2 text-caption text-muted-foreground tabular-nums">{page} / {Math.max(1, totalPages)}</span>
+            <Button variant="ghost" size={isMobile ? "sm" : "icon"} className={cn(!isMobile && "h-8 w-8")}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} aria-label="Próxima página">
+              {isMobile && "Próxima"}<ChevronRight aria-hidden="true" />
+            </Button>
           </div>
         </div>
       </div>
 
+      {/* Celular: com pedidos marcados, as ações ficam presas à base da tela */}
+      <BarraSelecaoDocumentos
+        aberta={isMobile && !isExcluidos && qtdSel > 0}
+        qtd={qtdSel}
+        onVer={() => setVerSelecionados(true)}
+        onLimpar={limparSelecao}
+        onExcluir={acoes.excluir ? () => setShowExcluir(true) : undefined}
+        acaoPrincipal={podeGerar ? { rotulo: "Gerar onda", icone: <Truck aria-hidden="true" />, onClick: openModal } : undefined}
+      />
+
+      <SelecionadosDialog
+        aberto={verSelecionados}
+        onAbertoChange={setVerSelecionados}
+        itens={Array.from(selected.values()).map((d) => ({ id: d.id, rotulo: `Pedido ${d.numero_pedido}`, parceiro: d.parceiro_nome || "—", valor: d.valor_pedido }))}
+        onRemover={(id) => { const d = selected.get(id); if (d) toggleSelect(d); }}
+        onLimpar={limparSelecao}
+      />
+
       <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>Gerar Onda de Carregamento</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Box</label>
-                <select value={formData.box_id} onChange={(e) => setFormData({ ...formData, box_id: e.target.value })} className={inputClass}>
-                  <option value="">Selecione...</option>
+        <DialogContent className={cn("sm:max-w-lg", PAINEL_CELULAR)}>
+          <DialogHeader>
+            <DialogTitle className="text-heading-sm">Gerar onda de carregamento</DialogTitle>
+            <DialogDescription>{qtdSel} pedido{qtdSel === 1 ? "" : "s"} selecionado{qtdSel === 1 ? "" : "s"}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <CampoDocumento label="Box" htmlFor="onda-box">
+                <select id="onda-box" value={formData.box_id} onChange={(e) => setFormData({ ...formData, box_id: e.target.value })} className={CAMPO_FORM}>
+                  <option value="">Selecione</option>
                   {boxOptions.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Rota</label>
-                <select value={formData.rota_id} onChange={(e) => setFormData({ ...formData, rota_id: e.target.value })} className={inputClass}>
-                  <option value="">Selecione...</option>
+              </CampoDocumento>
+              <CampoDocumento label="Rota" htmlFor="onda-rota">
+                <select id="onda-rota" value={formData.rota_id} onChange={(e) => setFormData({ ...formData, rota_id: e.target.value })} className={CAMPO_FORM}>
+                  <option value="">Selecione</option>
                   {rotaOptions.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </select>
-              </div>
+              </CampoDocumento>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Veículo</label>
-              <select value={formData.veiculo_id} onChange={(e) => setFormData({ ...formData, veiculo_id: e.target.value })} className={inputClass}>
-                <option value="">Selecione...</option>
+            <CampoDocumento label="Veículo" htmlFor="onda-veiculo">
+              <select id="onda-veiculo" value={formData.veiculo_id} onChange={(e) => setFormData({ ...formData, veiculo_id: e.target.value })} className={CAMPO_FORM}>
+                <option value="">Selecione</option>
                 {veiculoOptions.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase">Observação</label>
-              <textarea value={formData.observacao} onChange={(e) => setFormData({ ...formData, observacao: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg border border-border bg-secondary/40 text-sm text-foreground outline-none focus:border-primary resize-none" />
-            </div>
-            <div className="p-3 rounded-lg bg-secondary/50 border border-border space-y-1">
-              <p className="text-xs text-muted-foreground">{selected.size} documento(s) selecionado(s)</p>
-              <p className="text-[11px] text-muted-foreground/80">A prioridade será definida automaticamente pelo Tipo de Saída dos documentos.</p>
-            </div>
-
+            </CampoDocumento>
+            <p className="text-caption text-muted-foreground">A prioridade da onda vem do tipo de saída dos pedidos.</p>
           </div>
-          <DialogFooter>
-            <button onClick={() => setShowModal(false)} className="px-4 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground transition-colors">Cancelar</button>
-            <button onClick={handleGenerate} disabled={generating} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors">
-              {generating && <Loader2 size={14} className="animate-spin" />}
-              Gerar Onda
-            </button>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setShowModal(false)}>Cancelar</Button>
+            <Button onClick={handleGenerate} disabled={generating}>
+              {generating && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Gerar onda
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -539,8 +639,8 @@ export function SaidasPage() {
       <ExcluirDocumentosModal
         isOpen={showExcluir}
         onClose={() => setShowExcluir(false)}
-        onSuccess={() => { setSelected(new Set()); fetchDocs(); }}
-        documentoIds={Array.from(selected)}
+        onSuccess={() => { limparSelecao(); fetchDocs(); }}
+        documentoIds={Array.from(selected.keys())}
         tipoDocumento="saida"
       />
     </div>

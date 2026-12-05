@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { PAINEL_CELULAR, StatusPill, type Tone } from "@/components/ds";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertOctagon, AlertTriangle, ArrowRightLeft, Loader2, Unlink } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowRightLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/contexts/TenantContext";
 import { parseError } from "@/lib/errorMapper";
@@ -43,17 +43,11 @@ const ROTULO_ITEM: Record<string, string> = {
   AJUSTAR_AUTOCONFERIDO: "Ajustar autoconferido",
   LIMPAR_SEPARACAO: "Estornar separação",
 };
-const COR: Record<string, string> = {
-  sky: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  zinc: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
-  amber: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  emerald: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-};
-function corAcao(acao: string) {
-  if (["CANCELAR"].includes(acao)) return COR.zinc;
-  if (["ESTORNAR_CONFERENCIA", "LIMPAR_SEPARACAO", "ESTORNAR_SEPARACAO"].includes(acao)) return COR.amber;
-  if (acao.startsWith("CRIAR_")) return COR.emerald;
-  return COR.sky;
+/** Tom da ação prevista: estorno pede atenção do operador; o resto é ajuste sem urgência. */
+function tomAcao(acao: string): Tone {
+  if (["ESTORNAR_CONFERENCIA", "LIMPAR_SEPARACAO", "ESTORNAR_SEPARACAO"].includes(acao)) return "warning";
+  if (acao.startsWith("CRIAR_")) return "info";
+  return "neutral";
 }
 const n = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString("pt-BR"));
 
@@ -177,58 +171,57 @@ export function RemoverDocumentoMovimentoModal({ open, onClose, onSuccess, tipo,
   const tarefas = analise?.tarefas ?? [];
   const exigeCiencia = itens.some((i) => i.acao === "ESTORNAR_CONFERENCIA" || i.acao === "LIMPAR_SEPARACAO");
   const podeConfirmar = analise?.pode_remover === true && bloqueios.length === 0;
-  const th = "px-2 py-1.5 font-medium text-muted-foreground uppercase";
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !confirmando) { if (passo === "resultado") onSuccess(resultado); onClose(); } }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Unlink size={16} /> {titulo}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className={cn("flex max-h-[90vh] max-w-3xl flex-col", PAINEL_CELULAR)}>
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-heading-sm">{titulo}</DialogTitle>
+          <DialogDescription className="text-body-sm">
             O documento volta para Pendente e poderá ser agrupado em outro movimento. As tarefas ligadas aos itens dele serão ajustadas.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
           {passo === "motivo" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wide text-muted-foreground">Motivo *</Label>
+                <Label className="text-body-sm font-medium text-foreground">Motivo</Label>
                 <Select value={motivoId} onValueChange={(v) => { setMotivoId(v); setMotivoErro(false); }} disabled={carregandoMotivos}>
-                  <SelectTrigger className={cn("h-10 rounded-lg bg-secondary/40", motivoErro && "border-destructive ring-1 ring-destructive")} aria-label="Motivo">
+                  <SelectTrigger className={cn("h-10", motivoErro && "border-danger ring-1 ring-danger")} aria-label="Motivo">
                     <SelectValue placeholder={carregandoMotivos ? "Carregando…" : "Selecione o motivo"} />
                   </SelectTrigger>
                   <SelectContent>
                     {motivos.map((m) => <SelectItem key={m.id} value={m.id}>{m.descricao}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {motivoErro && <p className="text-xs text-destructive">Selecione o motivo da remoção.</p>}
-                {!carregandoMotivos && motivos.length === 0 && <p className="text-xs text-muted-foreground">Nenhum motivo ativo cadastrado.</p>}
+                {motivoErro && <p className="text-caption text-danger">Selecione o motivo da remoção.</p>}
+                {!carregandoMotivos && motivos.length === 0 && <p className="text-caption text-muted-foreground">Nenhum motivo ativo cadastrado. Cadastre em Motivos de ocorrência.</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="obs-remocao" className="text-xs uppercase tracking-wide text-muted-foreground">Observação</Label>
-                <Textarea id="obs-remocao" value={observacao} onChange={(e) => setObservacao(e.target.value)} rows={3} className="rounded-lg bg-secondary/40" />
+                <Label htmlFor="obs-remocao" className="text-body-sm font-medium text-foreground">Observação <span className="font-normal text-muted-foreground">(opcional)</span></Label>
+                <Textarea id="obs-remocao" value={observacao} onChange={(e) => setObservacao(e.target.value)} rows={3} />
               </div>
             </>
           )}
 
           {passo === "previa" && analise && (
             <>
-              <div className="grid grid-cols-3 gap-3 text-xs">
-                <div><p className="text-muted-foreground">{entrada ? "Movimento" : "Onda"}</p><p className="font-medium text-foreground">#{analise.numero_movimento ?? "—"}</p></div>
-                <div><p className="text-muted-foreground">Status atual</p><p className="font-medium text-foreground">{analise.status_movimento ?? "—"}</p></div>
-                <div><p className="text-muted-foreground">Documento</p><p className="font-medium text-foreground">#{analise.numero_documento ?? documento.numero}{documento.parceiro ? ` · ${documento.parceiro}` : ""}</p></div>
-              </div>
+              <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <div><dt className="text-caption text-muted-foreground">{entrada ? "Movimento" : "Onda"}</dt><dd className="font-mono text-body-sm font-medium text-foreground">{analise.numero_movimento ?? "—"}</dd></div>
+                <div><dt className="text-caption text-muted-foreground">Status atual</dt><dd className="text-body-sm font-medium text-foreground">{analise.status_movimento ?? "—"}</dd></div>
+                <div className="col-span-2 md:col-span-1"><dt className="text-caption text-muted-foreground">Documento</dt><dd className="text-body-sm font-medium text-foreground"><span className="font-mono">{analise.numero_documento ?? documento.numero}</span>{documento.parceiro ? ` · ${documento.parceiro}` : ""}</dd></div>
+              </dl>
 
               {desatualizada && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-400 flex gap-2">
-                  <AlertTriangle size={14} className="shrink-0 mt-0.5" /> A operação mudou desde a análise. Revise antes de confirmar.
-                </div>
+                <p role="status" className="flex gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-body-sm text-foreground">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" /> A operação mudou desde a análise. Revise antes de confirmar.
+                </p>
               )}
 
               {(bloqueios.length > 0 || bloqueadoMsg) && (
-                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive space-y-1">
-                  <p className="flex items-center gap-2 font-semibold"><AlertOctagon size={14} /> Remoção bloqueada</p>
+                <div role="alert" className="space-y-1 rounded-md border border-danger/25 bg-danger/10 p-3 text-body-sm text-foreground">
+                  <p className="flex items-center gap-2 font-semibold text-danger"><AlertOctagon className="h-4 w-4" aria-hidden="true" /> Remoção bloqueada</p>
                   {bloqueios.length === 0 && bloqueadoMsg && <p>{bloqueadoMsg}</p>}
                   {bloqueios.map((b, i) => (
                     <p key={i}>{b.mensagem}{b.operador?.nome && <> — <strong>{b.operador.nome}</strong></>}</p>
@@ -237,74 +230,57 @@ export function RemoverDocumentoMovimentoModal({ open, onClose, onSuccess, tipo,
               )}
 
               {avisos.length > 0 && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-400 space-y-1">
-                  <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={14} /> Avisos</p>
+                <div className="space-y-1 rounded-md border border-warning/25 bg-warning/10 p-3 text-body-sm text-foreground">
+                  <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" /> Avisos</p>
                   {avisos.map((a, i) => <p key={i}>{a.mensagem}</p>)}
                 </div>
               )}
 
               {itens.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-semibold text-foreground uppercase mb-1.5">Itens</h4>
-                  <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full text-xs">
-                      <thead className="bg-secondary/40"><tr>
-                        <th className={cn(th, "text-left")}>SKU</th><th className={cn(th, "text-left")}>Produto</th>
-                        <th className={cn(th, "text-right")}>Qtd doc.</th><th className={cn(th, "text-right")}>Esperada</th>
-                        {entrada ? (<><th className={cn(th, "text-right")}>Conferido</th><th className={cn(th, "text-right")}>A estornar</th></>)
-                          : (<><th className={cn(th, "text-right")}>Separado</th><th className={cn(th, "text-right")}>Reconfirmar no end. canc.</th><th className={cn(th, "text-right")}>Excedente</th></>)}
-                        <th className={cn(th, "text-left")}>Ação</th>
-                      </tr></thead>
-                      <tbody>
-                        {itens.map((it, i) => (
-                          <tr key={i} className="border-t border-border/40">
-                            <td className="px-2 py-1.5 font-mono">{it.sku}</td>
-                            <td className="px-2 py-1.5 max-w-[180px] truncate">{it.produto ?? "—"}</td>
-                            <td className="px-2 py-1.5 text-right">{n(it.qtd_documento)}</td>
-                            <td className="px-2 py-1.5 text-right whitespace-nowrap">{n(it.qtd_esperada_atual)} → {n(it.qtd_esperada_nova)}</td>
-                            {entrada ? (<><td className="px-2 py-1.5 text-right">{n(it.qtd_conferida)}</td><td className="px-2 py-1.5 text-right">{n(it.qtd_a_estornar)}</td></>)
-                              : (<><td className="px-2 py-1.5 text-right">{n(it.qtd_separada)}</td><td className="px-2 py-1.5 text-right">{n(it.qtd_sep_endereco_cancelamento)}</td><td className="px-2 py-1.5 text-right">{n(it.qtd_excedente)}</td></>)}
-                            <td className="px-2 py-1.5"><Badge variant="outline" className={cn("text-[10px]", corAcao(it.acao))}>{ROTULO_ITEM[it.acao] ?? it.acao}</Badge></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <section className="space-y-2">
+                  <h4 className="text-body-sm font-medium text-foreground">Itens ({itens.length})</h4>
+                  <ul className="rounded-lg border border-border">
+                    {itens.map((it, i) => (
+                      <li key={i} className="space-y-1 border-t border-border/60 px-3 py-2 first:border-t-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-body-sm text-foreground">{it.sku}</span>
+                          <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">{it.produto ?? "—"}</span>
+                          <StatusPill tone={tomAcao(it.acao)} dot={false}>{ROTULO_ITEM[it.acao] ?? it.acao}</StatusPill>
+                        </div>
+                        <p className="text-caption tabular-nums text-muted-foreground">
+                          Doc. {n(it.qtd_documento)} · Esperada {n(it.qtd_esperada_atual)} → {n(it.qtd_esperada_nova)}
+                          {entrada
+                            ? <> · Conferido {n(it.qtd_conferida)} · A estornar {n(it.qtd_a_estornar)}</>
+                            : <> · Separado {n(it.qtd_separada)} · Reconfirmar no end. de cancelamento {n(it.qtd_sep_endereco_cancelamento)} · Excedente {n(it.qtd_excedente)}</>}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
 
               {tarefas.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-semibold text-foreground uppercase mb-1.5">Tarefas</h4>
-                  <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full text-xs">
-                      <thead className="bg-secondary/40"><tr>
-                        <th className={cn(th, "text-left")}>Tipo</th><th className={cn(th, "text-left")}>SKU</th>
-                        <th className={cn(th, "text-left")}>Status</th><th className={cn(th, "text-left")}>Operador</th>
-                        <th className={cn(th, "text-right")}>Qtd</th><th className={cn(th, "text-left")}>Ação</th>
-                      </tr></thead>
-                      <tbody>
-                        {tarefas.map((t, i) => {
-                          const rot = ROTULO_TAREFA[t.acao] ?? t.acao;
-                          return (
-                            <tr key={i} className="border-t border-border/40">
-                              <td className="px-2 py-1.5 font-mono">{t.tipo}</td>
-                              <td className="px-2 py-1.5 font-mono">{t.sku ?? "—"}</td>
-                              <td className="px-2 py-1.5">{t.status ?? "—"}</td>
-                              <td className="px-2 py-1.5">{t.operador?.nome ?? "—"}</td>
-                              <td className="px-2 py-1.5 text-right whitespace-nowrap">{n(t.qtd_atual)} → {n(t.qtd_nova)}</td>
-                              <td className="px-2 py-1.5"><Badge variant="outline" className={cn("text-[10px]", corAcao(t.acao))}>{rot}{t.origem ? ` (${t.origem})` : ""}</Badge></td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <section className="space-y-2">
+                  <h4 className="text-body-sm font-medium text-foreground">Tarefas ({tarefas.length})</h4>
+                  <ul className="rounded-lg border border-border">
+                    {tarefas.map((t, i) => (
+                      <li key={i} className="space-y-1 border-t border-border/60 px-3 py-2 first:border-t-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-body-sm text-foreground">{t.tipo}</span>
+                          <span className="min-w-0 flex-1 truncate font-mono text-caption text-muted-foreground">{t.sku ?? "—"}</span>
+                          <StatusPill tone={tomAcao(t.acao)} dot={false}>{ROTULO_TAREFA[t.acao] ?? t.acao}{t.origem ? ` (${t.origem})` : ""}</StatusPill>
+                        </div>
+                        <p className="text-caption tabular-nums text-muted-foreground">
+                          {t.status ?? "—"} · {t.operador?.nome ?? "Sem operador"} · Qtd {n(t.qtd_atual)} → {n(t.qtd_nova)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
 
               {podeConfirmar && exigeCiencia && (
-                <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+                <label className="flex cursor-pointer items-start gap-2 text-body-sm text-foreground">
                   <Checkbox checked={ciente} onCheckedChange={(v) => setCiente(v === true)} className="mt-0.5" />
                   Entendo que os operadores serão notificados para separar a mercadoria e refazer a conferência/separação desses itens.
                 </label>
@@ -313,23 +289,23 @@ export function RemoverDocumentoMovimentoModal({ open, onClose, onSuccess, tipo,
           )}
 
           {passo === "resultado" && resultado && (
-            <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-400 space-y-1.5">
+            <div className="space-y-1.5 rounded-md border border-info/25 bg-info/10 p-3 text-body-sm text-foreground">
               <p className="flex items-center gap-2 font-semibold">
-                <ArrowRightLeft size={14} /> Transferir excedente do endereço de cancelamento ({resultado.endereco_cancelamento ?? "—"})
+                <ArrowRightLeft className="h-4 w-4 text-info" aria-hidden="true" /> Transferir excedente do endereço de cancelamento (<span className="font-mono">{resultado.endereco_cancelamento ?? "—"}</span>)
               </p>
               {(resultado.transferencias_sugeridas ?? []).map((t, i) => (
-                <p key={i} className="font-mono text-foreground">{n(t.quantidade)} un {t.sku} → {t.endereco_destino}</p>
+                <p key={i} className="font-mono tabular-nums">{n(t.quantidade)} un {t.sku} → {t.endereco_destino}</p>
               ))}
             </div>
           )}
         </div>
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 max-sm:flex-col-reverse">
           {passo === "motivo" && (
             <>
               <Button variant="outline" onClick={onClose}>Cancelar</Button>
               <Button onClick={() => analisar()} disabled={analisando}>
-                {analisando && <Loader2 size={14} className="animate-spin" />} Analisar impacto
+                {analisando && <Loader2 className="animate-spin" aria-hidden="true" />} Analisar impacto
               </Button>
             </>
           )}
@@ -339,7 +315,7 @@ export function RemoverDocumentoMovimentoModal({ open, onClose, onSuccess, tipo,
               <Button variant="outline" onClick={onClose} disabled={confirmando}>Cancelar</Button>
               {podeConfirmar && (
                 <Button variant="destructive" onClick={confirmar} disabled={confirmando || analisando || (exigeCiencia && !ciente)}>
-                  {confirmando || analisando ? <Loader2 size={14} className="animate-spin" /> : <Unlink size={14} />} Confirmar remoção
+                  {(confirmando || analisando) && <Loader2 className="animate-spin" aria-hidden="true" />} Confirmar remoção
                 </Button>
               )}
             </>
