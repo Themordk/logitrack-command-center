@@ -22,10 +22,10 @@ Fora do pacote (não vão para produção): `qa_teste_mov_entrada_filtro_parceir
 
 ## Fases
 
-- [ ] Fase 0 — `00_foto_pre_deploy.sql` na produção: os 2 `ok = true`; `migration_ja_aplicada = 0`; `overloads = 1`.
-- [ ] Fase 1 — `apply_migration` (nome `movimentos_entrada_filtro_parceiro_nome`) com o conteúdo da migration.
-- [ ] Verificação — `98_verificacao_pos_deploy.sql` com os valores esperados; advisors de segurança sem item novo.
-- [ ] Fase 3 — merge do PR na `main`; acompanhar o deployment na Vercel.
+- [x] Fase 0 — `00_foto_pre_deploy.sql` na produção: os 2 `ok = true`; `migration_ja_aplicada = 0`; `overloads = 1`.
+- [x] Fase 1 — `apply_migration` (nome `movimentos_entrada_filtro_parceiro_nome`) com o conteúdo da migration.
+- [x] Verificação — `98_verificacao_pos_deploy.sql` com os valores esperados; advisors de segurança sem item novo.
+- [x] Fase 3 — merge do PR na `main`; acompanhar o deployment na Vercel.
 - [ ] Teste na tela: filtrar por parte do nome de um fornecedor conhecido, com e sem acento.
 
 ## Se algo falhar
@@ -48,4 +48,4 @@ Fora do pacote (não vão para produção): `qa_teste_mov_entrada_filtro_parceir
 - Reversão testada em transação abortada: 1 assinatura (a antiga), `anon` sem EXECUTE, `authenticated` com EXECUTE.
 
 ### Produção
-_(preencher na aplicação)_
+- 04/12/2026 21:08 (Fortaleza): aplicada junto com a release Operação no celular. Registro completo em `../release_mobile_operacao/README.md`.
