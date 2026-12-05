@@ -33,10 +33,10 @@ Compatibilidade: a tela atual funciona com o banco novo e vice-versa (com o banc
 
 ## Fases para produção (só com "pode aplicar em produção")
 
-- [ ] Fase 0 — `00_foto_pre_deploy.sql`: três `ok = true`, `migration_ja_aplicada = 0`, `overloads = 3`.
-- [ ] Fase 1 — `apply_migration fuso_listas_ondas_entrada` com o arquivo da migration.
-- [ ] Verificação — `98_verificacao_pos_deploy.sql` e advisors de segurança sem item novo.
-- [ ] Fase 3 — merge do PR (só documentação e migration; não muda a tela).
+- [x] Fase 0 — `00_foto_pre_deploy.sql`: três `ok = true`, `migration_ja_aplicada = 0`, `overloads = 3`.
+- [x] Fase 1 — `apply_migration fuso_listas_ondas_entrada` com o arquivo da migration.
+- [x] Verificação — `98_verificacao_pos_deploy.sql` e advisors de segurança sem item novo.
+- [x] Fase 3 — merge do PR (só documentação e migration; não muda a tela).
 
 ## Se algo falhar
 
@@ -48,5 +48,12 @@ Compatibilidade: a tela atual funciona com o banco novo e vice-versa (com o banc
 
 ## Registro
 
-### Produção
-_(preencher na aplicação)_
+### Produção — 05/12/2026 (horário de Fortaleza)
+- **11:12 · Fase 0:** três `ok = true`; última migration `20261205000843`; migration não aplicada; 3 funções.
+- **11:13 · Fase 1:** `apply_migration fuso_listas_ondas_entrada` ok (versão `20261205141342`).
+- **11:16 · Verificação:** `migration_registrada = 1`, `overloads = 3`, `rpc_data_com_fuso = true`, `listar_data_com_fuso = true`, filtros de Fortaleza nas duas listas, `anon` sem EXECUTE e `authenticated` com EXECUTE.
+- **Teste como usuário real** (transação desfeita), maior cliente: onda mais recente nº 7045 com `data_emissao = 2026-12-05 14:16:19+00` = 11:16 em Fortaleza (hora real da criação); 38 ondas e 6 movimentos de entrada no filtro de hoje.
+- **Advisors de segurança:** iguais à linha de base (comparação do resultado inteiro, sem diferença).
+- **11:18 · Fase 3:** merge do #83 (`c10f543`); Vercel `dpl_GmBsUGjisKFRm8sioWS21H5o3KKK` em READY.
+- **Pós-publicação:** sem erros de runtime na Vercel e sem erros no Postgres desde 11:13; chamadas às funções alteradas sem falha.
+- **Desvios:** nenhum.
