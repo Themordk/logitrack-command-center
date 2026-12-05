@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Eye, Search, Unlink } from "lucide-react";
+import { Eye, MoreHorizontal, Search, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState, PAINEL_CELULAR, StatusPill } from "@/components/ds";
 import { ChipsFiltro, ListaCartoes } from "@/components/movimentos/celular";
@@ -53,7 +54,7 @@ const pendenciaDo = (item: ItemOnda, mapa: Map<string, PendenciaPicking>) => map
 
 /* ─────────────────────────── Itens ─────────────────────────── */
 
-export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro, onFiltro, onAbrirItem, scrollEl }: {
+export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro, onFiltro, onAbrirItem, scrollEl, onLimparSeparacaoItem, onLimparConferenciaItem }: {
   itens: ItemOnda[];
   pendencias: PendenciaPicking[];
   isMobile: boolean;
@@ -62,8 +63,12 @@ export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro,
   onFiltro: (f: FiltroItensOnda) => void;
   onAbrirItem: (item: ItemOnda) => void;
   scrollEl: HTMLElement | null;
+  /** Ações do item (desktop: menu da linha). Ausente = sem permissão. A regra fica no servidor. */
+  onLimparSeparacaoItem?: (item: ItemOnda) => void;
+  onLimparConferenciaItem?: (item: ItemOnda) => void;
 }) {
   const [busca, setBusca] = useState("");
+  const temAcoesItem = !!(onLimparSeparacaoItem || onLimparConferenciaItem);
   const [ordem, setOrdem] = useState<OrdemItensOnda>("situacao");
   const mapa = useMemo(() => mapaPendencias(pendencias), [pendencias]);
   const semSaldo = useMemo(() => new Set(mapa.keys()), [mapa]);
@@ -104,6 +109,7 @@ export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro,
               <SortableTh label="Conferida" sortKey="qtd_conferida" activeKey={sort.sortKey} dir={sort.sortDir} onSort={sort.toggleSort} align="right" className={TH} />
               <SortableTh label="Cortada" sortKey="qtd_cortada" activeKey={sort.sortKey} dir={sort.sortDir} onSort={sort.toggleSort} align="right" className={TH} />
               <SortableTh label="Status" sortKey="status" activeKey={sort.sortKey} dir={sort.sortDir} onSort={sort.toggleSort} className={TH} />
+              {temAcoesItem && <th className={cn(TH, "w-12")}><span className="sr-only">Ações do item</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -127,6 +133,11 @@ export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro,
                       {pend && <ChipPendenciaPicking situacao={pend.situacao_saldo} />}
                     </span>
                   </td>
+                  {temAcoesItem && (
+                    <td className="px-3 py-1 text-right" onClick={(e) => e.stopPropagation()}>
+                      <MenuAcoesItemOnda item={item} onLimparSeparacao={onLimparSeparacaoItem} onLimparConferencia={onLimparConferenciaItem} />
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -160,6 +171,35 @@ export function ItensOndaAba({ itens, pendencias, isMobile, skuDestaque, filtro,
         />
       )}
     </div>
+  );
+}
+
+function MenuAcoesItemOnda({ item, onLimparSeparacao, onLimparConferencia }: {
+  item: ItemOnda;
+  onLimparSeparacao?: (item: ItemOnda) => void;
+  onLimparConferencia?: (item: ItemOnda) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Ações do SKU ${item.sku}`}>
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Ações do item</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-56">
+        {onLimparSeparacao && (
+          <DropdownMenuItem className="text-danger focus:text-danger" onSelect={() => onLimparSeparacao(item)}>Limpar separação do item</DropdownMenuItem>
+        )}
+        {onLimparConferencia && (
+          <DropdownMenuItem className="text-danger focus:text-danger" onSelect={() => onLimparConferencia(item)}>Limpar conferência do item</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

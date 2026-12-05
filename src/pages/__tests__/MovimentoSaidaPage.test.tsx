@@ -40,6 +40,7 @@ function responder(fn: string, args: Record<string, unknown>) {
     }
     return { data: { separacao: [], conferencia: [], documentos: [] }, error: null };
   }
+  if (fn === "separacao_limpar_item") return { data: { sucesso: true, mensagem: "Separação do item limpa." }, error: null };
   if (fn === "liberar_onda_separacao") return { data: { sucesso: true, mensagem: "Onda liberada para separação." }, error: null };
   if (fn === "fn_cancelar_onda_carregamento") return { data: { success: false, message: "A onda já tem separação e não pode ser cancelada." }, error: null };
   return { data: null, error: null };
@@ -147,5 +148,21 @@ describe("Ondas de carregamento · desktop", () => {
     const dialogo = await screen.findByRole("dialog", { name: /Cancelar a onda 980/ });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar onda" }));
     expect(await within(dialogo).findByRole("alert")).toHaveTextContent("A onda já tem separação e não pode ser cancelada.");
+  });
+
+  it("cada item tem menu com limpar separação e conferência, mesmo sem quantidade (o servidor decide)", async () => {
+    renderizar();
+    fireEvent.click(await screen.findByRole("button", { name: /Onda 981, Em separação/ }));
+    const menuB = await screen.findByRole("button", { name: "Ações do SKU 7101" });
+    fireEvent.keyDown(menuB, { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Limpar separação do item" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Limpar conferência do item" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Limpar separação do item" }), { key: "Escape" });
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ações do SKU 7100" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Limpar separação do item" }));
+    const dialogo = await screen.findByRole("dialog", { name: /Limpar a separação do SKU 7100/ });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Limpar separação" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("separacao_limpar_item", expect.objectContaining({ p_movimento_saida_id: "o1", p_produto_id: "pa" })));
   });
 });
