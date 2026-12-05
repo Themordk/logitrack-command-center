@@ -21,7 +21,7 @@ Cortes = produção de 05/12/2026 (não havia migration no repositório; hash se
 - 05/12 · migration aplicada.
 - Conferência por hash: desfazendo só as linhas novas, as duas funções voltam a ser idênticas às de produção (`curva_igual_prod = true`, `cortes_igual_prod = true`); `anon` sem EXECUTE, `authenticated` com EXECUTE, 1 assinatura.
 - Teste como usuário real (role `authenticated` + `request.jwt.claims`, transação desfeita): Cortes 1 linha com referência; Curva ABC 11 de 11 itens com referência, `total_skus` igual.
-- Reversão (`99_reversao.sql`) em transação desfeita: **pendente** (o conector pediu confirmação e não houve resposta).
+- 05/12 11:0x · Reversão (`99_reversao.sql`) em transação desfeita: as duas funções voltam idênticas às de produção (`curva_volta_igual = true`, `cortes_volta_igual = true`), `anon` sem EXECUTE.
 - Frontend: tsc ok · vitest 883 ok · build ok · design:check sem mudança · lint dos arquivos tocados igual (16 antigos).
 
 ## Fases para produção (só com "pode aplicar em produção")
