@@ -53,6 +53,8 @@ export interface CurvaAbcItem {
   produto_id: string;
   sku: string;
   descricao: string;
+  /** Referência do cadastro do produto (produto.referencia); null quando não preenchida. */
+  referencia: string | null;
   marca: string;
   grupo_id: string | null;
   subgrupo_id: string | null;
@@ -107,6 +109,7 @@ function normalizarItem(i: any): CurvaAbcItem {
     produto_id: i?.produto_id,
     sku: i?.sku ?? "—",
     descricao: i?.descricao ?? "—",
+    referencia: i?.referencia ?? null,
     marca: i?.marca ?? "",
     grupo_id: i?.grupo_id ?? null,
     subgrupo_id: i?.subgrupo_id ?? null,

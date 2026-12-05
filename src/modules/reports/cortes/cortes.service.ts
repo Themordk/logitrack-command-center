@@ -19,6 +19,8 @@ export interface CorteRow {
   produto_id: string;
   sku: string;
   descricao: string;
+  /** Referência do cadastro do produto (produto.referencia); null quando não preenchida. */
+  referencia: string | null;
   qtde_cortada: number;
   preco_custo: number;
   custo_total: number;
@@ -48,6 +50,7 @@ export async function fetchCortesReport(filters: CortesFilter): Promise<CorteRow
 
   return data.map((r: any) => ({
     ...r,
+    referencia: r.referencia ?? null,
     numero_onda: Number(r.numero_onda ?? 0),
     qtde_cortada: Number(r.qtde_cortada ?? 0),
     preco_custo: Number(r.preco_custo ?? 0),

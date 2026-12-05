@@ -21,7 +21,7 @@ vi.mock("../cortes.service", async (orig) => ({
 import { CortesReportPage } from "../CortesReportPage";
 
 const linha = (over: Partial<CorteRow>): CorteRow => ({
-  id: "c1", movimento_saida_id: "m1", numero_onda: 812, produto_id: "p1", sku: "611", descricao: "PNEU 205/60R15",
+  id: "c1", movimento_saida_id: "m1", numero_onda: 812, produto_id: "p1", sku: "611", descricao: "PNEU 205/60R15", referencia: "REF-611",
   qtde_cortada: 4, preco_custo: 315, custo_total: 1260, saldo_disponivel_no_corte: 12, tem_saldo: "SIM",
   motivo_id: "mo1", motivo: "Produto avariado", solicitante_login: "joao", solicitante_nome: null,
   autorizador_login: "maria", autorizador_nome: null, metodo: "SENHA", autorizado_em: "2026-12-03T13:05:00Z",
@@ -59,6 +59,7 @@ describe("Cortes · celular", () => {
     expect(screen.getByText("Mostrar")).toBeInTheDocument();
 
     expect(within(c1).getByText("Tinha saldo")).toBeInTheDocument();
+    expect(within(c1).getByText("Ref. REF-611")).toHaveClass("font-mono");
     expect(within(c1).getByText("12")).toHaveClass("text-warning");
     expect(within(c1).getByText(/R\$\s?1\.260,00/)).toBeInTheDocument();
     expect(within(c1).getByText("812")).toHaveClass("font-mono");
@@ -95,6 +96,10 @@ describe("Cortes · desktop", () => {
     gerar();
     await waitFor(() => expect(container.querySelector("table")).not.toBeNull());
     expect(screen.queryAllByRole("article")).toHaveLength(0);
+    // Referência do produto logo depois do SKU
+    const cab = Array.from(container.querySelectorAll("th")).map((th) => th.textContent?.trim());
+    expect(cab.indexOf("Referência")).toBe(cab.findIndex((t) => t?.startsWith("SKU")) + 1);
+    expect(screen.getAllByText("REF-611").length).toBeGreaterThan(0);
     expect(screen.getByText("Mostrar")).toBeInTheDocument();
   });
 

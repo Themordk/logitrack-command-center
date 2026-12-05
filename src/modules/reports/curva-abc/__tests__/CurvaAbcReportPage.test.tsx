@@ -31,7 +31,7 @@ const resumo = (exibidos: number, total: number) => ({
 });
 
 const item = {
-  posicao: 3, produto_id: "p3", sku: "SKU3", descricao: "Produto 3", marca: "M", grupo_id: null, subgrupo_id: null,
+  posicao: 3, produto_id: "p3", sku: "SKU3", descricao: "Produto 3", referencia: "REF3", marca: "M", grupo_id: null, subgrupo_id: null,
   preco_custo: 1, qtd_saida: 1, qtd_estornada: 0, acessos: 1, valor_saida: 1, participacao: 0.1, acumulado: 0.9,
   saldo_atual: 0, classe: "B",
 };
@@ -140,6 +140,7 @@ describe("Curva ABC · lista no celular", () => {
     expect(container.querySelector("table")).toBeNull();
     expect(screen.getByText("Mostrar")).toBeInTheDocument(); // filtros recolhidos depois de gerar
     expect(within(cartao).getByText("6º")).toBeInTheDocument();
+    expect(within(cartao).getByText("Ref. REF3")).toHaveClass("font-mono");
     expect(within(cartao).getByText("Qtd. saída")).toBeInTheDocument();
     expect(within(cartao).getByText("20")).toBeInTheDocument();
     expect(within(cartao).getByText(/R\$\s?6\.300,00/)).toBeInTheDocument();

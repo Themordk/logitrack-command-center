@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { ReportHeader } from "../components/ReportHeader";
 import { ReportTable, type ReportColumn } from "../components/ReportTable";
-import { colDescricaoProduto, exportColDescricao } from "../components/reportColumns";
+import { colDescricaoProduto, exportColDescricao, colReferenciaProduto, exportColReferencia, textoReferencia } from "../components/reportColumns";
 import {
   descreverFiltroSaldo,
   fetchCurvaAbcReport,
@@ -199,6 +199,7 @@ export function CurvaAbcReportPage() {
   const columns: ReportColumn[] = [
     { key: "posicao", label: "Pos.", align: "right", width: "60px" },
     { key: "sku", label: "SKU", width: "100px" },
+    colReferenciaProduto(),
     colDescricaoProduto(),
     { key: "marca", label: "Marca", width: "120px" },
     { key: "qtd_saida", label: "Qtd. Saída", align: "right", width: "100px", render: (v) => fmtNum(v), headerClassName: destaqueCriterio("qtd_saida") },
@@ -235,6 +236,7 @@ export function CurvaAbcReportPage() {
           <div className="flex min-w-0 items-baseline gap-2">
             <span className="text-caption text-muted-foreground tabular-nums">{fmtNum(r.posicao)}º</span>
             <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+            <span className="truncate font-mono text-caption text-muted-foreground">Ref. {textoReferencia(r.referencia)}</span>
           </div>
           {classeBadge(r.classe)}
         </div>
@@ -279,6 +281,7 @@ export function CurvaAbcReportPage() {
   const exportColumns: ExportColumn[] = [
     { key: "posicao", label: "Pos.", align: "right", format: (r) => String(r.posicao) },
     { key: "sku", label: "SKU" },
+    exportColReferencia(),
     exportColDescricao(),
     { key: "marca", label: "Marca" },
     { key: "qtd_saida", label: "Qtd. Saída", align: "right", format: (r) => fmtNum(r.qtd_saida) },

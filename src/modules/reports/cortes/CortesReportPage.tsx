@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { ReportHeader } from "../components/ReportHeader";
 import { ReportTable, type ReportColumn } from "../components/ReportTable";
-import { colDescricaoProduto, exportColDescricao } from "../components/reportColumns";
+import { colDescricaoProduto, colReferenciaProduto, exportColDescricao, exportColReferencia, textoReferencia } from "../components/reportColumns";
 import { MultiSelectFilter } from "../components/MultiSelectFilter";
 import {
   fetchCortesReport,
@@ -142,6 +142,7 @@ export function CortesReportPage() {
   const columns: ReportColumn[] = [
     { key: "numero_onda", label: "Nº Onda", width: "100px" },
     { key: "sku", label: "SKU", width: "100px" },
+    colReferenciaProduto(),
     colDescricaoProduto(),
     {
       key: "qtde_cortada", label: "Qtd Cortada", align: "right", width: "100px",
@@ -202,6 +203,7 @@ export function CortesReportPage() {
   const exportColumns: ExportColumn[] = [
     { key: "numero_onda", label: "Nº Onda" },
     { key: "sku", label: "SKU" },
+    exportColReferencia(),
     exportColDescricao(),
     { key: "qtde_cortada", label: "Qtd Cortada", align: "right", format: (r) => fmtNumberBR(r.qtde_cortada) },
     {
@@ -255,7 +257,10 @@ export function CortesReportPage() {
         aria-label={`SKU ${r.sku}, onda ${r.numero_onda}${selo ? `, ${selo.rotulo.toLowerCase()}` : ""}`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate font-mono text-body-sm font-medium">{r.sku}</span>
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+            <span className="truncate font-mono text-caption text-muted-foreground">Ref. {textoReferencia(r.referencia)}</span>
+          </span>
           {selo && <StatusPill tone={selo.tom}>{selo.rotulo}</StatusPill>}
         </div>
         <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
