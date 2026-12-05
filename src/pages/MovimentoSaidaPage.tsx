@@ -690,6 +690,12 @@ export function MovimentoSaidaPage() {
   const statusAtual = ondaSelecionada?.status ?? cabecalhoAoVivo?.status ?? null;
   const seloAtual = statusAtual ? seloStatusOnda(statusAtual) : null;
   const numeroSelecionado = cabecalhoAoVivo?.numero_onda ?? ondaSelecionada?.numero_onda ?? null;
+  /** Limpar separação/conferência de um item (menu da linha no desktop ou painel do item). O servidor decide se há o que limpar. */
+  const pedirLimparItem = (tipo: "limpar_separacao_item" | "limpar_conferencia_item", item: ItemOnda) => {
+    if (!selectedId) return;
+    setErroConfirmacao(null);
+    setConfirmacao({ tipo, movId: selectedId, numero: numeroSelecionado, produtoId: item.produto_id, sku: item.sku });
+  };
   const rotuloSelecionado = `Onda ${numeroSelecionado ?? "—"}`;
   const acoesCelular = useMemo(() => acoesOnda(statusAtual, (a) => pode(PERMISSAO_ACAO[a])), [statusAtual, pode]);
   const paraBarra = (a: AcaoOnda): AcaoBarraMovimento => ({
@@ -890,7 +896,9 @@ export function MovimentoSaidaPage() {
           : itensQuery.isError ? <ErroAbaDetalhe erro={itensQuery.error} onTentar={() => itensQuery.refetch()} />
             : (
               <ItensOndaAba key={selectedId ?? ""} itens={itensDetalhe} pendencias={pendencias} isMobile={isMobile} skuDestaque={skuAtivo}
-                filtro={filtroItens} onFiltro={setFiltroItens} onAbrirItem={setItemAberto} scrollEl={scrollEl} />
+                filtro={filtroItens} onFiltro={setFiltroItens} onAbrirItem={setItemAberto} scrollEl={scrollEl}
+                onLimparSeparacaoItem={selectedId && pode(ACAO.ondaLimparSeparacaoItem) ? (i) => pedirLimparItem("limpar_separacao_item", i) : undefined}
+                onLimparConferenciaItem={selectedId && pode(ACAO.ondaLimparConferenciaItem) ? (i) => pedirLimparItem("limpar_conferencia_item", i) : undefined} />
             )}
       </TabsContent>
       <TabsContent value="separacao" className="m-0">
@@ -1130,11 +1138,11 @@ export function MovimentoSaidaPage() {
         separacoes={separacaoQuery.data ?? []}
         conferencias={conferenciaQuery.data ?? []}
         carregando={separacaoQuery.isLoading || conferenciaQuery.isLoading}
-        onLimparSeparacao={itemAberto && selectedId && pode(ACAO.ondaLimparSeparacaoItem) && itemAberto.qtd_separada > 0
-          ? () => { setErroConfirmacao(null); setConfirmacao({ tipo: "limpar_separacao_item", movId: selectedId, numero: numeroSelecionado, produtoId: itemAberto.produto_id, sku: itemAberto.sku }); }
+        onLimparSeparacao={itemAberto && selectedId && pode(ACAO.ondaLimparSeparacaoItem)
+          ? () => pedirLimparItem("limpar_separacao_item", itemAberto)
           : undefined}
-        onLimparConferencia={itemAberto && selectedId && pode(ACAO.ondaLimparConferenciaItem) && itemAberto.qtd_conferida > 0
-          ? () => { setErroConfirmacao(null); setConfirmacao({ tipo: "limpar_conferencia_item", movId: selectedId, numero: numeroSelecionado, produtoId: itemAberto.produto_id, sku: itemAberto.sku }); }
+        onLimparConferencia={itemAberto && selectedId && pode(ACAO.ondaLimparConferenciaItem)
+          ? () => pedirLimparItem("limpar_conferencia_item", itemAberto)
           : undefined}
       />
 

@@ -23,12 +23,21 @@ const item = (p: Partial<ItemExibicaoOnda>): ItemExibicaoOnda => ({
 });
 
 describe("selos da onda", () => {
-  it("verde só para concluída; andamento em info; resto neutro", () => {
-    const verdes = Object.entries(STATUS_ONDA).filter(([, v]) => v.tom === "success").map(([k]) => k).sort();
-    expect(verdes).toEqual(["CONCLUIDA", "EXPORTADA_ERP"]);
-    expect(seloStatusOnda("EM_PICKING")).toEqual({ rotulo: "Em separação", tom: "info" });
-    expect(seloStatusOnda("CRIADA").tom).toBe("neutral");
+  it("cores por etapa: cinza só cancelada; parada esperando = warning; executando = info; fim = success", () => {
+    const porTom = (t: string) => Object.entries(STATUS_ONDA).filter(([, v]) => v.tom === t).map(([k]) => k).sort();
+    expect(porTom("neutral")).toEqual(["CANCELADA"]);
+    expect(porTom("warning")).toEqual(["CONFERIDO", "CRIADA", "LIBERADO", "SEPARADO"]);
+    expect(porTom("info")).toEqual(["EM_CARREGAMENTO", "EM_CONFERENCIA", "EM_PICKING"]);
+    expect(porTom("success")).toEqual(["CONCLUIDA", "EXPORTADA_ERP"]);
+    expect(seloStatusOnda("SEPARADO")).toEqual({ rotulo: "Separada", tom: "warning" });
     expect(seloStatusOnda("XYZ")).toEqual({ rotulo: "XYZ", tom: "neutral" });
+  });
+
+  it("item: cinza só cancelado; pendente e separado esperam a próxima etapa", () => {
+    expect(seloStatusItemOnda("PENDENTE").tom).toBe("warning");
+    expect(seloStatusItemOnda("SEPARADO").tom).toBe("warning");
+    expect(seloStatusItemOnda("CONFERIDO").tom).toBe("success");
+    expect(seloStatusItemOnda("CANCELADO").tom).toBe("neutral");
   });
 
   it("prioridade só aparece fora do normal", () => {

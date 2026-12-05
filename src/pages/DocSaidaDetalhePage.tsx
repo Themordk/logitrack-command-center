@@ -51,7 +51,7 @@ interface ItemRow {
 
 /** Situação do pedido: aguardando onda = neutral, em onda = info, cancelado e excluído = neutral. */
 const STATUS_MAP: Record<number, { label: string; tom: Tone }> = {
-  0: { label: "Pendente", tom: "neutral" },
+  0: { label: "Pendente", tom: "warning" },
   1: { label: "Em onda", tom: "info" },
   9: { label: "Cancelado", tom: "neutral" },
   99: { label: "Excluído", tom: "neutral" },
