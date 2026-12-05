@@ -63,7 +63,7 @@ describe("Recebimento no padrão da separação: Com você e Sair com um toque",
     await montar();
     expect(chamadas("rpc_coletor_entrada_atribuicoes")[0][1]).toEqual(expect.objectContaining({ p_movimento_ids: ["m1"], p_tipo_codigo: "ENTR-CONF" }));
     expect(container.textContent).toMatch(/Movimento #327/);
-    expect(container.textContent).toMatch(/URGENTE/);
+    expect(container.textContent).toMatch(/Urgente/);
     expect(container.textContent).toMatch(/Com você: Izaias/);
     await act(async () => { botao(/Movimento #327/)?.click(); });
     expect(botao(/Continuar conferência/)).toBeTruthy();

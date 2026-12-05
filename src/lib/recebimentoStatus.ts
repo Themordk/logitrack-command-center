@@ -15,25 +15,4 @@ export function armazenagemEmParalelo(status: string | null | undefined): boolea
   return (STATUS_ARMAZENAGEM_EM_PARALELO as readonly string[]).includes(status ?? "");
 }
 
-export function recebimentoStatusLabel(status: string | null | undefined): string {
-  if (!status) return "";
-  if (status === "LIB_ARMAZENAGEM") return "LIB. ARMAZ.";
-  if (status === "ARMAZENAGEM_PARCIAL") return "ARMAZ. PARCIAL";
-  return status.replace(/_/g, " ");
-}
-
-export function recebimentoStatusColor(status: string | null | undefined): string {
-  switch (status) {
-    case "LIBERADO":
-      return "text-[#22C55E]";
-    case "EM_CONFERENCIA":
-      return "text-[hsl(217,91%,60%)]";
-    case "DIVERGENCIA":
-      return "text-[#F59E0B]";
-    case "LIB_ARMAZENAGEM":
-    case "ARMAZENAGEM_PARCIAL":
-      return "text-[#A78BFA]";
-    default:
-      return "text-[hsl(213,31%,55%)]";
-  }
-}
+// Rótulo e cor do status no coletor vêm de movimentoEntradaExibicao (seloStatusMovimento), os mesmos da web.

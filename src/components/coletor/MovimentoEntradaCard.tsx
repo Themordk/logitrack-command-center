@@ -1,30 +1,14 @@
 import type { ReactNode } from "react";
 import { Building2, FileText, Truck, UserRound } from "lucide-react";
-import { recebimentoStatusLabel } from "@/lib/recebimentoStatus";
+import { StatusPill } from "@/components/ds";
+import { seloStatusMovimento } from "@/lib/movimentoEntradaExibicao";
+import { seloPrioridade } from "@/lib/ondaCarregamentoExibicao";
 
 /**
  * Card de movimento de entrada no coletor (recebimento e armazenagem), no mesmo
  * padrão do card de onda da separação: número em mono, selos de prioridade e
  * status no topo, "Com você / Com / Disponível para assumir" e as linhas com ícone.
  */
-
-export function corPrioridade(p: string | null | undefined): string {
-  const u = (p || "NORMAL").toUpperCase();
-  if (u === "URGENTE" || u === "ALTA") return "text-red-400 bg-red-500/15 border-red-500/30";
-  if (u === "MEDIA") return "text-yellow-400 bg-yellow-500/15 border-yellow-500/30";
-  if (u === "BAIXA") return "text-slate-300 bg-slate-500/15 border-slate-500/30";
-  return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-}
-
-export function corStatusEntrada(status: string | null | undefined): string {
-  switch (status) {
-    case "LIBERADO": return "text-emerald-400 bg-emerald-500/15 border-emerald-500/30";
-    case "DIVERGENCIA": return "text-amber-400 bg-amber-500/15 border-amber-500/30";
-    case "LIB_ARMAZENAGEM":
-    case "ARMAZENAGEM_PARCIAL": return "text-violet-300 bg-violet-500/15 border-violet-500/30";
-    default: return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-  }
-}
 
 interface Props {
   numero: number;
@@ -51,6 +35,8 @@ interface Props {
 }
 
 export function MovimentoEntradaCard(p: Props) {
+  const status = seloStatusMovimento(p.status);
+  const prioridade = seloPrioridade(p.prioridade);
   return (
     <button
       type="button"
@@ -64,15 +50,11 @@ export function MovimentoEntradaCard(p: Props) {
           : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-base font-bold text-white font-mono">Movimento #{p.numero}</span>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`text-[10px] px-2 py-0.5 rounded-full border uppercase ${corPrioridade(p.prioridade)}`}>
-            {(p.prioridade || "NORMAL").toUpperCase()}
-          </span>
-          <span className={`text-[10px] px-2 py-0.5 rounded-full border uppercase ${corStatusEntrada(p.status)}`}>
-            {recebimentoStatusLabel(p.status)}
-          </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="whitespace-nowrap text-base font-bold text-white font-mono">Movimento #{p.numero}</span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {prioridade && <StatusPill tone={prioridade.tom} tamanho="coletor" dot={false}>{prioridade.rotulo}</StatusPill>}
+          <StatusPill tone={status.tom} tamanho="coletor">{status.rotulo}</StatusPill>
         </div>
       </div>
 

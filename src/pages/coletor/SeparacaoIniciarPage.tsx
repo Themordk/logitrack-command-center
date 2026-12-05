@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { StatusPill } from "@/components/ds";
+import { seloPrioridade, seloStatusOnda } from "@/lib/ondaCarregamentoExibicao";
 import { useOffline } from "@/contexts/OfflineContext";
 import { useOfflineCache } from "@/hooks/useOfflineCache";
 
@@ -283,12 +285,6 @@ export function SeparacaoIniciarPage({ onNavigate }: Props) {
     }
   };
 
-  const getPrioridadeColor = (p: string) => {
-    const upper = (p || "").toUpperCase();
-    if (upper === "ALTA" || upper === "URGENTE") return "text-red-400 bg-red-500/15 border-red-500/30";
-    if (upper === "MEDIA") return "text-yellow-400 bg-yellow-500/15 border-yellow-500/30";
-    return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-  };
 
   return (
     <ColetorLayout title="Separação" onNavigate={onNavigate} showBack backPath="/coletor/home">
@@ -344,15 +340,13 @@ export function SeparacaoIniciarPage({ onNavigate }: Props) {
                     : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-base font-bold text-white font-mono">Onda #{onda.numero_onda}</span>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full border ${getPrioridadeColor(onda.prioridade)}`}>
-                      {onda.prioridade}
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                      {onda.status}
-                    </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="whitespace-nowrap text-base font-bold text-white font-mono">Onda #{onda.numero_onda}</span>
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                    {seloPrioridade(onda.prioridade) && (
+                      <StatusPill tone={seloPrioridade(onda.prioridade)!.tom} tamanho="coletor" dot={false}>{seloPrioridade(onda.prioridade)!.rotulo}</StatusPill>
+                    )}
+                    <StatusPill tone={seloStatusOnda(onda.status).tom} tamanho="coletor">{seloStatusOnda(onda.status).rotulo}</StatusPill>
                   </div>
                 </div>
                 <div className="text-xs text-[hsl(213,31%,55%)]">

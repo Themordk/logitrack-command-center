@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { StatusPill } from "@/components/ds";
+import { CargaStatusBadge } from "@/components/carga/CargaStatusBadge";
 import { Loader2, Lock, Truck, User, UserRound, Warehouse } from "lucide-react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -12,7 +14,7 @@ import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
 import { cargaService, type CargaColetor } from "@/lib/cargaService";
 import {
-  CARGA_STATUS_LABEL, FILTROS_CARGA_COLETOR_VAZIOS, PRIORIDADE_TOM, UNIDADE_EMBARQUE_LABEL, contarFiltrosCarga, descreverResponsavelCarga,
+  FILTROS_CARGA_COLETOR_VAZIOS, PRIORIDADE_LABEL, PRIORIDADE_TONE, UNIDADE_EMBARQUE_LABEL, contarFiltrosCarga, descreverResponsavelCarga,
   descreverTransporte, filtrarCargasColetor, opcoesFiltroCargas, type FiltrosCargaColetor,
 } from "@/lib/cargaExibicao";
 
@@ -144,16 +146,13 @@ export function EmbarqueCargasPage({ onNavigate }: Props) {
                       : resp.tom === "VOCE" ? "bg-[hsl(222,40%,12%)] border-emerald-500/40"
                       : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"}`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-base font-bold text-white font-mono">Carga #{c.numero_carga}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full border ${PRIORIDADE_TOM[c.prioridade] ?? PRIORIDADE_TOM.NORMAL}`}>
-                        {c.prioridade ?? "NORMAL"}
-                      </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
-                        c.status === "EM_CARREGAMENTO" ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30" : "bg-blue-500/15 text-blue-400 border-blue-500/30"}`}>
-                        {CARGA_STATUS_LABEL[c.status]}
-                      </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="whitespace-nowrap text-base font-bold text-white font-mono">Carga #{c.numero_carga}</span>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                      {c.prioridade && c.prioridade !== "NORMAL" && (
+                        <StatusPill tone={PRIORIDADE_TONE[c.prioridade] ?? "neutral"} tamanho="coletor" dot={false}>{PRIORIDADE_LABEL[c.prioridade] ?? c.prioridade}</StatusPill>
+                      )}
+                      <CargaStatusBadge status={c.status} tamanho="coletor" />
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-[hsl(213,31%,55%)] min-w-0">
