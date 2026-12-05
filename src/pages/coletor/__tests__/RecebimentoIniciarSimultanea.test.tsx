@@ -68,8 +68,8 @@ describe("Selecionar Movimento com armazenagem em paralelo", () => {
       mov({ id: "c", numero_movimento: 3, status: "EM_CONFERENCIA" }),
     ];
     await montar();
-    expect(container.textContent).toMatch(/LIB\. ARMAZ\./);
-    expect(container.textContent).toMatch(/ARMAZ\. PARCIAL/);
+    expect(container.textContent).toMatch(/Liberado p\/ armazenagem/);
+    expect(container.textContent).toMatch(/Armazenagem parcial/);
     expect(container.textContent?.match(/Armazenagem em andamento/g)).toHaveLength(2);
   });
 
