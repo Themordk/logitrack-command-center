@@ -26,10 +26,10 @@ Cortes = produção de 05/12/2026 (não havia migration no repositório; hash se
 
 ## Fases para produção (só com "pode aplicar em produção")
 
-- [ ] Fase 0 — `00_foto_pre_deploy.sql`: os dois `ok = true`, `migration_ja_aplicada = 0`, `overloads_* = 1`.
-- [ ] Fase 1 — `apply_migration referencia_relatorios_curva_cortes` com o arquivo da migration.
-- [ ] Verificação — `98_verificacao_pos_deploy.sql` (valores esperados no arquivo) e advisors de segurança sem item novo.
-- [ ] Fase 3 — merge do PR na `main` e acompanhamento da Vercel.
+- [x] Fase 0 — `00_foto_pre_deploy.sql`: os dois `ok = true`, `migration_ja_aplicada = 0`, `overloads_* = 1`.
+- [x] Fase 1 — `apply_migration referencia_relatorios_curva_cortes` com o arquivo da migration.
+- [x] Verificação — `98_verificacao_pos_deploy.sql` (valores esperados no arquivo) e advisors de segurança sem item novo.
+- [x] Fase 3 — merge do PR na `main` e acompanhamento da Vercel.
 
 ## Se algo falhar
 
@@ -41,5 +41,13 @@ Cortes = produção de 05/12/2026 (não havia migration no repositório; hash se
 
 ## Registro
 
-### Produção
-_(preencher na aplicação)_
+### Produção — 05/12/2026 (horário de Fortaleza)
+- **11:12 · Fase 0:** os dois `ok = true`; migration não aplicada; 1 assinatura de cada função.
+- **11:14 · Fase 1 (1ª tentativa):** o conector devolveu "Bad Gateway" sem resultado. Conferido em seguida: migration não registrada, funções inalteradas e nenhuma consulta em andamento (a transação não chegou a gravar).
+- **11:16 · Fase 1 (2ª tentativa):** `apply_migration referencia_relatorios_curva_cortes` ok (versão `20261205141627`).
+- **11:16 · Verificação:** `migration_registrada = 1`, `cortes_tem_referencia = true`, `curva_tem_referencia = true`, `overloads_cortes = 1`, `anon` sem EXECUTE nas duas, `authenticated` com EXECUTE.
+- **Teste como usuário real** (transação desfeita), maior cliente, últimos 30 dias: Cortes 467 linhas, 467 com referência; Curva ABC 1.997 itens, 1.997 com referência, `total_skus` 1.997.
+- **Advisors de segurança:** iguais à linha de base.
+- **11:18 · Fase 3:** merge do #82 (`2bbd9af`); Vercel `dpl_8pKPQMRJLxm8EiZz3nvrZKrvh51i` em READY.
+- **Pós-publicação:** sem erros de runtime na Vercel e sem erros no Postgres; chamadas às funções alteradas sem falha.
+- **Desvios:** 1ª tentativa da Fase 1 perdida por erro de rede do conector (sem efeito no banco).
