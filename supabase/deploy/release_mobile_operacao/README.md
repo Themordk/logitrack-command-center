@@ -32,7 +32,7 @@ da onda chama `gerar_abastecimento_preventivo`, que não existe em produção (j
 | Item | Situação |
 |---|---|
 | Aprovação do dono no QA | ok ("projeto aprovado") |
-| Aprovação para aplicar em produção | **aguardando "pode aplicar em produção"** |
+| Aprovação para aplicar em produção | ok ("pode aplicar em produção", 04/12 21:08) |
 | Foto da produção (`00_foto_pre_deploy.sql`) | 2 de 2 `ok`; última migration `20261204125243`; migration ainda não aplicada; 1 assinatura |
 | Bateria `qa.fn_teste_mov_entrada_filtro_parceiro` no QA | 11 ok, 0 falhas (rodada de novo às 21:05) |
 | Reversão do banco testada no QA | ok (transação abortada) |
@@ -45,10 +45,10 @@ da onda chama `gerar_abastecimento_preventivo`, que não existe em produção (j
 
 ## Fases
 
-- [ ] **Fase 0** — rodar `../mov_entrada_filtro_parceiro_nome/00_foto_pre_deploy.sql` na produção. Qualquer `ok = false`, `migration_ja_aplicada <> 0` ou `overloads <> 1` → parar.
-- [ ] **Fase 1 — banco** — `apply_migration` com nome `movimentos_entrada_filtro_parceiro_nome` e o conteúdo de `supabase/migrations/20261204200000_movimentos_entrada_filtro_parceiro_nome.sql`.
-- [ ] **Verificação** — `../mov_entrada_filtro_parceiro_nome/98_verificacao_pos_deploy.sql`: `migration_registrada = 1`, `overloads = 1`, `tem_p_parceiro_nome = true`, `anon_executa = false`, `authenticated_executa = true`. Advisors de segurança sem item novo em relação à linha de base.
-- [ ] **Fase 3 — frontend** — mudar a base dos PRs #75 e #76 para `main` (para o GitHub marcá-los como publicados), fazer o merge do PR da release na `main` e acompanhar o deployment de produção na Vercel e os erros de runtime nos primeiros minutos.
+- [x] **Fase 0** — rodar `../mov_entrada_filtro_parceiro_nome/00_foto_pre_deploy.sql` na produção. Qualquer `ok = false`, `migration_ja_aplicada <> 0` ou `overloads <> 1` → parar.
+- [x] **Fase 1 — banco** — `apply_migration` com nome `movimentos_entrada_filtro_parceiro_nome` e o conteúdo de `supabase/migrations/20261204200000_movimentos_entrada_filtro_parceiro_nome.sql`.
+- [x] **Verificação** — `../mov_entrada_filtro_parceiro_nome/98_verificacao_pos_deploy.sql`: `migration_registrada = 1`, `overloads = 1`, `tem_p_parceiro_nome = true`, `anon_executa = false`, `authenticated_executa = true`. Advisors de segurança sem item novo em relação à linha de base.
+- [x] **Fase 3 — frontend** — mudar a base dos PRs #75 e #76 para `main` (para o GitHub marcá-los como publicados), fazer o merge do PR da release na `main` e acompanhar o deployment de produção na Vercel e os erros de runtime nos primeiros minutos.
 - [ ] **Depois** — no celular: Produtividade, Gerar Entradas, Gerar Saídas, Movimento de Entrada (filtro Parceiro por parte do nome, com e sem acento) e Ondas. No desktop: abrir uma onda e um movimento.
 
 ## Se algo falhar
@@ -63,5 +63,14 @@ da onda chama `gerar_abastecimento_preventivo`, que não existe em produção (j
 
 ## Registro
 
-### Produção
-_(preencher na aplicação: horários, resultados, desvios)_
+### Produção — 04/12/2026 (horário de Fortaleza)
+- **21:08:07 · Fase 0:** foto bate (2 de 2 `ok`); última migration `20261204125243`; migration não aplicada; 1 assinatura.
+- **21:08 · Fase 1:** `apply_migration movimentos_entrada_filtro_parceiro_nome` ok, registrada como versão `20261205000843`.
+- **21:08:48 · Verificação:** `migration_registrada = 1`, `overloads = 1`, `tem_p_parceiro_nome = true`, `anon_executa = false`, `authenticated_executa = true`. Hash novo de `listar_movimentos_entrada(…,text,text)`: `333e1e83b8df65ed48eb2fd803475db1`.
+- **Teste como usuário real** (role `authenticated` + `request.jwt.claims`, transação desfeita), maior tenant: sem filtro 667 movimentos; parte do nome de um fornecedor em minúsculas 3; termo inexistente 0; chamada antiga com `p_parceiro_codigo_erp` continua aceita.
+- **Advisors de segurança:** mesmo conteúdo da linha de base; só mudou a assinatura da própria função no aviso já existente de SECURITY DEFINER para `authenticated`. Nenhum item novo.
+- **21:09 · Fase 3:** PRs #75 e #76 com base trocada para `main`; merge do #77 (`394be41`). #72 a #77 marcados como publicados.
+- **~21:15 · Vercel:** deployment de produção `dpl_9EiwHCFLdAzb2SRjexSJQPLmZEAs` em READY. Ponto de volta: `dpl_3k1XxfHinM6vTQhxudRWJyzWQQmq`.
+- **Pós-publicação:** sem erros de runtime na Vercel (1 h) e sem erros no Postgres desde 21:08; chamadas a `listar_movimentos_entrada` em produção sem falha.
+- **Desvios:** nenhum.
+- **Pendente:** teste na tela pelo dono (celular e desktop), conforme a seção Fases.
