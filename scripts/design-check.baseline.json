@@ -1,7 +1,7 @@
 {
   "gerado_em": "2026-12-05",
   "totais": {
-    "cores_de_paleta": 2111,
+    "cores_de_paleta": 2087,
     "cor_fixa_em_classe": 1785,
     "texto_minusculo": 749,
     "cantos_exagerados": 90,
@@ -68,7 +68,6 @@
       "src/lib/huExibicao.ts": 26,
       "src/lib/integracaoStatus.ts": 16,
       "src/lib/ocorrenciaConstants.ts": 52,
-      "src/lib/situacaoPedido.ts": 24,
       "src/lib/volumesExibicao.ts": 39,
       "src/modules/lms/acompanhamento/AtingimentoView.tsx": 8,
       "src/modules/lms/acompanhamento/PainelTurnoView.tsx": 3,

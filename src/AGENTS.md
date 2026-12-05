@@ -51,10 +51,21 @@ reconhece como confiável — **não um sistema com "cara de IA"**. Isso vem de 
 | `success` | terminou bem, disponível, meta cumprida **quando isso é a notícia** |
 | `warning` | precisa de atenção logo: aguardando, reservado, perto do prazo, abaixo da meta |
 | `danger` | impede a operação: bloqueado, erro, vencido, divergência, falha de integração |
-| `info` | em andamento / em movimento (use pouco) |
-| `neutral` | estado sem urgência: rascunho, criado, aberto, inativo, cancelado, etapa intermediária |
+| `info` | em andamento / em movimento: alguém executando agora |
+| `neutral` | fora do fluxo ou sem urgência: cancelado, excluído, inativo, rascunho. **Nunca uma etapa ativa de processo** |
 
-Exemplos: tarefa criada/atribuída = neutral, iniciada = info, concluída = success, cancelada = neutral ·
+**Etapas de processo** (movimento de entrada, onda, documento, pedido, execução; definido pelo dono em 04/12/2026):
+a cor diz quem precisa agir, porque o time lê a cor antes do texto e cinza é lido como cancelado.
+
+| Situação da etapa | Tom | Exemplos |
+|---|---|---|
+| Parado, esperando alguém agir (inclusive etapa concluída aguardando a próxima) | `warning` | Criada, Liberada, Separada, Conferida · Gerado, Liberado, Conferido, Liberado p/ armazenagem · Pendente, Pausada |
+| Alguém executando agora | `info` | Em separação, Em conferência, Em carregamento, Armazenagem parcial, Em movimento, Em onda (documento) |
+| Terminou | `success` | Concluída, Armazenado, Exportado; item conferido/embarcado; execução concluída |
+| Impede ou deu errado | `danger` | Divergência, Erro no transporte |
+| Saiu do fluxo | `neutral` | Cancelado, Excluído |
+
+Exemplos: tarefa criada/atribuída = warning (aguardando execução), iniciada = info, concluída = success, cancelada = neutral ·
 endereço livre = success, ocupado = neutral, bloqueado = danger, bloqueado por inventário = warning ·
 prazo vencido = danger, em atenção = warning, normal = neutral (não verde) ·
 integração com erro = danger, pendente = warning, enviada = success, não enviada = neutral.

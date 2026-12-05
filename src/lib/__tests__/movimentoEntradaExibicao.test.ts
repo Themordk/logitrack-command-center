@@ -27,8 +27,17 @@ describe("selos do movimento", () => {
     const verdes = Object.entries(STATUS_MOVIMENTO_ENTRADA).filter(([, v]) => v.tom === "success").map(([k]) => k);
     expect(verdes.sort()).toEqual(["ARMAZENADO", "EXPORTADO"]);
     expect(seloStatusMovimento("DIVERGENCIA")).toEqual({ rotulo: "Divergência", tom: "danger" });
-    expect(seloStatusMovimento("ERRO_TRANSPORTADOR").tom).toBe("warning");
-    expect(seloStatusMovimento("GERADO").tom).toBe("neutral");
+    expect(seloStatusMovimento("ERRO_TRANSPORTADOR").tom).toBe("danger");
+    expect(seloStatusMovimento("GERADO").tom).toBe("warning");
+  });
+
+  it("cores por etapa: cinza só cancelado; parado esperando = warning; executando = info", () => {
+    const porTom = (t: string) => Object.entries(STATUS_MOVIMENTO_ENTRADA).filter(([, v]) => v.tom === t).map(([k]) => k).sort();
+    expect(porTom("neutral")).toEqual(["CANCELADO"]);
+    expect(porTom("warning")).toEqual(["CONFERIDO", "GERADO", "LIBERADO", "LIB_ARMAZENAGEM"]);
+    expect(porTom("info")).toEqual(["ARMAZENAGEM_PARCIAL", "EM_CONFERENCIA"]);
+    expect(seloStatusItem("CONFERIDO").tom).toBe("warning");
+    expect(seloStatusItem("PENDENTE").tom).toBe("warning");
   });
 
   it("aceita as grafias antigas e status desconhecido", () => {
