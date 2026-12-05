@@ -74,3 +74,9 @@ da onda chama `gerar_abastecimento_preventivo`, que não existe em produção (j
 - **Pós-publicação:** sem erros de runtime na Vercel (1 h) e sem erros no Postgres desde 21:08; chamadas a `listar_movimentos_entrada` em produção sem falha.
 - **Desvios:** nenhum.
 - **Pendente:** teste na tela pelo dono (celular e desktop), conforme a seção Fases.
+
+### Correções publicadas depois — 04/12/2026 (Fortaleza)
+- **21:49 · #79** (`53da738`): volta o menu "…" por linha na tabela de itens da onda (limpar separação/conferência do item), que a release tinha levado só para o painel do item e condicionado à quantidade. Relatado pelo dono às 21:29.
+- **21:49 · #80** (`cd559a6`): cores por etapa nos status de entrada e saída (cinza só cancelado/excluído; amarelo = parado esperando alguém; azul = executando; verde = terminou; vermelho = impede), regra escolhida pelo dono às 21:37.
+- Sem banco. Deployment de produção `dpl_HcmxEJNtAHFJQNmhnnh41bK9iTsW` em READY; sem erros de runtime na Vercel nos primeiros minutos. Ponto de volta: `dpl_9EiwHCFLdAzb2SRjexSJQPLmZEAs`.
+- Em seguida: #81 (mesma regra de cores no coletor e na situação da carga), aguardando QA.
