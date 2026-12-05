@@ -48,7 +48,8 @@ describe("Detalhe do documento de entrada", () => {
     const item = await screen.findByRole("article", { name: "SKU 6117" });
     expect(container.querySelector("table")).toBeNull();
     expect(within(item).getByText("L2611")).toHaveClass("font-mono");
-    expect(screen.getByText("Pendente").className).toMatch(/neutral/);
+    expect(screen.getByText("Pendente").className).toMatch(/warning/);
+    expect(screen.getByText("Pendente").className).not.toMatch(/danger|neutral/);
     expect(screen.getByText(DOC.chave_nfe)).toHaveClass("break-all");
   });
 

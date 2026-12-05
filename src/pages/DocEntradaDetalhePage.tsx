@@ -50,7 +50,7 @@ interface ItemRow {
 
 /** Situação do documento: aguardando movimento = neutral, em movimento = info, concluído = success, excluído = neutral. */
 const STATUS_MAP: Record<number, { label: string; tom: Tone }> = {
-  0: { label: "Pendente", tom: "neutral" },
+  0: { label: "Pendente", tom: "warning" },
   1: { label: "Em movimento", tom: "info" },
   2: { label: "Concluído", tom: "success" },
   99: { label: "Excluído", tom: "neutral" },

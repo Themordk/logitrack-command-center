@@ -40,7 +40,7 @@ interface Props {
 const STATUS_TOM: Record<EtapaOnda["status"], Tone> = {
   NAO_SE_APLICA: "neutral",
   NAO_GERADA: "neutral",
-  AGUARDANDO: "neutral",
+  AGUARDANDO: "warning",
   EM_ANDAMENTO: "info",
   CONCLUIDA: "success",
 };

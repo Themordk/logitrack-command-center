@@ -15,12 +15,12 @@ export interface SeloStatus {
 
 /** Status da onda, na ordem do fluxo (é a ordem dos filtros). */
 export const STATUS_ONDA: Record<string, SeloStatus> = {
-  CRIADA: { rotulo: "Criada", tom: "neutral" },
-  LIBERADO: { rotulo: "Liberada", tom: "neutral" },
+  CRIADA: { rotulo: "Criada", tom: "warning" },
+  LIBERADO: { rotulo: "Liberada", tom: "warning" },
   EM_PICKING: { rotulo: "Em separação", tom: "info" },
-  SEPARADO: { rotulo: "Separada", tom: "neutral" },
+  SEPARADO: { rotulo: "Separada", tom: "warning" },
   EM_CONFERENCIA: { rotulo: "Em conferência", tom: "info" },
-  CONFERIDO: { rotulo: "Conferida", tom: "neutral" },
+  CONFERIDO: { rotulo: "Conferida", tom: "warning" },
   EM_CARREGAMENTO: { rotulo: "Em carregamento", tom: "info" },
   CONCLUIDA: { rotulo: "Concluída", tom: "success" },
   /** Histórico: não é mais gravado (a integração fica em integracao_*). */
@@ -57,10 +57,10 @@ export const ROTULO_PRIORIDADE: Record<string, string> = { URGENTE: "Urgente", A
 /* ─────────────────────────── Itens ─────────────────────────── */
 
 export const STATUS_ITEM_ONDA: Record<string, SeloStatus> = {
-  PENDENTE: { rotulo: "Pendente", tom: "neutral" },
+  PENDENTE: { rotulo: "Pendente", tom: "warning" },
   EM_PICKING: { rotulo: "Em separação", tom: "info" },
   EM_SEPARACAO: { rotulo: "Em separação", tom: "info" },
-  SEPARADO: { rotulo: "Separado", tom: "neutral" },
+  SEPARADO: { rotulo: "Separado", tom: "warning" },
   EM_CONFERENCIA: { rotulo: "Em conferência", tom: "info" },
   CONFERIDO: { rotulo: "Conferido", tom: "success" },
   EMBARCADO: { rotulo: "Embarcado", tom: "success" },

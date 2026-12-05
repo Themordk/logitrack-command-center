@@ -15,13 +15,13 @@ export interface SeloStatus {
 
 /** Status do movimento, na ordem do fluxo (é a ordem dos filtros). */
 export const STATUS_MOVIMENTO_ENTRADA: Record<string, SeloStatus> = {
-  GERADO: { rotulo: "Gerado", tom: "neutral" },
-  LIBERADO: { rotulo: "Liberado", tom: "neutral" },
-  ERRO_TRANSPORTADOR: { rotulo: "Erro no transporte", tom: "warning" },
+  GERADO: { rotulo: "Gerado", tom: "warning" },
+  LIBERADO: { rotulo: "Liberado", tom: "warning" },
+  ERRO_TRANSPORTADOR: { rotulo: "Erro no transporte", tom: "danger" },
   EM_CONFERENCIA: { rotulo: "Em conferência", tom: "info" },
-  CONFERIDO: { rotulo: "Conferido", tom: "neutral" },
+  CONFERIDO: { rotulo: "Conferido", tom: "warning" },
   DIVERGENCIA: { rotulo: "Divergência", tom: "danger" },
-  LIB_ARMAZENAGEM: { rotulo: "Liberado p/ armazenagem", tom: "neutral" },
+  LIB_ARMAZENAGEM: { rotulo: "Liberado p/ armazenagem", tom: "warning" },
   ARMAZENAGEM_PARCIAL: { rotulo: "Armazenagem parcial", tom: "info" },
   ARMAZENADO: { rotulo: "Armazenado", tom: "success" },
   EXPORTADO: { rotulo: "Exportado", tom: "success" },
@@ -62,9 +62,9 @@ export const FILTRO_STATUS_MOVIMENTO: string[] = [
 /* ─────────────────────────── Itens ─────────────────────────── */
 
 export const STATUS_ITEM_ENTRADA: Record<string, SeloStatus> = {
-  PENDENTE: { rotulo: "Pendente", tom: "neutral" },
+  PENDENTE: { rotulo: "Pendente", tom: "warning" },
   EM_ANDAMENTO: { rotulo: "Em conferência", tom: "info" },
-  CONFERIDO: { rotulo: "Conferido", tom: "neutral" },
+  CONFERIDO: { rotulo: "Conferido", tom: "warning" },
   DIVERGENTE: { rotulo: "Divergente", tom: "danger" },
   CONCLUIDO: { rotulo: "Armazenado", tom: "success" },
   ARMAZENADO: { rotulo: "Armazenado", tom: "success" },
