@@ -293,11 +293,23 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     </div>
   );
 
-  const vazio = (
+  const numeroAtual = inv?.numero ?? numeroInventario;
+  const vazio = !semFiltro(filtros) ? (
+    <EmptyState title="Nenhum item com esses filtros." description="Mude ou limpe os filtros para ver os demais itens." />
+  ) : porEndereco ? (
+    // Por endereço, o item (sistema × contado) só nasce quando o operador fecha o endereço no coletor
     <EmptyState
-      title={semFiltro(filtros) ? "Este inventário ainda não tem itens." : "Nenhum item com esses filtros."}
-      description={semFiltro(filtros) ? "Os itens aparecem quando as tarefas de contagem são geradas." : "Mude ou limpe os filtros para ver os demais itens."}
+      title="Nenhum endereço foi fechado ainda."
+      description="No inventário por endereço, os itens aparecem aqui quando o operador fecha o endereço no coletor. As leituras de quem ainda está contando aparecem no acompanhamento."
+      action={
+        <Button size="sm" variant="outline"
+          onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/acompanhamento?numero=${numeroAtual}`)}>
+          Ver acompanhamento
+        </Button>
+      }
     />
+  ) : (
+    <EmptyState title="Este inventário ainda não tem itens." description="Os itens aparecem quando as tarefas de contagem são geradas." />
   );
 
   const cabecalhoOrdenavel = (col: OrdenacaoItens, rotulo: string, alinhar: "left" | "right" = "left") => {
