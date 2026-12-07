@@ -12,6 +12,7 @@ import { CAMPO_FORM } from "@/components/documentos/documentoFormato";
 import { cn } from "@/lib/utils";
 import { parseError } from "@/lib/errorMapper";
 import { DETALHE_ABAS_STALE_MS, detalheEntradaKeys, fetchInformacoesDetalheEntrada } from "@/lib/movimentoEntradaDetalheService";
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
 
 interface Props {
   open: boolean;
@@ -52,7 +53,8 @@ export function LiberarErroTransporteModal({ open, onClose, movimentoEntradaId, 
             .from("motivo_ocorrencia")
             .select("id, descricao")
             .eq("tenant_id", tenantId)
-            .eq("armazem_id", armazemId)
+            .eq("etapa_ocorrencia", "RECEBIMENTO")
+            .or(filtroArmazemMotivo(armazemId))
             .eq("ativo", true)
             .order("descricao"),
         ]);

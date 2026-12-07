@@ -10,6 +10,7 @@ import { CAMPO_FORM } from "@/components/documentos/documentoFormato";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { parseError } from "@/lib/errorMapper";
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
 
 interface Props {
   open: boolean;
@@ -42,7 +43,7 @@ interface DivergenteForm {
 type Step = "resumo" | "ocorrencias" | "vazio";
 
 export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onSuccess }: Props) {
-  const { tenantId, usuarioId } = useTenant();
+  const { tenantId, usuarioId, armazemId } = useTenant();
   const [loading, setLoading] = useState(false);
   const [liberandoConferidos, setLiberandoConferidos] = useState(false);
   const [submittingOcorrencias, setSubmittingOcorrencias] = useState(false);
@@ -76,6 +77,7 @@ export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onS
             .select("id, descricao")
             .eq("tenant_id", tenantId)
             .eq("etapa_ocorrencia", "RECEBIMENTO")
+            .or(filtroArmazemMotivo(armazemId))
             .eq("ativo", true)
             .order("descricao"),
         ]);
@@ -106,7 +108,7 @@ export function LiberarArmazenagemModal({ open, onClose, movimentoEntradaId, onS
       }
     })();
     return () => { active = false; };
-  }, [open, tenantId, movimentoEntradaId]);
+  }, [open, tenantId, armazemId, movimentoEntradaId]);
 
   const grupos = useMemo(() => {
     const conferidos = itens.filter((i) => i.status_item_movimento === "CONFERIDO");

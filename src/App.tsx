@@ -51,6 +51,7 @@ import { OcorrenciaDetalhePage } from "./pages/OcorrenciaDetalhePage";
 import { BoxPage } from "./pages/BoxPage";
 import { TurnosPage } from "./pages/TurnosPage";
 import { MotivosOcorrenciaPage } from "./pages/MotivosOcorrenciaPage";
+import { OcorrenciaSlaConfigPage } from "./pages/OcorrenciaSlaConfigPage";
 
 import { SubgruposPage } from "./pages/SubgruposPage";
 import { IntegracaoPage } from "./pages/IntegracaoPage";
@@ -242,6 +243,7 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
   "/config/perfis": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Perfis de Acesso" }],
   "/config/tipos-tarefa": [{ label: "CORE LogiTrack" }, { label: "Produtividade (LMS)" }, { label: "Configurações" }],
   "/config/motivos-ocorrencia": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Motivos de Ocorrência" }],
+  "/config/ocorrencia-sla": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Prazos de Ocorrência (SLA)" }],
 
   "/relatorios/estoque": [{ label: "CORE LogiTrack" }, { label: "Relatórios" }, { label: "Posição de Estoque" }],
   "/relatorios/movimentacoes": [{ label: "CORE LogiTrack" }, { label: "Relatórios" }, { label: "Histórico de Movimentos" }],
@@ -367,6 +369,7 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/armazem/turnos": return <TurnosPage />;
     case "/armazem/motivos":
     case "/config/motivos-ocorrencia": return <MotivosOcorrenciaPage />;
+    case "/config/ocorrencia-sla": return <OcorrenciaSlaConfigPage />;
     case "/atividades/hus": return <HUsPage onNavigate={onNavigate} />;
     case "/atividades/entradas": return <EntradasPage />;
     case "/atividades/movimentos": return <MovimentoEntradaPage />;

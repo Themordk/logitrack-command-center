@@ -1,12 +1,22 @@
 import { useState } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { useCrud } from "@/hooks/useCrud";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
 import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
+import { StatusPill } from "@/components/ds";
+import { PRIORIDADE_LABEL, PRIORIDADE_TOM } from "@/lib/motivoOcorrencia";
 
+/**
+ * Prazos de tratamento por prioridade (Fase 0 do plano de Ocorrências, 07/12/2026).
+ * O prazo da ocorrência é gravado na abertura: SLA do motivo, senão o desta tela
+ * (armazém selecionado antes do "todos os armazéns"). Gravar exige Editar em web.config.ocorrencia-sla.
+ */
 export function OcorrenciaSlaConfigPage() {
   const { tenantId, armazemId } = useTenant();
+  const { can } = usePermissions();
+  const podeEditar = can("web.config.ocorrencia-sla", "UPDATE");
   const crud = useCrud({ table: "ocorrencia_sla_config", tenantId, orderBy: "prioridade" });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -16,65 +26,38 @@ export function OcorrenciaSlaConfigPage() {
     {
       key: "prioridade",
       label: "Prioridade",
-      render: (row) => {
-        const badges: Record<string, string> = {
-          BAIXA: "bg-gray-500/15 text-gray-400 border-gray-500/30",
-          NORMAL: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-          ALTA: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-          CRITICA: "bg-red-500/15 text-red-400 border-red-500/30",
-        };
-        return (
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] border ${badges[row.prioridade] || ""}`}>
-            {row.prioridade}
-          </span>
-        );
-      },
+      render: (row) => (
+        <StatusPill tone={PRIORIDADE_TOM[row.prioridade] ?? "neutral"} dot={false}>
+          {PRIORIDADE_LABEL[row.prioridade] ?? row.prioridade}
+        </StatusPill>
+      ),
     },
-    { key: "sla_horas", label: "SLA (horas)" },
-    {
-      key: "notificar_percentual",
-      label: "Alerta em (%)",
-      render: (row) => `${row.notificar_percentual ?? "—"}%`,
-    },
+    { key: "armazem_id", label: "Armazém", render: (row) => (row.armazem_id ? (row.armazem_id === armazemId ? "Este armazém" : "Outro armazém") : "Todos") },
+    { key: "sla_horas", label: "Prazo", render: (row) => `${row.sla_horas} h` },
+    { key: "notificar_percentual", label: "Avisar em", render: (row) => (row.notificar_percentual != null ? `${row.notificar_percentual}% do prazo` : "—") },
     { key: "ativo", label: "Status", type: "badge" },
   ];
 
   const fields: FieldSpec[] = [
-    {
-      name: "prioridade",
-      label: "Prioridade",
-      type: "enum",
-      required: true,
-      enumValues: ["BAIXA", "NORMAL", "ALTA", "CRITICA"],
-    },
-    {
-      name: "sla_horas",
-      label: "SLA (horas)",
-      type: "number",
-      required: true,
-      placeholder: "Ex: 24",
-    },
-    {
-      name: "notificar_percentual",
-      label: "Notificar em (%)",
-      type: "number",
-      required: true,
-      defaultValue: 80,
-      placeholder: "Ex: 80",
-    },
+    { name: "prioridade", label: "Prioridade", type: "select", required: true, options: Object.entries(PRIORIDADE_LABEL).map(([value, label]) => ({ value, label })) },
+    { name: "somente_armazem", label: "Vale só para o armazém selecionado (desligado = todos os armazéns)", type: "switch", defaultValue: false },
+    { name: "sla_horas", label: "Prazo de tratamento (horas)", type: "number", required: true, placeholder: "Ex.: 24" },
+    { name: "notificar_percentual", label: "Avisar o responsável ao atingir (% do prazo)", type: "number", defaultValue: 80, placeholder: "Ex.: 80" },
     { name: "ativo", label: "Ativo", type: "switch", defaultValue: true },
   ];
 
   const handleSave = async (data: Record<string, any>) => {
-    if (armazemId) data.armazem_id = armazemId;
-    if (editItem) return crud.update(editItem.id, data);
-    return crud.create(data);
+    const { somente_armazem, ...resto } = data;
+    const payload: Record<string, unknown> = { ...resto, armazem_id: somente_armazem && armazemId ? armazemId : null };
+    for (const c of ["id", "tenant_id", "created_at", "created_by", "updated_at", "updated_by"]) delete payload[c];
+    if (editItem) return crud.update(editItem.id, payload);
+    return crud.create(payload);
   };
 
   return (
     <>
       <CrudTable
-        title="SLA de Ocorrências"
+        title="Prazos de Ocorrência (SLA)"
         columns={columns}
         data={crud.data}
         loading={crud.loading}
@@ -84,14 +67,17 @@ export function OcorrenciaSlaConfigPage() {
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
-        onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
+        onEdit={(row) => { setEditItem({ ...row, somente_armazem: !!row.armazem_id }); setModalOpen(true); }}
         onDelete={(row) => setDeleteItem(row)}
-        newLabel="Novo SLA"
+        canCreate={podeEditar}
+        canEdit={podeEditar}
+        canDelete={podeEditar}
+        newLabel="Novo prazo"
       />
       <CrudModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editItem ? "Editar SLA" : "Novo SLA"}
+        title={editItem ? "Editar prazo" : "Novo prazo"}
         fields={fields}
         initialData={editItem}
         onSave={handleSave}
@@ -99,7 +85,7 @@ export function OcorrenciaSlaConfigPage() {
       <DeleteConfirmDialog
         open={!!deleteItem}
         onClose={() => setDeleteItem(null)}
-        onConfirm={async () => deleteItem ? crud.remove(deleteItem.id) : false}
+        onConfirm={async () => (deleteItem ? crud.remove(deleteItem.id) : false)}
       />
     </>
   );

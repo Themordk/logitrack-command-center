@@ -61,6 +61,8 @@ const routeToModuleMap: Record<string, string> = {
   "/integracao/padroes-produto": "web.config.integracao",
   "/config/integracao/retornos": "web.config.integracao.retornos",
   "/config/perfis": "web.config.perfis",
+  "/config/motivos-ocorrencia": "web.config.motivos-ocorrencia",
+  "/config/ocorrencia-sla": "web.config.ocorrencia-sla",
 };
 
 const coletorModuleMap: Record<string, string> = {

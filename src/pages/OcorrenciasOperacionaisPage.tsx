@@ -20,10 +20,12 @@ import { parseError } from "@/lib/errorMapper";
 import { fetchAllSelectRows } from "@/modules/reports/utils/fetchAllSelectRows";
 import {
   STATUS_BADGE, STATUS_LABEL, PRIORIDADE_BADGE, PRIORIDADE_LABEL,
-  CATEGORIA_BADGE, CATEGORIA_LABEL, ETAPA_LABEL, TIPO_LABEL, TIPO_DOC_LABEL,
+  ETAPA_LABEL, TIPO_LABEL, TIPO_DOC_LABEL,
   tempoRelativo,
 } from "@/lib/ocorrenciaConstants";
 import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
+import { StatusPill } from "@/components/ds";
+import { situacaoPrazo } from "@/lib/ocorrenciaPrazo";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -59,6 +61,8 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
   const [filterPrioridade, setFilterPrioridade] = useState("");
   const [filterCategoria, setFilterCategoria] = useState("");
   const [filterTipo, setFilterTipo] = useState("");
+  // A fila abre só no que precisa de tratamento; informativas (cancelamento, exclusão) ficam em "Todas".
+  const [filterNatureza, setFilterNatureza] = useState("TRATAR");
   const [dataIni, setDataIni] = useState("");
   const [dataFim, setDataFim] = useState("");
   const debouncedDataIni = useDebounce(dataIni, 400);
@@ -75,12 +79,12 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
 
   useEffect(() => {
     setPage(1);
-  }, [tenantId, empresaId, filterStatus, filterEtapa, filterPrioridade, filterCategoria, filterTipo, debouncedBusca, debouncedDataIni, debouncedDataFim]);
+  }, [tenantId, empresaId, filterStatus, filterEtapa, filterPrioridade, filterCategoria, filterTipo, filterNatureza, debouncedBusca, debouncedDataIni, debouncedDataFim]);
 
   const kpisQuery = useQuery({
     queryKey: ["ocorrencias-kpis", tenantId, empresaId],
     queryFn: async () => {
-      const data = await fetchAllSelectRows("ocorrencia_operacional", "status, criado_em, resolvido_em", (q) => {
+      const data = await fetchAllSelectRows("ocorrencia_operacional", "status, criado_em, resolvido_em, natureza", (q) => {
         let qq = q.eq("tenant_id", tenantId);
         if (empresaId) qq = qq.eq("empresa_id", empresaId);
         return qq.order("criado_em").order("id");
@@ -90,6 +94,7 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
       let abertas = 0, investigacao = 0, tratamento = 0, resolvidasHoje = 0;
       let somaH = 0, contH = 0;
       (data || []).forEach((r: any) => {
+        if (r.natureza === "INFORMATIVA") return;
         if (r.status === "ABERTA") abertas++;
         else if (r.status === "EM_INVESTIGACAO") investigacao++;
         else if (r.status === "EM_TRATAMENTO") tratamento++;
@@ -119,7 +124,7 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
   const kpis = kpisQuery.data ?? { abertas: 0, investigacao: 0, tratamento: 0, resolvidasHoje: 0, tempoMedio: 0 };
 
   const listQuery = useQuery({
-    queryKey: ["ocorrencias-list", tenantId, empresaId, page, filterStatus, filterEtapa, filterPrioridade, filterCategoria, filterTipo, debouncedDataIni, debouncedDataFim, orderBy, orderDir],
+    queryKey: ["ocorrencias-list", tenantId, empresaId, page, filterStatus, filterEtapa, filterPrioridade, filterCategoria, filterTipo, filterNatureza, debouncedDataIni, debouncedDataFim, orderBy, orderDir],
     queryFn: async () => {
       const from = (page - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
@@ -141,6 +146,7 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
       if (filterPrioridade) q = q.eq("prioridade", filterPrioridade);
       if (filterCategoria) q = q.eq("categoria", filterCategoria);
       if (filterTipo) q = q.eq("tipo_ocorrencia", filterTipo);
+      if (filterNatureza) q = q.eq("natureza", filterNatureza);
       if (debouncedDataIni) q = q.gte("criado_em", `${debouncedDataIni}T00:00:00`);
       if (debouncedDataFim) q = q.lte("criado_em", `${debouncedDataFim}T23:59:59.999`);
       const { data, error, count } = await q;
@@ -236,12 +242,12 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
     });
   }, [rows, debouncedBusca]);
 
-  const hasFilters = !!(filterStatus || filterEtapa || filterPrioridade || filterCategoria || filterTipo || busca || dataIni || dataFim);
+  const hasFilters = !!(filterStatus || filterEtapa || filterPrioridade || filterCategoria || filterTipo || filterNatureza !== "TRATAR" || busca || dataIni || dataFim);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const limparFiltros = () => {
     setFilterStatus(""); setFilterEtapa(""); setFilterPrioridade(""); setFilterCategoria("");
-    setFilterTipo(""); setBusca(""); setDataIni(""); setDataFim("");
+    setFilterTipo(""); setFilterNatureza("TRATAR"); setBusca(""); setDataIni(""); setDataFim("");
     setPage(1);
   };
 
@@ -385,9 +391,10 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
             <option value="">Todas prioridades</option>
             {Object.entries(PRIORIDADE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select value={filterCategoria} onChange={(e) => { setFilterCategoria(e.target.value); setPage(1); }} className={inputClass}>
-            <option value="">Todas categorias</option>
-            {Object.entries(CATEGORIA_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <select value={filterNatureza} onChange={(e) => { setFilterNatureza(e.target.value); setPage(1); }} className={inputClass} aria-label="Natureza">
+            <option value="TRATAR">A tratar</option>
+            <option value="INFORMATIVA">Informativas</option>
+            <option value="">Todas as naturezas</option>
           </select>
 
           <div className="relative">
@@ -443,7 +450,7 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
                   <SortHeader label="Ocorrência" sortKey="numero_ocorrencia" />
                   <th className="text-left px-3 py-2 font-medium">Origem</th>
                   <th className="text-left px-3 py-2 font-medium">Motivo</th>
-                  <th className="text-left px-3 py-2 font-medium">Categoria</th>
+                  <th className="text-left px-3 py-2 font-medium">Prazo</th>
                   <SortHeader label="Status" sortKey="status" />
                   <SortHeader label="Tempo" sortKey="criado_em" />
                   <th className="text-right px-3 py-2 font-medium">Ações</th>
@@ -528,13 +535,12 @@ export function OcorrenciasOperacionaisPage({ onNavigate }: Props) {
                         )}
                       </td>
 
-                      {/* Categoria */}
+                      {/* Prazo (SLA gravado na abertura) */}
                       <td className="px-3 py-2 align-top">
-                        {r.categoria ? (
-                          <span className={cn("inline-block px-2 py-0.5 rounded-full text-[10px] border", CATEGORIA_BADGE[r.categoria] || "bg-secondary/40 text-muted-foreground border-border")}>
-                            {CATEGORIA_LABEL[r.categoria] ?? r.categoria}
-                          </span>
-                        ) : <span className="text-muted-foreground">—</span>}
+                        {(() => {
+                          const prazo = situacaoPrazo(r);
+                          return prazo ? <StatusPill tone={prazo.tom} dot={false}>{prazo.rotulo}</StatusPill> : <span className="text-muted-foreground">—</span>;
+                        })()}
                       </td>
 
                       {/* Status */}

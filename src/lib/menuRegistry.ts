@@ -158,6 +158,7 @@ export const MENU_GRUPOS: MenuGrupo[] = [
       { label: "Usuários", path: "/config/usuarios" },
       { label: "Perfis de Acesso", path: "/config/perfis", palavrasChave: ["permissão", "rbac"] },
       { label: "Motivos de Ocorrência", path: "/config/motivos-ocorrencia" },
+      { label: "Prazos de Ocorrência (SLA)", path: "/config/ocorrencia-sla", palavrasChave: ["sla", "prazo", "ocorrência"] },
       { label: "Templates de Etiqueta", path: "/config/etiquetas" },
       { label: "Impressão", path: "/config/impressao", palavrasChave: ["impressora"] },
       { label: "Fluxo de Expedição", path: "/config/fluxo-expedicao" },

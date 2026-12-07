@@ -17,6 +17,7 @@ export const MODULOS_CADASTRO = [
   "web.dados-mestres.tipos-saida",
   "web.atividades.entradas",
   "web.atividades.saidas",
+  "web.config.motivos-ocorrencia",
 ] as const;
 
 export type ModuloCadastro = (typeof MODULOS_CADASTRO)[number];

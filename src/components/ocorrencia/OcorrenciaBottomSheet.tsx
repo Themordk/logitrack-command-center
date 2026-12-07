@@ -7,6 +7,9 @@ import { ActionButton } from "@/components/coletor/ActionButton";
 import type { OcorrenciaContexto } from "./RegistrarOcorrenciaModal";
 import { parseError } from "@/lib/errorMapper";
 import { uploadAnexoOcorrencia } from "@/lib/ocorrenciaAnexos";
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
+import { useOfflineAction } from "@/hooks/useOfflineAction";
+import { novaChaveOcorrencia } from "@/lib/motivoOcorrencia";
 
 interface Props {
   open: boolean;
@@ -47,6 +50,10 @@ const labelCls = "text-[10px] uppercase text-[hsl(213,31%,45%)] block mb-1";
 /** Bottom-sheet unificado de registro de ocorrência no coletor (usado pelo FAB e pelo botão inline). */
 export function OcorrenciaBottomSheet({ open, onClose, contexto, onSuccess }: Props) {
   const { tenantId, empresaId, armazemId, usuarioId } = useTenant();
+  const { execute: executarComFila } = useOfflineAction();
+  // Chave de idempotência por abertura: reenvio (fila offline ou novo toque) não duplica a ocorrência.
+  const [chave, setChave] = useState(() => novaChaveOcorrencia());
+  useEffect(() => { if (open) setChave(novaChaveOcorrencia()); }, [open]);
   const [motivoId, setMotivoId] = useState("");
   const [motivos, setMotivos] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
@@ -104,15 +111,16 @@ export function OcorrenciaBottomSheet({ open, onClose, contexto, onSuccess }: Pr
     (async () => {
       const { data, error } = await (supabase as any)
         .from("motivo_ocorrencia")
-        .select("id, descricao, categoria_padrao, prioridade_padrao, empresa_id")
+        .select("id, descricao, categoria_padrao, prioridade_padrao, empresa_id, exige_observacao")
         .eq("tenant_id", tenantId)
         .eq("etapa_ocorrencia", etapa)
+        .or(filtroArmazemMotivo(armazemId))
         .eq("ativo", true)
         .order("descricao");
       if (error) { toast.error(parseError(error, "ocorrencia-bottom-sheet").title); return; }
       setMotivos((data || []).filter((m: any) => !m.empresa_id || m.empresa_id === empresaId));
     })();
-  }, [open, tenantId, empresaId, etapa]);
+  }, [open, tenantId, empresaId, armazemId, etapa]);
 
   const motivoAtual = useMemo(() => motivos.find((m) => m.id === motivoId), [motivos, motivoId]);
   useEffect(() => {
@@ -128,9 +136,17 @@ export function OcorrenciaBottomSheet({ open, onClose, contexto, onSuccess }: Pr
 
   const submit = async () => {
     if (!canSubmit || !tenantId || !usuarioId || !etapa) return;
+    if (motivoAtual?.exige_observacao && obs.trim().length < 3) {
+      toast.error("Este motivo exige observação. Descreva o que aconteceu.");
+      return;
+    }
+    if (foto && typeof navigator !== "undefined" && navigator.onLine === false) {
+      toast.error("Sem conexão: a foto só vai com internet. Remova a foto para registrar agora e enviar depois.");
+      return;
+    }
     setSaving(true);
     try {
-      const { data, error } = await (supabase as any).rpc("registrar_ocorrencia_operacional", {
+      const params = {
         p_tenant_id: tenantId,
         p_empresa_id: empresaId,
         p_armazem_id: armazemId,
@@ -152,8 +168,20 @@ export function OcorrenciaBottomSheet({ open, onClose, contexto, onSuccess }: Pr
         p_observacao: obs || null,
         p_prioridade: prioridade,
         p_categoria: categoria || "CORRETIVA",
-      });
-      if (error) { toast.error(parseError(error, "ocorrencia-bottom-sheet").title); return; }
+        p_chave_idempotencia: chave,
+      };
+      // Sem foto: vai pela fila offline (enviada ao reconectar). Com foto: precisa do id na hora.
+      const envio = foto
+        ? await supabase.rpc("registrar_ocorrencia_operacional" as never, params as never)
+            .then(({ data, error }: { data: unknown; error: unknown }) => ({ success: !error, offline: false, data: error ?? data }))
+        : await executarComFila("registrar_ocorrencia_operacional", params);
+      if (envio.offline) {
+        toast.success("Sem conexão: a ocorrência foi guardada e será enviada ao reconectar.");
+        onClose();
+        return;
+      }
+      if (!envio.success) { toast.error(parseError(envio.data, "ocorrencia-bottom-sheet").title); return; }
+      const data = envio.data;
       let result: any = data;
       if (typeof data === "string") { try { result = JSON.parse(data); } catch { /* keep */ } }
       if (result?.sucesso === false) { toast.error(result.mensagem || "Erro ao registrar ocorrência"); return; }

@@ -1,3 +1,4 @@
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -544,7 +545,7 @@ export function MovimentoSaidaPage() {
       .select("id, descricao, exige_observacao")
       .eq("permite_corte", true)
       .eq("tenant_id", tenantId)
-      .eq("armazem_id", armazemId)
+      .or(filtroArmazemMotivo(armazemId))
       .eq("ativo", true)
       .eq("etapa_ocorrencia", "SEPARACAO")
       .order("descricao");

@@ -20,8 +20,9 @@ const props = {
 describe("botões de registro nas telas de cadastro", () => {
   beforeEach(() => permitidos.clear());
 
-  it("cobre as 9 telas com os mesmos módulos das rotas", () => {
-    expect(MODULOS_CADASTRO).toHaveLength(9);
+  it("cobre as 10 telas com os mesmos módulos das rotas", () => {
+    expect(MODULOS_CADASTRO).toHaveLength(10);
+    expect(getModuleForRoute("/config/motivos-ocorrencia")).toBe("web.config.motivos-ocorrencia");
     expect(getModuleForRoute("/dados-mestres/produtos")).toBe("web.dados-mestres.produtos");
     expect(getModuleForRoute("/atividades/saidas")).toBe("web.atividades.saidas");
   });

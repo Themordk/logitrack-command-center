@@ -8,6 +8,7 @@ import { AlertTriangle, Package, MapPin, User, Loader2, ChevronDown, ChevronUp }
 import { parseError } from "@/lib/errorMapper";
 import { AnexoPicker } from "@/components/ocorrencia/AnexoPicker";
 import { uploadAnexoOcorrencia } from "@/lib/ocorrenciaAnexos";
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
 
 
 export interface OcorrenciaContexto {
@@ -106,16 +107,17 @@ export function RegistrarOcorrenciaModal({ open, onClose, contexto, onSuccess }:
     (async () => {
       const { data, error } = await (supabase as any)
         .from("motivo_ocorrencia")
-        .select("id, descricao, categoria_padrao, prioridade_padrao, empresa_id")
+        .select("id, descricao, categoria_padrao, prioridade_padrao, empresa_id, exige_observacao")
         .eq("tenant_id", tenantId)
         .eq("etapa_ocorrencia", etapa)
+        .or(filtroArmazemMotivo(armazemId))
         .eq("ativo", true)
         .order("descricao");
       if (error) { toast.error(parseError(error, "registrar-ocorrencia-modal").title); return; }
       const filtered = (data || []).filter((m: any) => !m.empresa_id || m.empresa_id === empresaId);
       setMotivos(filtered);
     })();
-  }, [open, tenantId, empresaId, etapa]);
+  }, [open, tenantId, empresaId, armazemId, etapa]);
 
   const motivoAtual = useMemo(() => motivos.find((m) => m.id === motivoId), [motivos, motivoId]);
 

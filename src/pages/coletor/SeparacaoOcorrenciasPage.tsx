@@ -9,6 +9,7 @@ import { AutorizacaoCorteSheet } from "@/components/coletor/AutorizacaoCorteShee
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
+import { filtroArmazemMotivo } from "@/lib/motivoOcorrencia";
 
 
 interface Props { onNavigate: (path: string) => void; }
@@ -84,6 +85,7 @@ export function SeparacaoOcorrenciasPage({ onNavigate }: Props) {
         .from("motivo_ocorrencia")
         .select("id, descricao, exige_observacao")
         .eq("etapa_ocorrencia", "SEPARACAO")
+        .or(filtroArmazemMotivo(tarefa?.armazem_id ?? null))
         .eq("ativo", true);
       if (action === "cortar") q = q.eq("permite_corte", true);
       const { data, error } = await q;

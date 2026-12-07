@@ -14,7 +14,8 @@ export interface OfflineActionResult<T = any> {
  * enfileirada no IndexedDB e enviada automaticamente ao reconectar.
  */
 /** RPCs que não são confirmação de tarefa (não ganham o ajuste do fim). */
-const SEM_AJUSTE_FIM = new Set(["rpc_tarefa_iniciar", "rpc_contexto_iniciar", "rpc_execucao_fim_dispositivo"]);
+/** registrar_ocorrencia_operacional: a ocorrência cita a tarefa, mas não a encerra (Ocorrências F0, 07/12/2026). */
+const SEM_AJUSTE_FIM = new Set(["rpc_tarefa_iniciar", "rpc_contexto_iniciar", "rpc_execucao_fim_dispositivo", "registrar_ocorrencia_operacional"]);
 
 export function useOfflineAction() {
   const { isOnline, enqueueAction: enfileirar } = useOffline();

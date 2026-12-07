@@ -15,6 +15,7 @@ import { parseError } from "@/lib/errorMapper";
 import { AnexoPicker } from "@/components/ocorrencia/AnexoPicker";
 import { AnexosOcorrenciaSection, AnexoMiniCard, type AnexoRow } from "@/components/ocorrencia/AnexosOcorrenciaSection";
 import { uploadAnexoOcorrencia } from "@/lib/ocorrenciaAnexos";
+import { alterarStatusOcorrencia, comentarOcorrencia, complementarOcorrencia, camposAlterados } from "@/lib/ocorrenciaTratamentoService";
 
 
 interface Props {
@@ -115,22 +116,17 @@ export function OcorrenciaDetalhePage({ onNavigate, ocorrenciaId }: Props) {
       toast.error("Descreva como a ocorrência foi resolvida.");
       return;
     }
+    if (dialogAction === "CANCELADA" && !dialogText.trim()) {
+      toast.error("Explique por que a ocorrência está sendo cancelada.");
+      return;
+    }
     setSubmitting(true);
     try {
-      const patch: any = { status: dialogAction, updated_by: usuarioId };
-      if (dialogAction === "RESOLVIDA") {
-        patch.resolvido_por = usuarioId;
-        patch.resolvido_em = new Date().toISOString();
-        patch.resolucao = dialogText.trim();
-      } else if (dialogText.trim()) {
-        patch.observacao = dialogText.trim();
+      // O texto vai para o histórico; a observação de quem registrou não muda.
+      const res = await alterarStatusOcorrencia(ocorrenciaId, dialogAction, dialogText);
+      if (res?.estoque_liberado) {
+        toast.info(`Bloqueio de estoque liberado: ${Number(res.estoque_liberado).toLocaleString("pt-BR")} un.`);
       }
-      const { error } = await (supabase as any)
-        .from("ocorrencia_operacional")
-        .update(patch)
-        .eq("id", ocorrenciaId)
-        .eq("tenant_id", tenantId);
-      if (error) throw error;
 
       if (dialogArquivo) {
         const { error: anexoErro } = await uploadAnexoOcorrencia({
@@ -170,37 +166,20 @@ export function OcorrenciaDetalhePage({ onNavigate, ocorrenciaId }: Props) {
       toast.error("Informe uma observação para concluir a ocorrência.");
       return;
     }
+    if (statusNovo === ocorrencia.status && !histObs.trim()) {
+      toast.error("Escreva o comentário ou escolha outro status.");
+      return;
+    }
     setHistSaving(true);
     try {
-      const { data: histData, error: histErr } = await (supabase as any)
-        .from("ocorrencia_historico")
-        .insert({
-          tenant_id: tenantId,
-          ocorrencia_id: ocorrenciaId,
-          status_anterior: ocorrencia.status,
-          status_novo: statusNovo,
-          observacao: histObs.trim() || null,
-          usuario_id: usuarioId,
-        })
-        .select("id")
-        .single();
-      if (histErr) throw histErr;
-
+      // Mudança de status: o comentário vai para a linha do histórico criada pelo banco.
+      // Sem mudança: só comentário. A tela não grava direto no histórico.
+      let histData: { id: string } | null = null;
       if (statusNovo !== ocorrencia.status) {
-        const patch: any = { status: statusNovo, updated_by: usuarioId };
-        if (statusNovo === "RESOLVIDA") {
-          patch.resolvido_por = usuarioId;
-          patch.resolvido_em = new Date().toISOString();
-          patch.resolucao = histObs.trim();
-        } else if (histObs.trim()) {
-          patch.observacao = histObs.trim();
-        }
-        const { error: ocoErr } = await (supabase as any)
-          .from("ocorrencia_operacional")
-          .update(patch)
-          .eq("id", ocorrenciaId)
-          .eq("tenant_id", tenantId);
-        if (ocoErr) throw ocoErr;
+        await alterarStatusOcorrencia(ocorrenciaId, statusNovo as any, histObs);
+      } else {
+        const res = await comentarOcorrencia(ocorrenciaId, histObs);
+        histData = res?.historico_id ? { id: res.historico_id } : null;
       }
 
       if (histArquivo) {
@@ -728,7 +707,8 @@ function ComplementarOcorrenciaForm({
   const [validade, setValidade] = useState<string>(
     ocorrencia.validade ? String(ocorrencia.validade).slice(0, 10) : "",
   );
-  const [obs, setObs] = useState<string>(ocorrencia.observacao ?? "");
+  // Comentário do complemento (vai para o histórico); não edita a observação original.
+  const [obs, setObs] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
   const inputClass =
@@ -747,64 +727,23 @@ function ComplementarOcorrenciaForm({
       qtdReal !== origQtdReal ||
       lote !== (ocorrencia.lote ?? "") ||
       validade !== origValidade ||
-      obs !== (ocorrencia.observacao ?? "")
+      obs.trim() !== ""
     );
   };
 
   const handleComplementar = async () => {
     if (!tenantId || !usuarioId) return;
+    const campos = camposAlterados(ocorrencia, { tipo, prioridade, categoria, qtdEsp, qtdReal, lote, validade });
+    if (Object.keys(campos).length === 0 && !obs.trim()) {
+      toast.info("Nenhuma alteração detectada.");
+      return;
+    }
     setSaving(true);
     try {
-      const patch: Record<string, any> = { updated_by: usuarioId };
-
-      if (tipo !== ocorrencia.tipo_ocorrencia) patch.tipo_ocorrencia = tipo;
-      if (prioridade !== ocorrencia.prioridade) patch.prioridade = prioridade;
-      if (categoria !== (ocorrencia.categoria ?? "")) patch.categoria = categoria || null;
-
-      const origQtdEsp = ocorrencia.quantidade_esperada != null ? String(ocorrencia.quantidade_esperada) : "";
-      const origQtdReal = ocorrencia.quantidade_real != null ? String(ocorrencia.quantidade_real) : "";
-      const qtdEspChanged = qtdEsp !== origQtdEsp;
-      const qtdRealChanged = qtdReal !== origQtdReal;
-
-      if (qtdEspChanged) patch.quantidade_esperada = qtdEsp === "" ? null : Number(qtdEsp);
-      if (qtdRealChanged) patch.quantidade_real = qtdReal === "" ? null : Number(qtdReal);
-      if (qtdEspChanged || qtdRealChanged) {
-        const e = Number(qtdEsp || 0);
-        const r = Number(qtdReal || 0);
-        patch.quantidade_divergente = Math.abs(e - r);
-      }
-
-      if (lote !== (ocorrencia.lote ?? "")) patch.lote = lote || null;
-      const origValidade = ocorrencia.validade ? String(ocorrencia.validade).slice(0, 10) : "";
-      if (validade !== origValidade) patch.validade = validade || null;
-      if (obs !== (ocorrencia.observacao ?? "")) patch.observacao = obs || null;
-
-      if (Object.keys(patch).length <= 1) {
-        toast.info("Nenhuma alteração detectada.");
-        return;
-      }
-
-      const { error: updateErr } = await (supabase as any)
-        .from("ocorrencia_operacional")
-        .update(patch)
-        .eq("id", ocorrencia.id)
-        .eq("tenant_id", tenantId);
-      if (updateErr) throw updateErr;
-
-      const camposAlterados = Object.keys(patch).filter((k) => k !== "updated_by").join(", ");
-      const { error: histErr } = await (supabase as any)
-        .from("ocorrencia_historico")
-        .insert({
-          tenant_id: tenantId,
-          ocorrencia_id: ocorrencia.id,
-          status_anterior: ocorrencia.status,
-          status_novo: ocorrencia.status,
-          observacao: `Informações complementadas pelo supervisor. Campos alterados: ${camposAlterados}`,
-          usuario_id: usuarioId,
-        });
-      if (histErr) throw histErr;
-
-      toast.success("Informações atualizadas com sucesso.");
+      // O comentário vai para o histórico; a observação original de quem registrou não muda.
+      await complementarOcorrencia(ocorrencia.id, campos, obs);
+      setObs("");
+      toast.success("Informações atualizadas.");
       await onSave();
     } catch (err: any) {
       toast.error((() => { const p = parseError(err, "ocorrencia-detalhe-page"); return (!p.errorCode && p.title === "Ocorreu um erro inesperado.") ? "Erro ao complementar informações." : p.title; })());
@@ -861,7 +800,7 @@ function ComplementarOcorrenciaForm({
           <input type="date" value={validade} onChange={(e) => setValidade(e.target.value)} className={inputClass} />
         </div>
         <div className="md:col-span-2">
-          <label className={labelClass}>Observação</label>
+          <label className={labelClass}>Comentário (vai para o histórico)</label>
           <textarea
             value={obs}
             onChange={(e) => setObs(e.target.value)}
