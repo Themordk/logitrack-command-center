@@ -69,6 +69,7 @@ import { MontagemCargaPage } from "./pages/MontagemCargaPage";
 import { InventarioPage } from "./pages/InventarioPage";
 import { InventarioItensPage } from "./pages/InventarioItensPage";
 import { InventarioApuracaoPage } from "./pages/InventarioApuracaoPage";
+import { InventarioAcompanhamentoPage } from "./pages/InventarioAcompanhamentoPage";
 import { InventarioExecucaoPage } from "./pages/InventarioExecucaoPage";
 import { NovoInventarioPage } from "./pages/NovoInventarioPage";
 import { PerfisAcessoPage } from "./pages/PerfisAcessoPage";
@@ -269,13 +270,13 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
 };
 
 function getDynamicBreadcrumb(path: string): { label: string; path?: string }[] | null {
-  const invSubMatch = path.match(/^\/atividades\/inventario\/[^/]+\/(itens|execucao|apuracao)/);
+  const invSubMatch = path.match(/^\/atividades\/inventario\/[^/]+\/(itens|execucao|apuracao|acompanhamento)/);
   if (invSubMatch) {
     return [
       { label: "CORE LogiTrack" },
       { label: "Operação" },
       { label: "Inventário", path: "/atividades/inventario" },
-      { label: { itens: "Itens", execucao: "Contagens do item", apuracao: "Apuração" }[invSubMatch[1]] ?? "Detalhe" },
+      { label: { itens: "Itens", execucao: "Contagens do item", apuracao: "Apuração", acompanhamento: "Acompanhamento" }[invSubMatch[1]] ?? "Detalhe" },
     ];
   }
   if (path.startsWith("/atividades/ocorrencias/")) {
@@ -481,6 +482,12 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
         const tarefaId = params.get("tarefa_id") || "";
         const sku = decodeURIComponent(params.get("sku") || "");
         return <InventarioExecucaoPage onNavigate={onNavigate} inventarioId={invId} numeroInventario={numero} tarefaId={tarefaId} sku={sku} />;
+      }
+      // Dynamic route: /atividades/inventario/:id/acompanhamento (tela nova de acompanhamento, em teste)
+      const invAcompMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/acompanhamento/);
+      if (invAcompMatch) {
+        const params = new URLSearchParams(queryString || "");
+        return <InventarioAcompanhamentoPage onNavigate={onNavigate} inventarioId={invAcompMatch[1]} numeroInventario={Number(params.get("numero") || "0")} />;
       }
       // Dynamic route: /atividades/inventario/:id/apuracao (inventário geral por endereço)
       const invApuracaoMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/apuracao/);

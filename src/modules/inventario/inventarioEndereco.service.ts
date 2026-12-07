@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { OfflineStore } from "@/lib/offlineStore";
 
 export type ModalidadeApuracao = "SALDO" | "CONTAGENS" | "UNICA";
-export type SituacaoEndereco = "ABERTO" | "AGUARDANDO_RECONTAGEM" | "EM_APURACAO" | "CONCLUIDO" | "NAO_CONTADO";
+export type SituacaoEndereco = "ABERTO" | "AGUARDANDO_RECONTAGEM" | "EM_APURACAO" | "CONCLUIDO" | "NAO_CONTADO" | "FALTA_CONTAR";
 
 export const RPC_PARTE = "rpc_coletor_inventario_endereco_parte";
 

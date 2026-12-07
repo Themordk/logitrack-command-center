@@ -156,11 +156,12 @@ export const apuracaoKeys = {
 };
 
 export const SITUACAO_ENDERECO: Record<SituacaoEndereco, { rotulo: string; tom: Tone }> = {
-  EM_APURACAO: { rotulo: "Com o supervisor", tom: "danger" },
-  AGUARDANDO_RECONTAGEM: { rotulo: "Esperando recontagem", tom: "warning" },
+  EM_APURACAO: { rotulo: "Com diferença", tom: "danger" },
+  AGUARDANDO_RECONTAGEM: { rotulo: "Para recontar", tom: "warning" },
   ABERTO: { rotulo: "Em contagem", tom: "info" },
   CONCLUIDO: { rotulo: "Concluído", tom: "success" },
   NAO_CONTADO: { rotulo: "Não contado", tom: "neutral" },
+  FALTA_CONTAR: { rotulo: "Falta contar", tom: "neutral" },
 };
 
 export const STATUS_ITEM: Record<string, { rotulo: string; tom: Tone }> = {

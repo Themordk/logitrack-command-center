@@ -174,6 +174,9 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
             <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
               Voltar à lista
             </Button>
+            <Button variant="outline" size="sm" onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/acompanhamento?numero=${numeroInventario}`)}>
+              Experimentar a nova tela
+            </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button size="icon" variant="ghost" aria-label="Atualizar"
@@ -236,7 +239,7 @@ export function InventarioApuracaoPage({ onNavigate, inventarioId, numeroInventa
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <KpiCard label="Com o supervisor" value={fmtNumero(cards?.em_apuracao ?? 0)} loading={q.isLoading}
+        <KpiCard label="Com diferença" value={fmtNumero(cards?.em_apuracao ?? 0)} loading={q.isLoading}
           tone={(cards?.em_apuracao ?? 0) > 0 ? "danger" : undefined}
           context={cards ? `${fmtNumero(cards.itens_divergentes)} item(ns) divergente(s)` : undefined}
           onClick={() => filtrarPor("EM_APURACAO")} />

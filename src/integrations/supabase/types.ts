@@ -10944,6 +10944,10 @@ export type Database = {
         Args: { p_abrir?: boolean; p_endereco_codigo: number; p_inventario_id: string }
         Returns: Json
       }
+      rpc_inventario_acompanhamento: {
+        Args: { p_inventario_id: string; p_ordem?: string }
+        Returns: Json
+      }
       rpc_inventario_integracao: {
         Args: { p_inventario_id: string }
         Returns: Json

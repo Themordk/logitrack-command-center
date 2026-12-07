@@ -247,8 +247,8 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
         ) : totais ? (
           <div className="grid grid-cols-2 gap-2">
             <Total rotulo="Concluídos" valor={totais.concluidos} />
-            <Total rotulo="Esperando recontagem" valor={totais.aguardando_recontagem} />
-            <Total rotulo="Com o supervisor" valor={totais.em_apuracao} />
+            <Total rotulo="Para recontar" valor={totais.aguardando_recontagem} />
+            <Total rotulo="Com diferença" valor={totais.em_apuracao} />
             <Total rotulo="Abertos agora" valor={totais.abertos} />
           </div>
         ) : null}

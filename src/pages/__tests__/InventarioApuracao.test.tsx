@@ -82,7 +82,7 @@ describe("Apuração do inventário geral por endereço", () => {
     await montar();
     expect(container.textContent).toContain("Apuração do inventário nº 135");
     expect(container.textContent).toContain("Contagem × saldo · Sem tolerância");
-    expect(container.textContent).toContain("Com o supervisor");
+    expect(container.textContent).toContain("Com diferença");
     expect(botoes(/^Encerrar contagem$/)).toHaveLength(1);
     expect(botoes(/^Finalizar$/)).toHaveLength(0);
     expect(botoes(/Recontar divergentes/)).toHaveLength(1);

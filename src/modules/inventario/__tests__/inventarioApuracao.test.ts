@@ -41,7 +41,7 @@ describe("apuração", () => {
     expect(textoTolerancia("UNICA", 10, 1)).toBe("Contagem única não usa tolerância");
   });
   it("situação do endereço: divergência é perigo, concluído é sucesso, cor nunca sozinha", () => {
-    expect(SITUACAO_ENDERECO.EM_APURACAO).toEqual({ rotulo: "Com o supervisor", tom: "danger" });
+    expect(SITUACAO_ENDERECO.EM_APURACAO).toEqual({ rotulo: "Com diferença", tom: "danger" });
     expect(SITUACAO_ENDERECO.CONCLUIDO.tom).toBe("success");
     expect(rotuloEnderecoApuracao({ descricao: " ", codigo: 1010 })).toBe("1010");
   });
