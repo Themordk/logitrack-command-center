@@ -312,7 +312,7 @@ BEGIN
     r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_apuracao(%L)', inv));
     ok := (r->'dados'->'cards'->>'em_apuracao')::int = 3 AND (r->'dados'->'cards'->>'concluidos')::int = 1
           AND r->'dados'->'enderecos'->0->>'situacao' = 'EM_APURACAO' AND (r->'dados'->'enderecos'->0->>'pode_recontar')::boolean
-          AND (r->'dados'->>'total')::int = 4;
+          AND (r->'dados'->>'total')::int = 4 + (r->'dados'->'cards'->>'falta_contar')::int;  -- "Todos" inclui os que faltam contar
     r2 := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_apuracao_endereco(%L, %L)', inv, ends[3]));
     ok := ok AND jsonb_array_length(r2->'dados'->'itens') = 2 AND jsonb_array_length(r2->'dados'->'rodadas') = 1
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(r2->'dados'->'itens') x

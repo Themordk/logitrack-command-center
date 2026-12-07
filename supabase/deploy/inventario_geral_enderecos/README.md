@@ -100,10 +100,11 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 10. `migrations/20261130090810_inv_escopo_produto_grupo.sql` (escopo; confere o md5 de `fn_criar_inventario_v2` antes; troca por trecho com âncora conferida)
 11. `migrations/20261130090820_inv_escopo_zona_endereco_rotativo.sql` (zona, endereço e rotativo no mesmo motor; troca por trecho com âncora conferida)
 12. `migrations/20261130090830_inv_finalizar_sem_diferenca.sql` (encerrar sem diferença e sem saldo do escopo por contar já finaliza; "saldo não contado" vale para todo inventário por endereço)
+13. `migrations/20261207090000_inv_acompanhamento.sql` (tela de acompanhamento: `rpc_inventario_acompanhamento`, situação FALTA_CONTAR na lista da apuração, mensagens do lote e Realtime em `inventario_endereco_rodada`)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os doze arquivos, na ordem.
+acima: em produção basta aplicar os treze arquivos, na ordem. O 13º depende do pacote `inventario_erp` (usa `inventario_integracao` e `_fn_inventario_erp_elegivel`): aplique aquele pacote antes.
 
 ## Teste (só QA)
 
@@ -124,6 +125,14 @@ encerrar e finalizar), endereço (vazio recusado, outro endereço recusado) e ro
 congelados, esperado no endereço, produto fora recusado, sobra fora da lista, sobreposição) e
 isolamento, e o encerrar que já finaliza quando não há diferença (e não finaliza com endereço do escopo
 sem contar). Resultado em 30/11/2026: **12/12**; regressão geral 45/45, escopo 14/14, Ondas 1 e 2 sem falhas.
+
+`qa_teste_inventario_acompanhamento.sql` cria `qa.fn_teste_inventario_acompanhamento()` (usa os
+ajudantes `qa._ie_*`): 10 casos da tela de acompanhamento — progresso e falta contar, lista Falta contar,
+endereço aberto no coletor com operador e leituras, fila "Precisa de você" ordenada pelo valor em R$
+(e pela rua), aceitar em lote e repetir (diz quem decidiu), para finalizar com saldo sem contar,
+resultado do finalizado em unidades e R$, isolamento, Realtime e grants. Resultado em 07/12/2026:
+**10/10**; regressão geral 45/45 (caso 18 passou a contar os endereços que faltam contar em "Todos"),
+escopo, escopo por endereço, Ondas 1 e 2 e retorno do inventário ao ERP sem falhas.
 
 ## Reversão
 

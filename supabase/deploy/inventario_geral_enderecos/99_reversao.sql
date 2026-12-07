@@ -1,4 +1,4 @@
--- Reversão do inventário por endereço (migrations 20261130090000 … 20261130090820).
+-- Reversão do inventário por endereço (migrations 20261130090000 … 20261207090000).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
 -- Devolve as treze funções à definição guardada em integracao.bkp_funcao_definicao
@@ -26,6 +26,15 @@ END
 $do$;
 
 -- 1) Funções novas
+DROP FUNCTION IF EXISTS public.rpc_inventario_acompanhamento(uuid, text);
+DROP FUNCTION IF EXISTS public._fn_inv_acomp_faltando(uuid, uuid);
+DO $do$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication_tables
+              WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'inventario_endereco_rodada') THEN
+    ALTER PUBLICATION supabase_realtime DROP TABLE public.inventario_endereco_rodada;
+  END IF;
+END $do$;
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_cards(uuid[]);
 DROP FUNCTION IF EXISTS public.rpc_coletor_inventario_enderecos_a_contar(uuid);
 DROP FUNCTION IF EXISTS public.rpc_inventario_preview_escopo(uuid, text, uuid, uuid, uuid);
