@@ -189,12 +189,13 @@ BEGIN
     -- ======================= encerrar e finalizar =======================
     r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L)', inv));
     r2 := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_apuracao_decidir(%L, 'ACEITAR', 'QA conferido')$q$, inv));
-    ok := r->>'codigo' = 'CONTAGEM_ENCERRADA' AND (r2->>'sucesso')::boolean AND qa._ie_saldo(ends[1], prods[1]) = 8;
-    r := qa._ie_sql(sup_auth, format($q$SELECT public.rpc_inventario_alterar_status(%L, 'FINALIZAR', 'QA fecha')$q$, inv));
-    ok := ok AND r->>'codigo' = 'STATUS_ALTERADO' AND (SELECT status::text FROM inventario WHERE id = inv) = 'FINALIZADO'
+    -- aceitar a última diferença finaliza sozinho (nada mais pendente na apuração)
+    ok := r->>'codigo' = 'CONTAGEM_ENCERRADA' AND (r2->>'sucesso')::boolean AND qa._ie_saldo(ends[1], prods[1]) = 8
+          AND (r2->'dados'->>'inventario_finalizado')::boolean
+          AND (SELECT status::text FROM inventario WHERE id = inv) = 'FINALIZADO'
           AND (SELECT total_itens FROM inventario WHERE id = inv) = 3;
-    v_casos := v_casos || jsonb_build_object('caso', '10 · encerrar, aceitar (10 → 8) e finalizar: 3 itens, só do produto do inventário', 'ok', ok,
-                                             'retorno', jsonb_build_array(r->>'codigo', (SELECT total_itens FROM inventario WHERE id = inv)));
+    v_casos := v_casos || jsonb_build_object('caso', '10 · encerrar e aceitar (10 → 8): finaliza sozinho com 3 itens, só do produto do inventário', 'ok', ok,
+                                             'retorno', jsonb_build_array(r2->>'codigo', r2->'dados'->>'inventario_finalizado', (SELECT total_itens FROM inventario WHERE id = inv)));
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- ======================= grupo (auditoria) =======================

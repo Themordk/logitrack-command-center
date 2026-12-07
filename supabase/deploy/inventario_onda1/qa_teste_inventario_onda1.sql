@@ -56,7 +56,7 @@ BEGIN
     -- os já abertos saem do armazém só durante a bateria (tudo é desfeito no fim)
     UPDATE inventario SET armazem_id = NULL
      WHERE tenant_id = t AND armazem_id = arm AND tipo_execucao = 'ATUALIZACAO'
-       AND status::text IN ('CRIADO', 'GERANDO_TAREFAS', 'EM_CONTAGEM', 'AGUARDANDO_RECONTAGEM', 'EM_ANALISE');
+       AND status::text IN ('CRIADO', 'GERANDO_TAREFAS', 'EM_CONTAGEM', 'AGUARDANDO_RECONTAGEM', 'EM_ANALISE', 'EM_APURACAO');
     SELECT array_agg(x.id) INTO prods FROM (
       SELECT p.id FROM produto p
        WHERE p.empresa_id = emp AND p.ativo

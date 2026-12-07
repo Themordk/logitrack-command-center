@@ -101,10 +101,11 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 11. `migrations/20261130090820_inv_escopo_zona_endereco_rotativo.sql` (zona, endereço e rotativo no mesmo motor; troca por trecho com âncora conferida)
 12. `migrations/20261130090830_inv_finalizar_sem_diferenca.sql` (encerrar sem diferença e sem saldo do escopo por contar já finaliza; "saldo não contado" vale para todo inventário por endereço)
 13. `migrations/20261207090000_inv_acompanhamento.sql` (tela de acompanhamento: `rpc_inventario_acompanhamento`, situação FALTA_CONTAR na lista da apuração, mensagens do lote e Realtime em `inventario_endereco_rodada`)
+14. `migrations/20261207090100_inv_finalizar_ao_decidir.sql` (a última decisão do supervisor — Aceitar ou Resolver item — finaliza o inventário quando nada mais está pendente e não há saldo do escopo sem contar; mensagem do ajuste em formato brasileiro)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os treze arquivos, na ordem. O 13º depende do pacote `inventario_erp` (usa `inventario_integracao` e `_fn_inventario_erp_elegivel`): aplique aquele pacote antes.
+acima: em produção basta aplicar os catorze arquivos, na ordem. O 13º depende do pacote `inventario_erp` (usa `inventario_integracao` e `_fn_inventario_erp_elegivel`): aplique aquele pacote antes.
 
 ## Teste (só QA)
 
@@ -133,6 +134,12 @@ endereço aberto no coletor com operador e leituras, fila "Precisa de você" ord
 resultado do finalizado em unidades e R$, isolamento, Realtime e grants. Resultado em 07/12/2026:
 **10/10**; regressão geral 45/45 (caso 18 passou a contar os endereços que faltam contar em "Todos"),
 escopo, escopo por endereço, Ondas 1 e 2 e retorno do inventário ao ERP sem falhas.
+
+Finalizar ao decidir (07/12/2026): casos 11 (aceitar a última diferença finaliza) e 12 (resolver o
+último item divergente finaliza) na mesma bateria — **12/12**. Escopo caso 10 passou a esperar o
+inventário finalizado já no aceite; as baterias das Ondas 1 e 2 também tiram do armazém, durante o
+teste, inventários abertos "Em apuração". Regressão: geral 45/45, escopo 14/14, escopo por endereço
+12/12, Onda 1 20/20, Onda 2 23/23, retorno ao ERP 9/9.
 
 ## Reversão
 

@@ -1,4 +1,4 @@
--- Reversão do inventário por endereço (migrations 20261130090000 … 20261207090000).
+-- Reversão do inventário por endereço (migrations 20261130090000 … 20261207090100).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
 -- Devolve as treze funções à definição guardada em integracao.bkp_funcao_definicao
@@ -26,6 +26,7 @@ END
 $do$;
 
 -- 1) Funções novas
+DROP FUNCTION IF EXISTS public._fn_inv_finalizar_se_pronto(uuid);
 DROP FUNCTION IF EXISTS public.rpc_inventario_acompanhamento(uuid, text);
 DROP FUNCTION IF EXISTS public._fn_inv_acomp_faltando(uuid, uuid);
 DO $do$

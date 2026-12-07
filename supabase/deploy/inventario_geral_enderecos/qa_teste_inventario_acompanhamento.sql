@@ -16,7 +16,7 @@ DECLARE
   t uuid; emp uuid; arm uuid; sup uuid; sup_auth uuid; o1 uuid; o1a uuid; o2 uuid; o2a uuid; o3 uuid; o3a uuid;
   tb uuid; ub uuid; uba uuid; vperf uuid; vmod uuid; vperm uuid;
   prods uuid[]; ends uuid[]; cods numeric[]; eans text[];
-  inv uuid; r jsonb; r2 jsonb; d jsonb; rod uuid; ok boolean; i int; v_nome text;
+  inv uuid; inv2 uuid; inv3 uuid; r jsonb; r2 jsonb; d jsonb; rod uuid; ok boolean; i int; v_nome text; tk tarefa;
 BEGIN
   BEGIN
     -- ======================= arranjo =======================
@@ -186,6 +186,37 @@ BEGIN
           AND (d->'resultado'->>'valor_falta')::numeric = 11 AND (d->'resultado'->>'valor_sobra')::numeric = 5.5
           AND (d->'progresso'->>'falta_contar')::int = 0 AND d->'erp' IS NOT NULL AND (d->'erp'->>'elegivel')::boolean;
     v_casos := v_casos || jsonb_build_object('caso', '08 · finalizado: 3 itens contados, 2 ajustados, falta 2 (R$ 11,00) e sobra 1 (R$ 5,50); bloco do ERP', 'ok', ok, 'retorno', jsonb_build_array(r->>'mensagem', d->'resultado', d->'erp'));
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    -- 11 · aceitar a última diferença com todo o saldo contado finaliza na hora (P3 em E8: saldo 6, contado 5)
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.fn_criar_inventario_v2(%L, %L, %L, %L, 'QA acompanhamento · P3', 'PRODUTO', 'ATUALIZACAO',
+           false, NULL, NULL, NULL, %L)::jsonb$q$, t, emp, arm, sup, prods[3]));
+    inv2 := (r->>'inventario_id')::uuid;
+    PERFORM qa._ie_contar(o1a, inv2, cods[8], ARRAY[eans[3]], ARRAY[5::numeric]);
+    PERFORM qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L, NULL)', inv2));
+    ok := (SELECT status::text FROM inventario WHERE id = inv2) = 'EM_APURACAO';
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_apuracao_decidir(%L, %L, %L, %L::uuid[])', inv2, 'ACEITAR', 'QA aceitar a última', ARRAY[ends[8]]));
+    ok := ok AND (r->>'sucesso')::boolean AND (r->'dados'->>'inventario_finalizado')::boolean
+          AND r->>'mensagem' LIKE '%o inventário foi finalizado%'
+          AND (SELECT status::text FROM inventario WHERE id = inv2) = 'FINALIZADO'
+          AND (qa._ie_tarefa(inv2, ends[8], prods[3])).quantidade_executada4 = 5;
+    v_casos := v_casos || jsonb_build_object('caso', '11 · aceitar a última diferença, sem nada pendente e sem saldo por contar, finaliza o inventário', 'ok', ok, 'retorno', r->>'mensagem');
+    IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
+
+    -- 12 · resolver o último item também finaliza (P2: E3 5 contado 4, E4 8, E6 4)
+    r := qa._ie_sql(sup_auth, format($q$SELECT public.fn_criar_inventario_v2(%L, %L, %L, %L, 'QA acompanhamento · P2', 'PRODUTO', 'ATUALIZACAO',
+           false, NULL, NULL, NULL, %L)::jsonb$q$, t, emp, arm, sup, prods[2]));
+    inv3 := (r->>'inventario_id')::uuid;
+    PERFORM qa._ie_contar(o1a, inv3, cods[4], ARRAY[eans[2]], ARRAY[8::numeric]);
+    PERFORM qa._ie_contar(o1a, inv3, cods[6], ARRAY[eans[2]], ARRAY[4::numeric]);
+    PERFORM qa._ie_contar(o2a, inv3, cods[3], ARRAY[eans[2]], ARRAY[4::numeric]);
+    PERFORM qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_encerrar_contagem(%L, NULL)', inv3));
+    ok := (SELECT status::text FROM inventario WHERE id = inv3) = 'EM_APURACAO';
+    tk := qa._ie_tarefa(inv3, ends[3], prods[2]);
+    r := qa._ie_sql(sup_auth, format('SELECT public.rpc_inventario_resolver_divergencia(%L, 4, %L)', tk.id, 'QA conferido no local'));
+    ok := ok AND (r->>'sucesso')::boolean AND r->>'mensagem' LIKE '%o inventário foi finalizado%'
+          AND (SELECT status::text FROM inventario WHERE id = inv3) = 'FINALIZADO';
+    v_casos := v_casos || jsonb_build_object('caso', '12 · resolver o último item da apuração finaliza o inventário', 'ok', ok, 'retorno', r->>'mensagem');
     IF NOT ok THEN v_falhas := v_falhas + 1; END IF;
 
     -- 09 · outro cliente não vê
