@@ -47,15 +47,52 @@ function Referencia({ valor }: { valor: string | null | undefined }) {
   );
 }
 
-interface LinhaLeitura {
-  chave: string;
-  parteId: string | null;
-  sku: string;
-  descricao: string;
+interface LeituraParte {
+  id: string;
+  criado: string;
   quantidade: number;
+  /** Caixa (2 CX × 12) ou lote; vazio na leitura simples em unidade. */
   detalhe: string;
+}
+
+interface ItemEndereco {
+  chave: string;
+  sku: string;
+  referencia: string | null;
+  descricao: string;
+  esperado: boolean;
+  quantidade: number;
+  /** Leituras do produto, a mais recente primeiro. */
+  partes: LeituraParte[];
   naFila: boolean;
-  criado?: string;
+}
+
+/** Linha de leituras do produto com o Desfazer (desfaz a leitura mais recente dele). */
+function LinhaLeituras({ item, podeDesfazer, desfazendo, onDesfazer }: {
+  item: ItemEndereco; podeDesfazer: boolean; desfazendo: string | null; onDesfazer: (parteId: string) => void;
+}) {
+  if (item.naFila || item.partes.length === 0) return null;
+  const ultima = item.partes[0];
+  const n = item.partes.length;
+  const texto = n === 1
+    ? (ultima.detalhe || "1 leitura")
+    : `${n} leituras · última: ${ultima.detalhe || `${ultima.quantidade.toLocaleString("pt-BR")} UN`}`;
+  return (
+    <div className="mt-1 flex items-center justify-between gap-3">
+      <p className="min-w-0 truncate text-body text-muted-foreground tabular-nums">{texto}</p>
+      {podeDesfazer && (
+        <button
+          type="button"
+          onClick={() => onDesfazer(ultima.id)}
+          disabled={desfazendo !== null}
+          aria-label={`${n > 1 ? "Desfazer a última leitura" : "Desfazer a leitura"} de ${item.sku}`}
+          className="h-12 shrink-0 rounded-md border border-border px-3 text-body font-medium text-foreground transition-colors disabled:opacity-40"
+        >
+          {desfazendo === ultima.id ? "Desfazendo…" : n > 1 ? "Desfazer última" : "Desfazer"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 const ROTA_ENDERECOS = "/coletor/inventario/enderecos";
@@ -124,31 +161,6 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline]);
 
-  const linhas: LinhaLeitura[] = useMemo(() => {
-    const doServidor: LinhaLeitura[] = (resumo?.produtos ?? []).flatMap((p) =>
-      p.partes.map((pt) => ({
-        chave: pt.parte_id,
-        parteId: pt.parte_id,
-        sku: p.sku,
-        descricao: p.descricao,
-        quantidade: pt.quantidade,
-        detalhe: pt.fator > 1 ? `${fmt(pt.quantidade_informada)} ${pt.embalagem ?? ""} × ${fmt(pt.fator)}` : (p.lote ? `Lote ${p.lote}` : ""),
-        naFila: false,
-        criado: pt.criado_em,
-      })),
-    ).sort((a, b) => ((a.criado ?? "") < (b.criado ?? "") ? 1 : -1));
-    const daFila: LinhaLeitura[] = fila.map((a) => ({
-      chave: a.id,
-      parteId: null,
-      sku: String(a.params?.p_ean ?? ""),
-      descricao: "Esperando sinal para enviar",
-      quantidade: Number(a.params?.p_quantidade ?? 0),
-      detalhe: "",
-      naFila: true,
-    }));
-    return [...daFila, ...doServidor];
-  }, [resumo, fila]);
-
   const totalProdutos = resumo?.total_produtos ?? 0;
 
   // Inventário com escopo: depois de confirmar o endereço, o destaque é o produto a contar nele
@@ -163,12 +175,53 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
     return m;
   }, [resumo]);
   const esperados = resumo?.esperados ?? [];
-  // Os que faltam ler primeiro, depois os já lidos (cada grupo pelo SKU)
-  const esperadosOrdenados = useMemo(
-    () => [...esperados].sort((x, y) => Number(!!lidoPorProduto.get(x.produto_id)) - Number(!!lidoPorProduto.get(y.produto_id))),
-    [esperados, lidoPorProduto],
-  );
   const totalLeituras = (resumo?.total_partes ?? 0) + fila.length;
+
+  // Lista única do endereço: esperados (escopo) + o que foi lido (inclusive sobra), um produto por linha
+  const itensEndereco: ItemEndereco[] = useMemo(() => {
+    const porProduto = new Map<string, ItemEndereco>();
+    if (escopoProduto) {
+      for (const e of esperados) {
+        porProduto.set(e.produto_id, {
+          chave: e.produto_id, sku: e.sku, referencia: e.referencia?.trim() || null, descricao: e.descricao,
+          esperado: true, quantidade: 0, partes: [], naFila: false,
+        });
+      }
+    }
+    for (const p of resumo?.produtos ?? []) {
+      const it = porProduto.get(p.produto_id) ?? {
+        chave: p.produto_id, sku: p.sku, referencia: null, descricao: p.descricao, esperado: false, quantidade: 0, partes: [], naFila: false,
+      };
+      it.quantidade += Number(p.quantidade ?? 0);
+      for (const pt of p.partes) {
+        it.partes.push({
+          id: pt.parte_id, criado: pt.criado_em, quantidade: pt.quantidade,
+          detalhe: pt.fator > 1 ? `${fmt(pt.quantidade_informada)} ${pt.embalagem ?? ""} × ${fmt(pt.fator)}` : (p.lote ? `Lote ${p.lote}` : ""),
+        });
+      }
+      porProduto.set(p.produto_id, it);
+    }
+    const lista = [...porProduto.values()];
+    for (const it of lista) it.partes.sort((x, y) => (x.criado < y.criado ? 1 : -1));
+    // Os que faltam ler primeiro, depois os já lidos (cada grupo na ordem do servidor)
+    const aLer = lista.filter((i) => !i.quantidade);
+    const lidos = lista.filter((i) => i.quantidade);
+    const daFila: ItemEndereco[] = fila.map((a) => ({
+      chave: a.id, sku: String(a.params?.p_ean ?? ""), referencia: null, descricao: "Esperando sinal para enviar",
+      esperado: false, quantidade: Number(a.params?.p_quantidade ?? 0), partes: [], naFila: true,
+    }));
+    return [...daFila, ...aLer, ...lidos];
+  }, [escopoProduto, esperados, resumo, fila]);
+
+  const comEsperados = escopoProduto && esperados.length > 0;
+  // Um só produto esperado (e nenhuma sobra lida): mostra em destaque
+  const destaqueUnico = comEsperados && esperados.length === 1;
+  const itemUnico = destaqueUnico ? itensEndereco.find((i) => i.esperado) : undefined;
+  const semUnico = itensEndereco.filter((i) => i !== itemUnico);
+  const aLerTodos = semUnico.filter((i) => i.esperado && !i.quantidade);
+  const aLerOcultos = Math.max(0, aLerTodos.length - LIMITE_ESPERADOS);
+  const ocultos = new Set(aLerTodos.slice(LIMITE_ESPERADOS).map((i) => i.chave));
+  const listaVisivel = semUnico.filter((i) => !ocultos.has(i.chave));
 
   const limparLeitura = () => {
     setLido(""); setProduto(null); setQuantidade(""); setLote(""); setValidade(""); setFabricacao("");
@@ -427,60 +480,22 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           </div>
         )}
 
-        {!produto && escopoProduto && (
-          <section aria-label="Produto a contar"
-            className={`rounded-lg border bg-card p-4 ${esperados.length > 1 ? "border-border" : "border-primary/40"}`}>
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-body text-muted-foreground">{esperados.length > 1 ? "Produtos a contar" : "Produto a contar"}</p>
-              {esperados.length > 1 && (
-                <span className="shrink-0 text-body tabular-nums text-muted-foreground">
-                  {fmt(esperados.filter((e) => lidoPorProduto.get(e.produto_id)).length)} de {fmt(esperados.length)} lidos
-                </span>
-              )}
-            </div>
-            {esperados.length === 1 ? (
-              // Um produto: destaque grande para identificar a caixa
-              <>
-              <div className="mt-2 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-mono text-heading text-foreground">{esperados[0].sku}</p>
-                  <Referencia valor={esperados[0].referencia} />
-                  <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{esperados[0].descricao}</p>
-                </div>
-                <StatusPill tone={lidoPorProduto.get(esperados[0].produto_id) ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
-                  {lidoPorProduto.get(esperados[0].produto_id) ? `Lido: ${fmt(lidoPorProduto.get(esperados[0].produto_id) as number)} UN` : "Ainda não lido"}
-                </StatusPill>
-              </div>
-              {leTudo && <p className="mt-2 text-body text-muted-foreground">Achou outro produto aqui? Leia também.</p>}
-              </>
-            ) : esperados.length > 1 ? (
-              // Vários produtos: lista compacta, os que faltam ler primeiro; a leitura fica acima, sempre à vista
-              <ul className="mt-2 flex flex-col divide-y divide-border">
-                {esperadosOrdenados.slice(0, LIMITE_ESPERADOS).map((e) => {
-                  const qtd = lidoPorProduto.get(e.produto_id);
-                  return (
-                    <li key={e.produto_id} className="flex items-center justify-between gap-3 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-body">
-                          <span className="font-mono font-medium text-foreground">{e.sku}</span>
-                          {e.referencia && e.referencia !== e.sku && (
-                            <span className="text-muted-foreground"> · Ref. <span className="font-mono text-foreground">{e.referencia}</span></span>
-                          )}
-                        </p>
-                        <p className="truncate text-body text-muted-foreground">{e.descricao}</p>
-                      </div>
-                      <StatusPill tone={qtd ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
-                        {qtd ? `${fmt(qtd)} UN` : "A ler"}
-                      </StatusPill>
-                    </li>
-                  );
-                })}
-                {esperados.length > LIMITE_ESPERADOS && (
-                  <li className="py-2 text-body text-muted-foreground">Mais {fmt(esperados.length - LIMITE_ESPERADOS)} produto(s) com saldo neste endereço.</li>
-                )}
-                {leTudo && <li className="pt-2 text-body text-muted-foreground">Achou outro produto aqui? Leia também.</li>}
-              </ul>
-            ) : leTudo ? (
+        {/* Uma lista só: cada produto do endereço uma vez, com o que falta ler, o que já foi lido e o Desfazer na linha */}
+        <section aria-label={escopoProduto ? "Produto a contar" : "Leituras deste endereço"}
+          className={cn("rounded-lg border bg-card p-4", destaqueUnico ? "border-primary/40" : "border-border")}>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-body text-muted-foreground">
+              {comEsperados ? (esperados.length > 1 ? "Produtos a contar" : "Produto a contar") : "Lido neste endereço"}
+            </p>
+            <span className="shrink-0 text-body tabular-nums text-muted-foreground">
+              {comEsperados
+                ? (esperados.length > 1 ? `${fmt(esperados.filter((e) => lidoPorProduto.get(e.produto_id)).length)} de ${fmt(esperados.length)} lidos` : "")
+                : `${fmt(totalProdutos)} produto(s) · ${fmt(totalLeituras)} leitura(s)`}
+            </span>
+          </div>
+
+          {escopoProduto && !comEsperados && (
+            leTudo ? (
               <p className="mt-2 text-body text-foreground">
                 O sistema não tem saldo neste endereço. Leia os produtos que encontrar; se estiver vazio, feche o endereço.
               </p>
@@ -490,47 +505,64 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
               <p className="mt-2 text-body text-foreground">
                 Leia os produtos {escopo?.rotulo && escopo.tipo !== "ROTATIVO" ? `de ${escopo.rotulo}` : "do inventário"} que estiverem neste endereço.
               </p>
-            )}
-          </section>
-        )}
-
-        <section className="flex flex-col gap-2" aria-label="Leituras deste endereço">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-heading-sm text-foreground">Lido neste endereço</h2>
-            <span className="text-body tabular-nums text-muted-foreground">
-              {fmt(totalProdutos)} produto(s) · {fmt(totalLeituras)} leitura(s)
-            </span>
-          </div>
-          {linhas.length === 0 ? (
-            <p className="rounded-lg border border-border bg-card p-4 text-body text-muted-foreground">
-              As leituras aparecem aqui. Leia cada produto do endereço; o mesmo produto pode ser lido mais de uma vez e soma.
-            </p>
-          ) : (
-            linhas.map((l) => (
-              <div key={l.chave} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-body font-medium text-foreground">{l.sku}</span>
-                    <span className="shrink-0 font-mono text-heading-sm tabular-nums text-foreground">{fmt(l.quantidade)} <span className="text-body font-normal text-muted-foreground">UN</span></span>
-                  </div>
-                  <p className="truncate text-body text-muted-foreground">{l.descricao}</p>
-                  {l.naFila
-                    ? <StatusPill tone="warning" className="mt-1 h-7 text-body">Na fila</StatusPill>
-                    : l.detalhe && <p className="truncate text-body text-muted-foreground">{l.detalhe}</p>}
-                </div>
-                {l.parteId && isOnline && (
-                  <button
-                    type="button"
-                    onClick={() => void desfazer(l.parteId as string)}
-                    disabled={desfazendo !== null}
-                    className="h-12 shrink-0 rounded-md border border-border px-3 text-body font-medium text-foreground transition-colors disabled:opacity-40"
-                  >
-                    {desfazendo === l.parteId ? "Desfazendo…" : "Desfazer"}
-                  </button>
-                )}
-              </div>
-            ))
+            )
           )}
+
+          {destaqueUnico && itemUnico && (
+            // Um produto esperado: destaque grande para identificar a caixa
+            <div className="mt-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-heading text-foreground">{itemUnico.sku}</p>
+                  <Referencia valor={itemUnico.referencia} />
+                  <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{itemUnico.descricao}</p>
+                </div>
+                <StatusPill tone={itemUnico.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                  {itemUnico.quantidade ? `Lido: ${fmt(itemUnico.quantidade)} UN` : "Ainda não lido"}
+                </StatusPill>
+              </div>
+              <LinhaLeituras item={itemUnico} podeDesfazer={isOnline} desfazendo={desfazendo} onDesfazer={desfazer} />
+            </div>
+          )}
+
+          {listaVisivel.length > 0 && (
+            <ul className={cn("flex flex-col divide-y divide-border", destaqueUnico ? "mt-3 border-t border-border" : "mt-2")}>
+              {listaVisivel.map((it) => (
+                <li key={it.chave} className="py-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-body">
+                        <span className="font-mono font-medium text-foreground">{it.sku}</span>
+                        {it.referencia && it.referencia !== it.sku && (
+                          <span className="text-muted-foreground"> · Ref. <span className="font-mono text-foreground">{it.referencia}</span></span>
+                        )}
+                      </p>
+                      <p className="truncate text-body text-muted-foreground">{it.descricao}</p>
+                    </div>
+                    {it.naFila ? (
+                      <StatusPill tone="warning" className="h-7 shrink-0 text-body tabular-nums">Na fila · {fmt(it.quantidade)}</StatusPill>
+                    ) : (
+                      <StatusPill tone={it.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                        {it.quantidade ? `${fmt(it.quantidade)} UN` : "A ler"}
+                      </StatusPill>
+                    )}
+                  </div>
+                  <LinhaLeituras item={it} podeDesfazer={isOnline} desfazendo={desfazendo} onDesfazer={desfazer} />
+                </li>
+              ))}
+              {aLerOcultos > 0 && (
+                <li className="py-2 text-body text-muted-foreground">Mais {fmt(aLerOcultos)} produto(s) com saldo neste endereço.</li>
+              )}
+            </ul>
+          )}
+
+          {comEsperados
+            ? leTudo && <p className="mt-2 text-body text-muted-foreground">Achou outro produto aqui? Leia também.</p>
+            : !escopoProduto && itensEndereco.length === 0 && (
+              <p className="mt-2 text-body text-muted-foreground">
+                As leituras aparecem aqui. Leia cada produto do endereço; o mesmo produto pode ser lido mais de uma vez e soma.
+              </p>
+            )}
         </section>
 
         {/* Fechar o endereço só aparece quando não há leitura em andamento: uma ação principal por vez */}

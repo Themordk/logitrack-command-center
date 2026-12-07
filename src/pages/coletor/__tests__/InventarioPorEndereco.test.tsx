@@ -322,6 +322,47 @@ describe("Inventário geral por endereço no coletor", () => {
     expect(botao(/Confirmar produto/)).toHaveLength(1);
   });
 
+  it("contagem: uma lista só — o lido fica na linha do produto, com Desfazer da última leitura, e sobra entra na mesma lista", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R08" }));
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: rodada.rodada_id, rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [
+            { produto_id: "a", sku: "111", descricao: "A", lote: null, validade: null, quantidade: 29,
+              partes: [{ parte_id: "pt1", embalagem: "UN", fator: 1, quantidade_informada: 5, quantidade: 5, criado_em: "2026-11-30T17:00:00Z" },
+                       { parte_id: "pt2", embalagem: "CX", fator: 12, quantidade_informada: 2, quantidade: 24, criado_em: "2026-11-30T17:05:00Z" }] },
+            { produto_id: "x", sku: "999", descricao: "Sobra", lote: null, validade: null, quantidade: 3,
+              partes: [{ parte_id: "pt3", embalagem: "UN", fator: 1, quantidade_informada: 3, quantidade: 3, criado_em: "2026-11-30T17:06:00Z" }] },
+          ], total_produtos: 2, total_partes: 3,
+          esperados: [
+            { produto_id: "a", sku: "111", referencia: null, descricao: "Produto A" },
+            { produto_id: "b", sku: "222", referencia: null, descricao: "Produto B" },
+          ] } }, error: null };
+      }
+      if (nome === "rpc_coletor_inventario_endereco_desfazer_parte") return { data: { sucesso: true, dados: { parte_id: "pt2", total_produto: 5 } }, error: null };
+      return { data: [], error: null };
+    });
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    // não existe mais a segunda lista
+    expect(container.textContent).not.toContain("Lido neste endereço");
+    const card = container.querySelector('[aria-label="Produto a contar"]') as HTMLElement;
+    const itens = Array.from(card.querySelectorAll("li")).map((li) => li.textContent || "");
+    expect(itens).toHaveLength(3);
+    expect(itens[0]).toContain("222");
+    expect(itens[0]).toContain("A ler");
+    expect(itens[0]).not.toContain("Desfazer");
+    const a = itens.find((t) => t.includes("111")) as string;
+    expect(a).toContain("29 UN");
+    expect(a).toContain("2 leituras · última: 2 CX × 12");
+    expect(a).toContain("Desfazer última");
+    expect(itens.find((t) => t.includes("999"))).toContain("Desfazer");
+    expect(card.textContent).toContain("1 de 2 lidos");
+    await clicar(botao(/^Desfazer última$/)[0]);
+    expect(chamadas("rpc_coletor_inventario_endereco_desfazer_parte")[0][1]).toEqual({ p_parte_id: "pt2" });
+  });
+
   it("contagem: vários produtos no endereço ficam numa lista compacta abaixo da leitura, os que faltam primeiro", async () => {
     sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
     sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R08" }));
