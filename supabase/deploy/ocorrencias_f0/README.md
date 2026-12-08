@@ -53,7 +53,7 @@ fica na própria ocorrência (`estoque_bloqueio_id/qtd/liberado_em`) e em duas l
 5. Merge do branch na `main`. **O front antigo não funciona com o banco novo no detalhe da ocorrência** (gravava direto):
    publicar banco e front juntos.
 
-Reversão: `99_reversao.sql` (volta funções das cópias `_bkp_20261207`, regras de acesso e restrições; mantém colunas e limpeza dos motivos).
+Reversão: `99_reversao.sql` (volta funções das cópias `_bkp_20261207`, regras de acesso e restrições; mantém colunas e limpeza dos motivos). Com a Fase 1 aplicada, rode antes `ocorrencias_f1/99_reversao.sql`.
 
 ## Testes no QA (07/12/2026), como usuário `authenticated`, em bloco desfeito
 
@@ -83,7 +83,7 @@ Achado do QA: a 1ª versão do gatilho usava `record` e quebrava todo insert **s
 
 QA × produção: as funções alteradas eram idênticas nos dois projetos (md5) antes da aplicação.
 Verificação pós-deploy no QA: 12/12 `*_ok`. Advisors: só as 2 RPCs novas.
-Pendente: ensaio da `99_reversao.sql` em bloco desfeito (o conector pediu confirmação e expirou).
+Ensaio da `99_reversao.sql` em bloco desfeito: feito em 08/12/2026, em sequência depois da reversão da Fase 1 — 5/5 (assinatura antiga do registrar, sem gatilho, telas antigas gravam direto, registro funciona como supervisor).
 
 Frontend: vitest 893/893 + 11 novos, build ok, `tsc` sem erro novo, lint sem piora nos arquivos tocados,
 design:check melhorou (paleta 2087 → 2065, texto minúsculo 749 → 747; linha de base atualizada).

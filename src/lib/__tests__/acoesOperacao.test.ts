@@ -36,8 +36,12 @@ describe("permissões por ação da Operação", () => {
     expect(new Set(Object.values(ACAO))).toEqual(new Set(codigosDoSeed()));
   });
 
-  it("toda ação fica no grupo Operação do menu (ocultar o menu oculta a ação)", () => {
-    for (const codigo of Object.values(ACAO)) expect(menuGrupoDoModulo(codigo)).toBe("operacao");
+  it("toda ação fica no grupo do menu da sua tela (ocultar o menu oculta a ação)", () => {
+    // Desde 08/12/2026 as ações de Ocorrências ficam no grupo próprio do módulo (fn_seed_modulos_ocorrencias).
+    for (const codigo of Object.values(ACAO)) {
+      const esperado = codigo.startsWith("web.atividades.ocorrencias.") ? "ocorrencias" : "operacao";
+      expect(menuGrupoDoModulo(codigo), codigo).toBe(esperado);
+    }
   });
 
   it("pode() olha a permissão EXECUTE da ação", () => {

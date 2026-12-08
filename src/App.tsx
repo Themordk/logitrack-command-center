@@ -52,6 +52,8 @@ import { BoxPage } from "./pages/BoxPage";
 import { TurnosPage } from "./pages/TurnosPage";
 import { MotivosOcorrenciaPage } from "./pages/MotivosOcorrenciaPage";
 import { OcorrenciaSlaConfigPage } from "./pages/OcorrenciaSlaConfigPage";
+import { OcorrenciaRegrasPage } from "./pages/ocorrencias/OcorrenciaRegrasPage";
+import { OcorrenciaGate } from "./modules/ocorrencias/OcorrenciaGate";
 
 import { SubgruposPage } from "./pages/SubgruposPage";
 import { IntegracaoPage } from "./pages/IntegracaoPage";
@@ -217,7 +219,8 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
   "/atividades/saidas": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Documentos de Saída" }],
   "/atividades/mov-saida": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Ondas de Carregamento" }],
   "/atividades/montagem-carga": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Montagem de Carga" }],
-  "/atividades/ocorrencias": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Ocorrências Operacionais" }],
+  "/atividades/ocorrencias": [{ label: "CORE LogiTrack" }, { label: "Ocorrências" }, { label: "Ocorrências Operacionais" }],
+  "/ocorrencias/regras": [{ label: "CORE LogiTrack" }, { label: "Ocorrências" }, { label: "Regras automáticas" }],
   "/atividades/operadores-ativos": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Operadores Ativos" }],
   "/atividades/scorecard": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Scorecard Operador" }],
   "/atividades/tarefas-ativas": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Tarefas Ativas" }],
@@ -242,8 +245,8 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
   "/integracao/padroes-produto": [{ label: "CORE LogiTrack" }, { label: "Integração" }, { label: "Padrões de cadastro de produto" }],
   "/config/perfis": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Perfis de Acesso" }],
   "/config/tipos-tarefa": [{ label: "CORE LogiTrack" }, { label: "Produtividade (LMS)" }, { label: "Configurações" }],
-  "/config/motivos-ocorrencia": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Motivos de Ocorrência" }],
-  "/config/ocorrencia-sla": [{ label: "CORE LogiTrack" }, { label: "Configurações" }, { label: "Prazos de Ocorrência (SLA)" }],
+  "/config/motivos-ocorrencia": [{ label: "CORE LogiTrack" }, { label: "Ocorrências" }, { label: "Motivos de Ocorrência" }],
+  "/config/ocorrencia-sla": [{ label: "CORE LogiTrack" }, { label: "Ocorrências" }, { label: "Prazos de Ocorrência (SLA)" }],
 
   "/relatorios/estoque": [{ label: "CORE LogiTrack" }, { label: "Relatórios" }, { label: "Posição de Estoque" }],
   "/relatorios/movimentacoes": [{ label: "CORE LogiTrack" }, { label: "Relatórios" }, { label: "Histórico de Movimentos" }],
@@ -271,7 +274,7 @@ function getDynamicBreadcrumb(path: string): { label: string; path?: string }[] 
   if (path.startsWith("/atividades/ocorrencias/")) {
     return [
       { label: "CORE LogiTrack" },
-      { label: "Atividades" },
+      { label: "Ocorrências" },
       { label: "Ocorrências Operacionais", path: "/atividades/ocorrencias" },
       { label: "Detalhe" },
     ];
@@ -370,6 +373,7 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/armazem/motivos":
     case "/config/motivos-ocorrencia": return <MotivosOcorrenciaPage />;
     case "/config/ocorrencia-sla": return <OcorrenciaSlaConfigPage />;
+    case "/ocorrencias/regras": return <OcorrenciaGate area="regras" onNavigate={onNavigate}><OcorrenciaRegrasPage /></OcorrenciaGate>;
     case "/atividades/hus": return <HUsPage onNavigate={onNavigate} />;
     case "/atividades/entradas": return <EntradasPage />;
     case "/atividades/movimentos": return <MovimentoEntradaPage />;

@@ -21,6 +21,7 @@ import {
   Package,
   PlugZap,
   Settings,
+  TriangleAlert,
 } from "lucide-react";
 import { getModuleForChildRoute } from "@/hooks/useRoutePermission";
 
@@ -67,7 +68,6 @@ export const MENU_GRUPOS: MenuGrupo[] = [
       { label: "Acompanhamento de Pedidos", path: "/atividades/acompanhamento-pedidos", secao: "Saída", palavrasChave: ["entrega", "entregue", "status", "situação", "pedido", "supervisor"] },
       { label: "Abastecimento", path: "/atividades/abastecimento", secao: "Estoque", palavrasChave: ["reposição", "picking"] },
       { label: "Inventário", path: "/atividades/inventario", secao: "Estoque", palavrasChave: ["contagem"] },
-      { label: "Ocorrências", path: "/atividades/ocorrencias", secao: "Estoque" },
     ],
   },
   {
@@ -138,6 +138,18 @@ export const MENU_GRUPOS: MenuGrupo[] = [
     ],
   },
   {
+    id: "ocorrencias",
+    label: "Ocorrências",
+    labelCurto: "Ocorrências",
+    icon: TriangleAlert,
+    itens: [
+      { label: "Ocorrências", path: "/atividades/ocorrencias", palavrasChave: ["divergência", "auditoria", "tratamento"] },
+      { label: "Regras automáticas", path: "/ocorrencias/regras", palavrasChave: ["ocorrência", "leitura errada", "bipagem", "repetição"] },
+      { label: "Motivos de Ocorrência", path: "/config/motivos-ocorrencia", palavrasChave: ["ocorrência", "motivo"] },
+      { label: "Prazos de Ocorrência (SLA)", path: "/config/ocorrencia-sla", palavrasChave: ["sla", "prazo", "ocorrência"] },
+    ],
+  },
+  {
     id: "integracoes",
     label: "Integrações",
     labelCurto: "Integrações",
@@ -157,8 +169,6 @@ export const MENU_GRUPOS: MenuGrupo[] = [
       { label: "Empresas", path: "/config/empresas" },
       { label: "Usuários", path: "/config/usuarios" },
       { label: "Perfis de Acesso", path: "/config/perfis", palavrasChave: ["permissão", "rbac"] },
-      { label: "Motivos de Ocorrência", path: "/config/motivos-ocorrencia" },
-      { label: "Prazos de Ocorrência (SLA)", path: "/config/ocorrencia-sla", palavrasChave: ["sla", "prazo", "ocorrência"] },
       { label: "Templates de Etiqueta", path: "/config/etiquetas" },
       { label: "Impressão", path: "/config/impressao", palavrasChave: ["impressora"] },
       { label: "Fluxo de Expedição", path: "/config/fluxo-expedicao" },
@@ -166,9 +176,14 @@ export const MENU_GRUPOS: MenuGrupo[] = [
   },
 ];
 
-/** Espelho do CASE de modulo.menu_grupo (migration 20261122160903). */
+/** Telas do módulo Ocorrências (fn_seed_modulos_ocorrencias, migration 20261208120000). */
+const MODULOS_OCORRENCIAS = ["web.atividades.ocorrencias", "web.config.motivos-ocorrencia", "web.config.ocorrencia-sla"];
+
+/** Espelho do CASE de modulo.menu_grupo (migration 20261122160903) + grupo Ocorrências (20261208120000). */
 export function menuGrupoDoModulo(codigo: string): string | null {
   if (codigo === "web.dashboard") return "torre";
+  if (codigo.startsWith("web.ocorrencias.")) return "ocorrencias";
+  if (MODULOS_OCORRENCIAS.some((m) => codigo === m || codigo.startsWith(`${m}.`))) return "ocorrencias";
   if (codigo.startsWith("web.atividades.")) return "operacao";
   if (codigo.startsWith("web.armazem.")) return "armazem";
   if (codigo.startsWith("web.dados-mestres.")) return "cadastros";

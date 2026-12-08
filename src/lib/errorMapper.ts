@@ -133,6 +133,11 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   EMBARQUE_CARGA_INDISPONIVEL: { title: "Esta carga não está liberada para embarque.", instruction: "Volte para a lista de cargas e atualize." },
   MOTIVO_INVALIDO: { title: "Motivo de corte inválido.", instruction: "Escolha outro motivo." },
   MOTIVO_EXIGE_OBSERVACAO: { title: "Este motivo exige uma observação.", instruction: "Descreva o que aconteceu no campo Observação." },
+  // === Ocorrências · regras automáticas e eventos do coletor (Fase 1, 08/12/2026) ===
+  OCORRENCIA_EVENTO_OBRIGATORIO: { title: "Esta situação sempre gera ocorrência.", instruction: 'Escolha entre "A tratar" e "Informativa".' },
+  OCORRENCIA_REGRA_INVALIDA: { title: "A regra tem um campo inválido.", instruction: "Confira o campo indicado e salve de novo." },
+  OCORRENCIA_EVENTO_INVALIDO: { title: "Situação de ocorrência desconhecida.", instruction: "Atualize a página e tente de novo." },
+  OCORRENCIA_EMPRESA_INVALIDA: { title: "Empresa inválida para registrar o evento.", instruction: "Saia e entre de novo no sistema." },
   TAREFA_JA_FINALIZADA: { title: "Esta tarefa já foi finalizada.", instruction: "Atualize a lista de tarefas." },
   PERMISSAO_NEGADA: { title: "Você não tem permissão para cortar itens.", instruction: "Peça a um supervisor para realizar o corte." },
   CORTE_SOMENTE_VIA_RPC: { title: "Corte não permitido por este caminho.", instruction: "Atualize a página e tente novamente." },
