@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -47,6 +48,7 @@ interface Tarefa extends CamposPendenciaPicking {
 }
 
 export function SeparacaoEnderecoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [lastScanned, setLastScanned] = useState("");
@@ -201,6 +203,7 @@ export function SeparacaoEnderecoPage({ onNavigate }: Props) {
       if (!isOnline) {
         const esperado = String(tarefa.endereco || "").trim().toUpperCase();
         if (esperado && esperado !== code.trim().toUpperCase()) {
+          leituraErrada("SEP.ENDERECO_INCORRETO", { valorLido: code, valorEsperado: tarefa.endereco, tarefaId: tarefa.tarefa_id, produtoId: tarefa.produto_id, enderecoId: tarefa.endereco_id });
           result.showWarning("Endereço incorreto! Escaneie o endereço informado.", { onClose: () => setLastScanned("") });
           return;
         }
@@ -237,6 +240,9 @@ export function SeparacaoEnderecoPage({ onNavigate }: Props) {
 
       const rpcResult = parseRpcResult(data);
       if (!rpcResult.sucesso) {
+        if (rpcResult.codigo === "ENDERECO_DIVERGENTE") {
+          leituraErrada("SEP.ENDERECO_INCORRETO", { valorLido: code, valorEsperado: tarefa.endereco, tarefaId: tarefa.tarefa_id, produtoId: tarefa.produto_id, enderecoId: tarefa.endereco_id });
+        }
         result.showError(rpcResult, { context: "separacao-endereco", onClose: () => setLastScanned("") });
         return;
       }

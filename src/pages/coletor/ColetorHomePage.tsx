@@ -35,7 +35,7 @@ const modules: ModuleCard[] = [
 export function ColetorHomePage({ onNavigate }: Props) {
   const { setFabVisivel, clearContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.INICIO");
     clearContexto();
     return () => setFabVisivel(false);
   }, [setFabVisivel, clearContexto]);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -28,6 +29,7 @@ interface EmbalagemInfo {
 }
 
 export function ConferenciaProdutoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const [tarefas, setTarefas] = useState<any[]>([]);
   const [tarefaIdx, setTarefaIdx] = useState(0);
   const [produtoId, setProdutoId] = useState<string | null>(null);
@@ -192,6 +194,7 @@ export function ConferenciaProdutoPage({ onNavigate }: Props) {
         setEanConfirmado(false);
         return;
       }
+      leituraErrada("CONF.PRODUTO_FORA_PEDIDO", { valorLido: ean, valorEsperado: numeroOnda ? `Onda ${numeroOnda}` : null, produtoId: emb.produto_id, documentoOrigemId: movimentoId, tipoDocumentoOrigem: "MOVIMENTO_SAIDA" });
       result.showWarning("Este EAN não pertence a nenhum item desta conferência.", {
         instruction: "Confira o produto e tente novamente.",
         onClose: () => setEanScanned(""),
@@ -660,6 +663,7 @@ export function ConferenciaProdutoPage({ onNavigate }: Props) {
             </ActionButton>
 
             <RegistrarOcorrenciaColetorButton
+            ponto="COLETOR.CONFERENCIA"
               contexto={{
                 etapa: "EXPEDICAO",
                 produto_id: produtoId || undefined,

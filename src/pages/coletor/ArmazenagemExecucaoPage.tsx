@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
+import { useOcorrenciaPonto } from "@/hooks/useOcorrenciaPonto";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -25,6 +27,8 @@ import { useFeedback } from "@/hooks/useFeedback";
 interface Props { onNavigate: (path: string) => void; }
 
 export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
+  const ocorrenciaNaArea = useOcorrenciaPonto("COLETOR.ARMAZENAGEM");
   const { setFabVisivel } = useOcorrenciaColetorContext();
   useEffect(() => {
     setFabVisivel(false);
@@ -274,6 +278,19 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       setEnderecoId(endData.id);
       setEnderecoDesc(endData.descricao);
       setEnderecoTipo(endData.tipo_endereco || "");
+      const tipoLido = endData.tipo_endereco || "";
+      const foraDoEscolhido =
+        (destinoTipo === "PICKING" && (tipoLido !== "PICKING" || (!!destinoEndId && endData.id !== destinoEndId))) ||
+        (destinoTipo === "PULMAO" && tipoLido === "PICKING");
+      if (foraDoEscolhido) {
+        leituraErrada("ARMZ.ENDERECO_INCORRETO", {
+          valorLido: endData.descricao || code,
+          valorEsperado: destinoEndDesc || (destinoTipo === "PICKING" ? "Picking" : "Pulmão"),
+          tarefaId,
+          enderecoId: endData.id,
+          dados: { destino_tipo: destinoTipo, tipo_lido: tipoLido },
+        });
+      }
       setOverlay("success");
       setOverlayMsg(`Endereço: ${endData.descricao}`);
     } catch (err: any) {
@@ -597,7 +614,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           restante={qtdRestante}
           fatorCaixa={fatorCampo}
           linhas={1}
-          onOcorrencia={ocorrenciaCtx}
+          onOcorrencia={ocorrenciaNaArea ? ocorrenciaCtx : undefined}
         />
 
         {/* Card de destino */}

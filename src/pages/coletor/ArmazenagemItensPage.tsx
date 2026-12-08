@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { normalizarCodigoHU, pareceCodigoHU } from "@/lib/huService";
 import { CHAVE_HU_ARMAZENAGEM } from "./ArmazenagemHUPage";
 import { supabase } from "@/integrations/supabase/client";
@@ -83,9 +84,10 @@ interface SelecaoLeitura {
 }
 
 export function ArmazenagemItensPage({ onNavigate, origem = "ENTRADA" }: Props) {
+  const leituraErrada = useLeituraErrada();
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.ARMAZENAGEM");
     setContexto({ etapa: "ARMAZENAGEM" });
     return () => setFabVisivel(false);
   }, [setFabVisivel, setContexto]);
@@ -271,6 +273,9 @@ export function ArmazenagemItensPage({ onNavigate, origem = "ENTRADA" }: Props) 
       feedback.error();
       setSelecao(null);
       const foraDoMovimento = r.tipo === "FORA_DO_MOVIMENTO" || (await eanCadastradoForaDaLista(r.codigo));
+      if (foraDoMovimento && !cancelamento) {
+        leituraErrada("ARMZ.PRODUTO_FORA_MOVIMENTO", { valorLido: code, documentoOrigemId: movimentoId, tipoDocumentoOrigem: "MOVIMENTO_ENTRADA" });
+      }
       if (foraDoMovimento) {
         result.showWarning(cancelamento ? "Este produto não está no endereço de cancelamento" : `Produto não pertence ao Movimento #${movimentoNumero}`, {
           details: cancelamento ? `Código lido: ${code}` : `Código lido: ${code}\nEste produto não tem armazenagem pendente neste movimento.`,

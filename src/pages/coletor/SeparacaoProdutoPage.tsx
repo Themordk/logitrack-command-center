@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -38,6 +39,7 @@ interface LoteSelecionado {
 }
 
 export function SeparacaoProdutoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const [tarefa, setTarefa] = useState<any>(null);
   const [produtoId, setProdutoId] = useState<string | null>(null);
   const [referencia, setReferencia] = useState<string>("");
@@ -209,6 +211,9 @@ export function SeparacaoProdutoPage({ onNavigate }: Props) {
       const currentProdutoId = produtoId || tarefa.produto_id;
 
       if (!currentProdutoId || emb.produto_id !== currentProdutoId) {
+        if (currentProdutoId) {
+          leituraErrada("SEP.PRODUTO_INCORRETO", { valorLido: code, valorEsperado: tarefa.sku, tarefaId: tarefa.tarefa_id, produtoId: currentProdutoId, dados: { produto_lido_id: emb.produto_id } });
+        }
         result.showWarning("Este EAN não pertence ao produto esperado.", {
           instruction: "Escaneie o EAN correto do produto.",
           onClose: () => setEanScanned(""),

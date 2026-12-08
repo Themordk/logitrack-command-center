@@ -233,6 +233,7 @@ export function AbastecimentoDestinoPage({ onNavigate }: Props) {
           </ActionButton>
 
           <RegistrarOcorrenciaColetorButton
+            ponto="COLETOR.ABASTECIMENTO"
             contexto={{
               etapa: "ABASTECIMENTO",
               produto_id: produtoId || undefined,

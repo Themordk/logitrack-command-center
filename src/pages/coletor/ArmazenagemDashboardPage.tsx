@@ -21,7 +21,7 @@ interface DashData {
 export function ArmazenagemDashboardPage({ onNavigate }: Props) {
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.ARMAZENAGEM");
     setContexto({ etapa: "ARMAZENAGEM" });
     return () => setFabVisivel(false);
   }, [setFabVisivel, setContexto]);

@@ -5,6 +5,7 @@
  * 3) Concluir o carregamento. Todas as regras vêm das RPCs embarque_* (cargaService).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { CheckCircle2, Circle, Keyboard, Loader2, Lock, Package, PackagePlus, QrCode, Truck } from "lucide-react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -35,6 +36,7 @@ const cardBase = "rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12
 const textoFraco = "text-[hsl(213,31%,65%)]";
 
 export function EmbarqueExecucaoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const tenantId = localStorage.getItem("core_tenant_id") ?? "";
   const usuarioId = localStorage.getItem("core_usuario_id") ?? "";
   const cargaId = sessionStorage.getItem(EMBARQUE_CARGA_KEY) ?? "";
@@ -147,6 +149,9 @@ export function EmbarqueExecucaoPage({ onNavigate }: Props) {
       if (AVISOS.has(codigoErro)) {
         setOverlay({ tipo: "warning", msg: "Já embarcado" });
       } else if (RECUSAS_LEITURA.has(codigoErro)) {
+        if (codigoErro === "EMBARQUE_UNIDADE_OUTRA_CARGA") {
+          leituraErrada("EMB.VOLUME_OUTRA_CARGA", { valorLido: codigo, documentoOrigemId: carga.id, tipoDocumentoOrigem: "CARGA" });
+        }
         setOverlay({ tipo: "error", msg: codigoErro === "EMBARQUE_UNIDADE_OUTRA_CARGA" ? "Outra carga!" : "Não pertence" });
         const p2 = parseError(e, "embarque-bipar");
         result.showWarning(p2.title, { details: p2.details, instruction: p2.instruction });

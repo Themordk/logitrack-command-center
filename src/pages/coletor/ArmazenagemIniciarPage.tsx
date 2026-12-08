@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useOcorrenciaPonto } from "@/hooks/useOcorrenciaPonto";
 import { normalizarCodigoHU, pareceCodigoHU } from "@/lib/huService";
 import { CHAVE_HU_ARMAZENAGEM } from "./ArmazenagemHUPage";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,6 +43,7 @@ interface TarefaResult {
 }
 
 export function ArmazenagemIniciarPage({ onNavigate }: Props) {
+  const ocorrenciaNaArea = useOcorrenciaPonto("COLETOR.ARMAZENAGEM");
   const { setFabVisivel } = useOcorrenciaColetorContext();
   useEffect(() => {
     setFabVisivel(false);
@@ -332,7 +334,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
             restante={tarefa.qtd_a_armazenar}
             fatorCaixa={fatorCaixa}
             linhas={2}
-            onOcorrencia={ocorrenciaCtx}
+            onOcorrencia={ocorrenciaNaArea ? ocorrenciaCtx : undefined}
           />
         )}
 

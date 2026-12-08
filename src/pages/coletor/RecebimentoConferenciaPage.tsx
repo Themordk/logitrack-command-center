@@ -29,7 +29,7 @@ interface ItemResumo {
 export function RecebimentoConferenciaPage({ onNavigate }: Props) {
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.RECEBIMENTO");
     setContexto({ etapa: "RECEBIMENTO" });
     return () => setFabVisivel(false);
   }, [setFabVisivel, setContexto]);

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -30,6 +31,7 @@ interface Tarefa {
 }
 
 export function InventarioEnderecoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [lastScanned, setLastScanned] = useState("");
@@ -135,6 +137,7 @@ export function InventarioEnderecoPage({ onNavigate }: Props) {
       const expectedId = tarefa.endereco_id || tarefa.id_local_origem;
 
       if (!found || found.id !== expectedId) {
+        leituraErrada("INV.ENDERECO_INCORRETO", { valorLido: code, valorEsperado: tarefa.endereco, tarefaId: tarefa.tarefa_id || tarefa.id, enderecoId: expectedId, dados: found ? { endereco_lido_id: found.id } : undefined });
         result.showWarning("Endereço incorreto! Escaneie o endereço informado.", { onClose: () => setLastScanned("") });
         setLoading(false);
         return;
@@ -282,6 +285,7 @@ export function InventarioEnderecoPage({ onNavigate }: Props) {
         </ActionButton>
 
         <RegistrarOcorrenciaColetorButton
+            ponto="COLETOR.INVENTARIO"
           contexto={{
             etapa: "INVENTARIO",
             endereco_id: tarefa?.endereco_id || tarefa?.id_local_origem,

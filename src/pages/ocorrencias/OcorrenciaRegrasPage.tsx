@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -25,12 +26,18 @@ import {
   argsSalvarRegra,
   descreverRepeticao,
   formDaRegra,
+  listarPontos,
   listarRegras,
   mensagemErroRegra,
+  ocorrenciaPontosWebKeys,
   ocorrenciaRegrasKeys,
+  pontoEfetivo,
+  pontoTemConfigNoEscopo,
   regraEfetiva,
+  restaurarPonto,
   restaurarRegra,
   resultadosPermitidos,
+  salvarPonto,
   salvarRegra,
   validarRegra,
   type ContarPor,
@@ -163,6 +170,8 @@ export function OcorrenciaRegrasPage() {
         )}
       </SectionCard>
 
+      <PontosColetorSection armazemId={armazemEscopo} podeEditar={podeEditar} />
+
       {editando && (
         <EditarRegraDialog
           key={`${editando.codigo}-${armazemEscopo ?? TODOS}`}
@@ -173,6 +182,102 @@ export function OcorrenciaRegrasPage() {
         />
       )}
     </div>
+  );
+}
+
+/** Em quais áreas do coletor aparece o botão "Registrar ocorrência" (Fase 2). */
+function PontosColetorSection({ armazemId, podeEditar }: { armazemId: string | null; podeEditar: boolean }) {
+  const { tenantId } = useTenant();
+  const queryClient = useQueryClient();
+  const escopoArmazem = !!armazemId;
+  const pontos = useQuery({
+    queryKey: ocorrenciaPontosWebKeys.lista(tenantId, armazemId),
+    queryFn: () => listarPontos(armazemId),
+    enabled: !!tenantId,
+  });
+  const atualizar = () => queryClient.invalidateQueries({ queryKey: ocorrenciaRegrasKeys.todas });
+  const falhou = (err: unknown, padrao: string) => {
+    const m = mensagemErroRegra(err, padrao);
+    toast.error(m.titulo, m.detalhe ? { description: m.detalhe } : undefined);
+  };
+  const salvar = useMutation({
+    mutationFn: (v: { codigo: string; visivel: boolean }) => salvarPonto(v.codigo, armazemId, v.visivel),
+    onSuccess: (_r, v) => { toast.success(v.visivel ? "Botão ligado nesta área." : "Botão desligado nesta área."); void atualizar(); },
+    onError: (err) => falhou(err, "Não foi possível salvar."),
+  });
+  const restaurar = useMutation({
+    mutationFn: (codigo: string) => restaurarPonto(codigo, armazemId),
+    onSuccess: () => { toast.success("Padrão restaurado."); void atualizar(); },
+    onError: (err) => falhou(err, "Não foi possível restaurar o padrão."),
+  });
+  const ocupado = salvar.isPending || restaurar.isPending;
+
+  return (
+    <SectionCard
+      flush
+      className="mt-6"
+      title="Botão Registrar ocorrência no coletor"
+      description="Leituras erradas continuam sendo registradas mesmo com o botão desligado. Corte na separação e ocorrência na entrega são sempre exibidos."
+    >
+      {pontos.isLoading ? (
+        <div className="space-y-2 p-4">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+        </div>
+      ) : pontos.isError ? (
+        <EmptyState
+          title="Não foi possível carregar as áreas"
+          description={mensagemErroRegra(pontos.error, "Confira a conexão e tente de novo.").titulo}
+          action={<Button variant="outline" size="sm" onClick={() => pontos.refetch()}>Tentar de novo</Button>}
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-body-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-caption font-medium text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Área do coletor</th>
+                <th className="px-3 py-2 font-medium">Botão</th>
+                <th className="px-3 py-2 font-medium">Regra em uso</th>
+                <th className="px-3 py-2"><span className="sr-only">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {(pontos.data ?? []).map((p) => {
+                const ef = pontoEfetivo(p);
+                const idSwitch = `ponto-${p.codigo}`;
+                return (
+                  <tr key={p.codigo} className="border-b border-border transition-colors last:border-0 hover:bg-muted/50">
+                    <td className="px-3 py-2">
+                      <div className="text-foreground">{p.area}</div>
+                      <div className="text-caption text-muted-foreground">{p.telas}</div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          id={idSwitch}
+                          checked={ef.visivel}
+                          disabled={!podeEditar || ocupado}
+                          onCheckedChange={(v) => salvar.mutate({ codigo: p.codigo, visivel: v })}
+                          aria-label={`Botão Registrar ocorrência em ${p.area}`}
+                        />
+                        <Label htmlFor={idSwitch} className="text-body-sm text-foreground">{ef.visivel ? "Aparece" : "Não aparece"}</Label>
+                      </div>
+                    </td>
+                    <td className={cn("px-3 py-2", ef.origem === "PADRAO" ? "text-muted-foreground" : "text-foreground")}>
+                      {ORIGEM_REGRA_LABEL[ef.origem]}
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      {podeEditar && pontoTemConfigNoEscopo(p, escopoArmazem) && (
+                        <Button variant="ghost" size="sm" disabled={ocupado} onClick={() => restaurar.mutate(p.codigo)}>Restaurar padrão</Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </SectionCard>
   );
 }
 

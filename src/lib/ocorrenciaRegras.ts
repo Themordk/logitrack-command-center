@@ -275,3 +275,52 @@ export async function restaurarRegra(eventoCodigo: string, armazemId: string | n
   if (error) throw error;
   return data as { sucesso: boolean; restaurada: boolean };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pontos de registro no coletor (Fase 2): em quais áreas aparece o botão "Registrar ocorrência".
+// Mesma precedência das regras: armazém > todos os armazéns > padrão do catálogo.
+// ---------------------------------------------------------------------------------------------
+
+export interface PontoRegistro {
+  codigo: string;
+  area: string;
+  descricao: string;
+  telas: string;
+  visivel_padrao: boolean;
+  todos: boolean | null;
+  armazem: boolean | null;
+}
+
+export function pontoEfetivo(p: PontoRegistro): { visivel: boolean; origem: OrigemRegra } {
+  if (p.armazem !== null && p.armazem !== undefined) return { visivel: p.armazem, origem: "ARMAZEM" };
+  if (p.todos !== null && p.todos !== undefined) return { visivel: p.todos, origem: "TODOS" };
+  return { visivel: p.visivel_padrao, origem: "PADRAO" };
+}
+
+/** O escopo que está sendo editado tem configuração própria (mostra "Restaurar padrão"). */
+export function pontoTemConfigNoEscopo(p: PontoRegistro, escopoArmazem: boolean): boolean {
+  const v = escopoArmazem ? p.armazem : p.todos;
+  return v !== null && v !== undefined;
+}
+
+export const ocorrenciaPontosWebKeys = {
+  lista: (tenantId: string | null, armazemId: string | null) => ["ocorrencia-regras", "pontos", tenantId, armazemId ?? "todos"] as const,
+};
+
+export async function listarPontos(armazemId: string | null): Promise<PontoRegistro[]> {
+  const { data, error } = await rpc("rpc_ocorrencia_pontos_listar", { p_armazem_id: armazemId });
+  if (error) throw error;
+  return (data as PontoRegistro[] | null) ?? [];
+}
+
+export async function salvarPonto(pontoCodigo: string, armazemId: string | null, visivel: boolean) {
+  const { data, error } = await rpc("rpc_ocorrencia_ponto_salvar", { p_ponto_codigo: pontoCodigo, p_armazem_id: armazemId, p_visivel: visivel });
+  if (error) throw error;
+  return data as { sucesso: boolean; visivel: boolean };
+}
+
+export async function restaurarPonto(pontoCodigo: string, armazemId: string | null) {
+  const { data, error } = await rpc("rpc_ocorrencia_ponto_restaurar", { p_ponto_codigo: pontoCodigo, p_armazem_id: armazemId });
+  if (error) throw error;
+  return data as { sucesso: boolean; restaurada: boolean };
+}

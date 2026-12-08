@@ -11,7 +11,7 @@ export function ArmazenagemConcluidoPage({ onNavigate }: Props) {
   const origem = lerOrigemArmazenagem();
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.ARMAZENAGEM");
     setContexto({ etapa: "ARMAZENAGEM" });
     return () => setFabVisivel(false);
   }, [setFabVisivel, setContexto]);

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -23,6 +24,7 @@ interface EmbalagemInfo {
 }
 
 export function InventarioProdutoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const [tarefa, setTarefa] = useState<any>(null);
   const [eanScanned, setEanScanned] = useState("");
   const [embalagemInfo, setEmbalagemInfo] = useState<EmbalagemInfo | null>(null);
@@ -79,6 +81,7 @@ export function InventarioProdutoPage({ onNavigate }: Props) {
       // Validate product matches
       const currentProdutoId = tarefa.produto_id;
       if (currentProdutoId && emb.produto_id !== currentProdutoId) {
+        leituraErrada("INV.PRODUTO_INCORRETO", { valorLido: code, valorEsperado: tarefa.sku, tarefaId: tarefa.tarefa_id || tarefa.id, produtoId: currentProdutoId, enderecoId: tarefa.endereco_id || tarefa.id_local_origem, dados: { produto_lido_id: emb.produto_id } });
         result.showWarning("Este EAN não pertence ao produto esperado.", {
           instruction: "Escaneie o EAN correto do produto.",
           onClose: () => setEanScanned(""),
@@ -345,6 +348,7 @@ export function InventarioProdutoPage({ onNavigate }: Props) {
         })()}
 
         <RegistrarOcorrenciaColetorButton
+            ponto="COLETOR.INVENTARIO"
           contexto={{
             etapa: "INVENTARIO",
             produto_id: tarefa?.produto_id,

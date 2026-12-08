@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { useLeituraErrada } from "@/hooks/useLeituraErrada";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -63,9 +64,10 @@ interface TarefaPlanejada {
 }
 
 export function RecebimentoExecucaoPage({ onNavigate }: Props) {
+  const leituraErrada = useLeituraErrada();
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
   useEffect(() => {
-    setFabVisivel(true);
+    setFabVisivel(true, "COLETOR.RECEBIMENTO");
     return () => setFabVisivel(false);
   }, [setFabVisivel]);
 
@@ -282,6 +284,9 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       const rpcRes = typeof data === "string" ? JSON.parse(data) : data;
 
       if (!rpcRes?.success) {
+        if (rpcRes?.code === "PRODUTO_NAO_ENCONTRADO") {
+          leituraErrada("RECEB.PRODUTO_FORA_MOVIMENTO", { valorLido: code, documentoOrigemId: movimentoId, tipoDocumentoOrigem: "MOVIMENTO_ENTRADA" });
+        }
         result.showWarning(rpcRes?.message || "Produto não encontrado");
         return;
       }

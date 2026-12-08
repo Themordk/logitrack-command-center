@@ -144,6 +144,7 @@ export function ConferenciaItensPage({ onNavigate }: Props) {
       </div>
       <div className="shrink-0 pt-2">
         <RegistrarOcorrenciaColetorButton
+            ponto="COLETOR.CONFERENCIA"
           contexto={{
             etapa: "EXPEDICAO",
             documento_origem_id: movimentoId || undefined,
