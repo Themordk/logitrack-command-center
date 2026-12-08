@@ -348,8 +348,8 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
               Voltar à lista
             </Button>
             {porEndereco && (
-              <Button size="sm" onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/apuracao?numero=${inv?.numero ?? numeroInventario}`)}>
-                Apuração por endereço
+              <Button size="sm" onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/acompanhamento?numero=${inv?.numero ?? numeroInventario}`)}>
+                Acompanhamento
               </Button>
             )}
             {aberto && podeSupervisao && !porEndereco && (

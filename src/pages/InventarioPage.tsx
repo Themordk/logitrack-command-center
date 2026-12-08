@@ -156,11 +156,11 @@ export function InventarioPage({ onNavigate }: Props) {
   const verItens = (inv: Inventario) =>
     onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`);
 
-  const verApuracao = (inv: Inventario) =>
-    onNavigate(`/atividades/inventario/${inv.id}/apuracao?numero=${inv.numero_inventario}`);
+  const verAcompanhamento = (inv: Inventario) =>
+    onNavigate(`/atividades/inventario/${inv.id}/acompanhamento?numero=${inv.numero_inventario}`);
 
-  /** Inventário geral por endereço abre na apuração; os demais, nos itens. */
-  const abrir = (inv: Inventario) => (inv.modalidade_apuracao ? verApuracao(inv) : verItens(inv));
+  /** Inventário contado por endereço abre no acompanhamento; os antigos (por tarefa), nos itens. */
+  const abrir = (inv: Inventario) => (inv.modalidade_apuracao ? verAcompanhamento(inv) : verItens(inv));
 
   const limparFiltros = () => {
     setDataDe(hojeLocal());
@@ -187,7 +187,7 @@ export function InventarioPage({ onNavigate }: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          {inv.modalidade_apuracao && <DropdownMenuItem onSelect={() => verApuracao(inv)}>Apuração por endereço</DropdownMenuItem>}
+          {inv.modalidade_apuracao && <DropdownMenuItem onSelect={() => verAcompanhamento(inv)}>Acompanhamento</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => verItens(inv)}>Ver itens</DropdownMenuItem>
           {comuns.length > 0 && <DropdownMenuSeparator />}
           {comuns.map((a) => (

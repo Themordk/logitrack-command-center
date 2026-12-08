@@ -54,7 +54,8 @@ interface AcaoPendente {
 const horaSegundos = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "America/Fortaleza" });
 
 /**
- * Acompanhamento do inventário contado por endereço (plano UI/UX de 07/12/2026).
+ * Acompanhamento do inventário contado por endereço (plano UI/UX de 07/12/2026). É a única tela
+ * desses inventários desde 08/12/2026: a apuração antiga saiu e o endereço /apuracao abre esta.
  * Responde, nesta ordem: quanto falta, o que precisa de você e o que está acontecendo agora.
  * Uma ação principal por fase. Tudo vem de rpc_inventario_acompanhamento e rpc_inventario_apuracao.
  */
@@ -194,10 +195,22 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
               <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuItem onSelect={() => setDetalhes(true)}>Detalhes do inventário</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onNavigate(`/atividades/inventario/${inventarioId}/itens?numero=${numero}`)}>Ver itens</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onNavigate(`/atividades/inventario/${inventarioId}/apuracao?numero=${numero}`)}>Abrir a tela anterior</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onNavigate("/atividades/inventario")}>Voltar à lista</DropdownMenuItem>
                 {fase === "APURACAO" && podeExecutarAcao(can, "RETOMAR") && (
                   <DropdownMenuItem onSelect={() => setAcaoStatus("RETOMAR")}>Retomar contagem</DropdownMenuItem>
+                )}
+                {supervisor && inventarioAberto && (d?.progresso.com_diferenca ?? 0) > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => pedirAcao("ACEITAR", null, "todos os endereços com diferença")}>
+                      Aceitar todas as diferenças
+                    </DropdownMenuItem>
+                    {d?.inventario.modalidade_apuracao === "SALDO" && (
+                      <DropdownMenuItem onSelect={() => pedirAcao("RECONTAR", null, "todos os endereços com diferença")}>
+                        Recontar todas as diferenças
+                      </DropdownMenuItem>
+                    )}
+                  </>
                 )}
                 {supervisor && inventarioAberto && (
                   <>
