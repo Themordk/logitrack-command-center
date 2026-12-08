@@ -5,6 +5,8 @@
  * transação em onda, carga e entrega). Aqui ficam apenas rótulos, cores, ordem e textos.
  */
 
+import { toneSubtle } from "@/components/ds/tones";
+
 export type EtapaPedido =
   | "aguardando_onda" | "em_onda" | "em_separacao" | "separado" | "em_conferencia" | "conferido"
   | "em_carga" | "em_carregamento" | "embarcado" | "expedido" | "cancelado" | "excluido";
@@ -13,15 +15,19 @@ export type EntregaPedido =
   | "nao_se_aplica" | "aguardando_expedicao" | "entrega_nao_gerada" | "com_transportadora"
   | "aguardando_saida" | "em_rota" | "entregue" | "nao_entregue";
 
-type Tom = "cinza" | "azul" | "ambar" | "verde" | "vermelho" | "violeta";
+type Tom = "cinza" | "azul" | "ambar" | "verde" | "vermelho";
 
+/**
+ * Cores por etapa (regra do dono, 04/12/2026): cinza só fora do fluxo (cancelado, excluído,
+ * sem entrega); âmbar = parado esperando alguém agir; azul = alguém executando;
+ * verde = terminou; vermelho = impede. Classes vêm dos tons do design system.
+ */
 const CLASSE_TOM: Record<Tom, string> = {
-  cinza: "border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400",
-  azul: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-  ambar: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  verde: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  vermelho: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400",
-  violeta: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-400",
+  cinza: toneSubtle.neutral,
+  azul: toneSubtle.info,
+  ambar: toneSubtle.warning,
+  verde: toneSubtle.success,
+  vermelho: toneSubtle.danger,
 };
 
 export interface VisualSituacao { rotulo: string; classe: string; tom: Tom }
@@ -30,22 +36,22 @@ const v = (rotulo: string, tom: Tom): VisualSituacao => ({ rotulo, tom, classe: 
 
 /** Na ordem do fluxo (usada nos filtros). */
 export const VISUAL_ETAPA: Record<EtapaPedido, VisualSituacao> = {
-  aguardando_onda: v("Aguardando onda", "cinza"),
-  em_onda: v("Em onda", "azul"),
+  aguardando_onda: v("Aguardando onda", "ambar"),
+  em_onda: v("Em onda", "ambar"),
   em_separacao: v("Em separação", "azul"),
-  separado: v("Separado", "azul"),
+  separado: v("Separado", "ambar"),
   em_conferencia: v("Em conferência", "azul"),
-  conferido: v("Conferido", "azul"),
-  em_carga: v("Em carga", "violeta"),
-  em_carregamento: v("Em carregamento", "violeta"),
-  embarcado: v("Embarcado", "violeta"),
+  conferido: v("Conferido", "ambar"),
+  em_carga: v("Em carga", "ambar"),
+  em_carregamento: v("Em carregamento", "azul"),
+  embarcado: v("Embarcado", "ambar"),
   expedido: v("Expedido", "verde"),
-  cancelado: v("Cancelado", "vermelho"),
-  excluido: v("Excluído", "vermelho"),
+  cancelado: v("Cancelado", "cinza"),
+  excluido: v("Excluído", "cinza"),
 };
 
 export const VISUAL_ENTREGA: Record<EntregaPedido, VisualSituacao> = {
-  aguardando_expedicao: v("Aguardando expedição", "cinza"),
+  aguardando_expedicao: v("Aguardando expedição", "ambar"),
   aguardando_saida: v("Aguardando saída", "ambar"),
   em_rota: v("Em rota", "azul"),
   entregue: v("Entregue", "verde"),

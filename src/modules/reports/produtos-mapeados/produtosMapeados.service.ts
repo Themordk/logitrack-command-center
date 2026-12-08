@@ -68,6 +68,18 @@ export interface ProdutosMapeadosPage {
   resumo: ProdutosMapeadosResumo;
 }
 
+const TIPO_PICKING_ROTULO: Record<string, string> = {
+  FRACIONADO: "Fracionado",
+  MASTER: "Master",
+  PDV: "PDV",
+};
+
+/** Rótulo em caixa de frase do enum_tipo_picking (valor desconhecido passa como veio). */
+export function rotuloTipoPicking(tipo: string | null | undefined): string {
+  if (!tipo) return "";
+  return TIPO_PICKING_ROTULO[tipo] ?? tipo;
+}
+
 export const PRODUTOS_MAPEADOS_PAGE_SIZE = 100;
 const EXPORT_PAGE_SIZE = 1000; // máximo aceito pela RPC
 const EXPORT_CONCORRENCIA = 4;

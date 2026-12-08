@@ -8,9 +8,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   fetchOcupacaoResumo,
   fetchOcupacaoPage,
@@ -78,6 +79,13 @@ export function OcupacaoReportPage() {
   const [exporting, setExporting] = useState(false);
   const [expandedSetor, setExpandedSetor] = useState<string | null>(null);
   const reqId = useRef(0);
+  const isMobile = useIsMobile();
+  const listaRef = useRef<HTMLDivElement>(null);
+
+  // Página nova (ou outro setor): a lista volta ao topo
+  useEffect(() => {
+    if (listaRef.current) listaRef.current.scrollTop = 0;
+  }, [rows]);
 
   // Armazéns da empresa
   useEffect(() => {
@@ -241,8 +249,8 @@ export function OcupacaoReportPage() {
       {/* Filtros */}
       <Card>
         <CardContent className="py-4 px-5">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-col gap-1 min-w-[180px]">
+          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+            <div className="col-span-2 flex flex-col gap-1 sm:min-w-[180px]">
               <label className="text-xs font-medium text-muted-foreground">Armazém *</label>
               <Select value={selectedArmazem} onValueChange={setSelectedArmazem}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Selecione..." /></SelectTrigger>
@@ -254,7 +262,7 @@ export function OcupacaoReportPage() {
               </Select>
             </div>
 
-            <div className="flex flex-col gap-1 min-w-[160px]">
+            <div className="flex min-w-0 flex-col gap-1 sm:min-w-[160px]">
               <label className="text-xs font-medium text-muted-foreground">Setor</label>
               <Select value={selectedSetor} onValueChange={setSelectedSetor}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Todos" /></SelectTrigger>
@@ -267,7 +275,7 @@ export function OcupacaoReportPage() {
               </Select>
             </div>
 
-            <div className="flex flex-col gap-1 min-w-[140px]">
+            <div className="flex min-w-0 flex-col gap-1 sm:min-w-[140px]">
               <label className="text-xs font-medium text-muted-foreground">Tipo de Endereço</label>
               <Select value={selectedTipo} onValueChange={setSelectedTipo}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Todos" /></SelectTrigger>
@@ -279,7 +287,7 @@ export function OcupacaoReportPage() {
               </Select>
             </div>
 
-            <div className="flex flex-col gap-1 min-w-[140px]">
+            <div className="flex min-w-0 flex-col gap-1 sm:min-w-[140px]">
               <label className="text-xs font-medium text-muted-foreground">Status (lista)</label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Todos" /></SelectTrigger>
@@ -293,12 +301,12 @@ export function OcupacaoReportPage() {
               </Select>
             </div>
 
-            <label className="flex items-center gap-2 h-9 text-xs text-muted-foreground cursor-pointer">
+            <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
               <Switch checked={apenasDivergentes} onCheckedChange={setApenasDivergentes} aria-label="Só divergências" />
               Só divergências
             </label>
 
-            <Button onClick={handleGenerate} disabled={loading || !selectedArmazem} size="sm" className="h-9">
+            <Button onClick={handleGenerate} disabled={loading || !selectedArmazem} size="sm" className="col-span-2 h-9 sm:col-span-1">
               <Search size={14} className="mr-1" />
               {loading ? "Carregando..." : "Gerar Relatório"}
             </Button>
@@ -392,7 +400,7 @@ export function OcupacaoReportPage() {
 
           {/* Lista de endereços */}
           <Card className="animate-fade-in">
-            <CardHeader className="py-3 px-5">
+            <CardHeader className="px-3 py-3 md:px-5">
               <CardTitle className="text-sm font-semibold flex flex-wrap items-center gap-2">
                 <Package size={14} className="text-primary" />
                 Endereços — {setorAberto ? setorAberto.setor_descricao : "todos os setores"}
@@ -416,8 +424,20 @@ export function OcupacaoReportPage() {
                 </Button>
               </CardTitle>
             </CardHeader>
-            <CardContent className="px-5 pb-4">
-              <div className={`overflow-auto max-h-[480px] ${loadingLista ? "opacity-60" : ""}`}>
+            <CardContent className="px-3 pb-3 md:px-5 md:pb-4">
+              {isMobile ? (
+                <div
+                  ref={listaRef}
+                  data-testid="ocupacao-cartoes"
+                  className={`max-h-[calc(100dvh-8rem)] min-h-[240px] space-y-2 overflow-y-auto overscroll-contain ${loadingLista ? "opacity-60" : ""}`}
+                >
+                  {rows.map((end) => <EnderecoCartao key={end.id} end={end} />)}
+                  {rows.length === 0 && (
+                    <p className="py-6 text-center text-xs text-muted-foreground">Nenhum endereço para os filtros.</p>
+                  )}
+                </div>
+              ) : (
+              <div ref={listaRef} className={`overflow-auto max-h-[480px] ${loadingLista ? "opacity-60" : ""}`}>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -469,18 +489,23 @@ export function OcupacaoReportPage() {
                   </TableBody>
                 </Table>
               </div>
+              )}
               {total > OCUPACAO_PAGE_SIZE && listaFilters && (
-                <div className="flex items-center justify-end gap-2 mt-3 text-xs text-muted-foreground">
-                  <span>Página {page + 1} de {totalPaginas}</span>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums md:justify-end">
+                  <span className="w-full text-center md:w-auto md:text-left">
+                    {(page * OCUPACAO_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
+                    {Math.min((page + 1) * OCUPACAO_PAGE_SIZE, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
+                  </span>
                   <Button
-                    variant="outline" size="icon" className="h-7 w-7" aria-label="Página anterior"
+                    variant="outline" size="icon" aria-label="Página anterior"
                     disabled={page === 0 || loadingLista}
                     onClick={() => carregarLista(listaFilters, page - 1)}
                   >
                     <ChevronLeft size={14} />
                   </Button>
+                  <span>Página {page + 1} de {totalPaginas}</span>
                   <Button
-                    variant="outline" size="icon" className="h-7 w-7" aria-label="Próxima página"
+                    variant="outline" size="icon" aria-label="Próxima página"
                     disabled={page + 1 >= totalPaginas || loadingLista}
                     onClick={() => carregarLista(listaFilters, page + 1)}
                   >
@@ -537,18 +562,20 @@ export function OcupacaoReportPage() {
                         data={resumo.statusDistribution}
                         cx="50%"
                         cy="50%"
-                        innerRadius={60}
-                        outerRadius={100}
+                        innerRadius={isMobile ? 50 : 60}
+                        outerRadius={isMobile ? 85 : 100}
                         paddingAngle={3}
                         dataKey="value"
                         nameKey="name"
-                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                        // no celular os rótulos em volta saem da tela: a legenda embaixo faz esse papel
+                        label={isMobile ? false : ({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                       >
                         {resumo.statusDistribution.map((entry, i) => (
                           <Cell key={i} fill={entry.fill} />
                         ))}
                       </Pie>
                       <ChartTooltip content={<ChartTooltipContent />} />
+                      {isMobile && <ChartLegend content={<ChartLegendContent nameKey="name" />} />}
                     </PieChart>
                   </ChartContainer>
                 </CardContent>
@@ -578,6 +605,55 @@ function textoDivergencia(e: Pick<EnderecoOcupacao, "situacao" | "quantidade_tot
   if (e.situacao === "LIVRE" && e.quantidade_total > 0) return "Cadastro LIVRE, mas o endereço tem saldo";
   if (e.situacao === "OCUPADO" && e.quantidade_total === 0) return "Cadastro OCUPADO, mas o endereço está sem saldo";
   return "Situação do cadastro diverge do estoque";
+}
+
+/** Celular (< 768 px): um cartão por endereço no lugar da linha de 10 colunas. */
+function EnderecoCartao({ end }: { end: EnderecoOcupacao }) {
+  const metrica = (label: string, valor: string) => (
+    <div className="min-w-0">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className="truncate text-body-sm font-medium tabular-nums">{valor}</dd>
+    </div>
+  );
+  const tipo = end.tipo_endereco === "PICKING" ? "Picking" : end.tipo_endereco === "PULMAO" ? "Pulmão" : end.tipo_endereco;
+  return (
+    <article
+      className="space-y-2 rounded-lg border border-border bg-card p-3"
+      aria-label={`Endereço ${end.descricao}, ${end.status_ocupacao}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-mono text-body-sm font-medium">{end.descricao}</span>
+        <StatusBadge status={end.status_ocupacao} />
+      </div>
+      <p className="text-caption text-muted-foreground">
+        {[end.setor_descricao, tipo].filter(Boolean).join(" · ")}
+        {" · "}
+        <span className={end.divergente ? "font-medium text-warning" : undefined}>
+          Cadastro {SITUACAO_LABEL[end.situacao] ?? end.situacao}
+        </span>
+      </p>
+      <dl className="grid grid-cols-3 gap-2">
+        {metrica("Saldo", fmtNumberBR(end.quantidade_total))}
+        {metrica("SKUs", fmtNumberBR(end.skus_count))}
+        {metrica(
+          end.capacidade === null ? "% cap." : `% de ${fmtNumberBR(end.capacidade)}`,
+          fmtPerc(end.percentual_ocupacao),
+        )}
+      </dl>
+      {(end.divergente || end.ultima_atualizacao) && (
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {end.divergente && (
+            <span className="inline-flex items-center gap-1 font-medium text-warning">
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+              {textoDivergencia(end)}
+            </span>
+          )}
+          {end.divergente && end.ultima_atualizacao && " · "}
+          {end.ultima_atualizacao && `Atualizado ${fmtDateTimeBR(end.ultima_atualizacao)}`}
+        </p>
+      )}
+    </article>
+  );
 }
 
 function StatCard({ label, value, sub, valueClass }: { label: string; value: string; sub?: string; valueClass?: string }) {

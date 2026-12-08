@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchCurvaAbcReport, mapCurvaAbcError } from "../curvaAbc.service";
+import {
+  descreverFiltroSaldo,
+  fetchCurvaAbcReport,
+  mapCurvaAbcError,
+  parseSaldoFiltro,
+  validarFaixaSaldo,
+} from "../curvaAbc.service";
 import { supabase } from "@/integrations/supabase/client";
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -48,6 +54,7 @@ const itensBackend = [
     produto_id: "p1",
     sku: "SKU1",
     descricao: "Produto 1",
+    referencia: "REF-1",
     marca: "Marca",
     grupo_id: null,
     subgrupo_id: null,
@@ -65,6 +72,15 @@ const itensBackend = [
 
 describe("fetchCurvaAbcReport", () => {
   beforeEach(() => rpcMock.mockReset());
+
+  it("repassa a referência do produto e usa null quando o banco não manda", async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: { resumo: resumoBackend, itens: [itensBackend[0], { ...itensBackend[0], produto_id: "p2", referencia: undefined }] },
+      error: null,
+    });
+    const r = await fetchCurvaAbcReport(filtroBase);
+    expect(r.itens.map((i) => i.referencia)).toEqual(["REF-1", null]);
+  });
 
   it("faz uma única chamada à RPC com null para filtros vazios e limites em fração", async () => {
     rpcMock.mockResolvedValueOnce({ data: { resumo: resumoBackend, itens: [] }, error: null });
@@ -92,7 +108,40 @@ describe("fetchCurvaAbcReport", () => {
       p_marca: null,
       p_sku: null,
       p_classe: null,
+      p_saldo_min: null,
+      p_saldo_max: null,
     });
+  });
+
+  it("envia a faixa de saldo, inclusive zero (só zerados = 0 a 0)", async () => {
+    rpcMock.mockResolvedValue({ data: { resumo: resumoBackend, itens: [] }, error: null });
+
+    await fetchCurvaAbcReport({ ...filtroBase, saldo_min: 0, saldo_max: 0 });
+    expect(rpcMock).toHaveBeenLastCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({
+      p_saldo_min: 0,
+      p_saldo_max: 0,
+    }));
+
+    await fetchCurvaAbcReport({ ...filtroBase, saldo_min: 1, saldo_max: 2.5 });
+    expect(rpcMock).toHaveBeenLastCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({
+      p_saldo_min: 1,
+      p_saldo_max: 2.5,
+    }));
+
+    await fetchCurvaAbcReport({ ...filtroBase, saldo_max: 2 });
+    expect(rpcMock).toHaveBeenLastCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({
+      p_saldo_min: null,
+      p_saldo_max: 2,
+    }));
+  });
+
+  it("não envia saldo que não é número (NaN vira null)", async () => {
+    rpcMock.mockResolvedValueOnce({ data: { resumo: resumoBackend, itens: [] }, error: null });
+    await fetchCurvaAbcReport({ ...filtroBase, saldo_min: NaN, saldo_max: undefined });
+    expect(rpcMock).toHaveBeenCalledWith("rpc_relatorio_curva_abc", expect.objectContaining({
+      p_saldo_min: null,
+      p_saldo_max: null,
+    }));
   });
 
   it("envia os filtros preenchidos e a classe selecionada", async () => {
@@ -152,6 +201,9 @@ describe("mapCurvaAbcError", () => {
     expect(mapCurvaAbcError({ hint: "CURVA_ABC_CRITERIO_INVALIDO" })).toBe("Critério de classificação inválido.");
     expect(mapCurvaAbcError({ hint: "CURVA_ABC_LIMITES_INVALIDOS" })).toBe("Os limites devem obedecer 0 < A < B < 100%.");
     expect(mapCurvaAbcError({ hint: "CURVA_ABC_CLASSE_INVALIDA" })).toBe("Classe inválida.");
+    expect(mapCurvaAbcError({ hint: "CURVA_ABC_SALDO_INVALIDO" })).toBe(
+      "Faixa de saldo inválida: use valores a partir de 0, com o inicial menor ou igual ao final.",
+    );
   });
 
   it("usa a mensagem genérica para erros desconhecidos", () => {
@@ -160,5 +212,43 @@ describe("mapCurvaAbcError", () => {
     expect(mapCurvaAbcError(new Error("falha"))).toBe("Erro ao gerar a Curva ABC.");
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("filtro de saldo atual", () => {
+  it("parseSaldoFiltro: vazio é sem limite; aceita ponto e vírgula; texto inválido vira NaN", () => {
+    expect(parseSaldoFiltro("")).toBeUndefined();
+    expect(parseSaldoFiltro("   ")).toBeUndefined();
+    expect(parseSaldoFiltro("0")).toBe(0);
+    expect(parseSaldoFiltro("2")).toBe(2);
+    expect(parseSaldoFiltro("2.5")).toBe(2.5);
+    expect(parseSaldoFiltro("2,5")).toBe(2.5);
+    expect(parseSaldoFiltro("-1")).toBe(-1);
+    expect(parseSaldoFiltro("abc")).toBeNaN();
+    expect(parseSaldoFiltro("1e3")).toBeNaN();
+  });
+
+  it("validarFaixaSaldo: aceita faixas válidas e explica as inválidas", () => {
+    expect(validarFaixaSaldo(undefined, undefined)).toBeNull();
+    expect(validarFaixaSaldo(0, 0)).toBeNull();
+    expect(validarFaixaSaldo(1, 2)).toBeNull();
+    expect(validarFaixaSaldo(2.5, 2.5)).toBeNull();
+    expect(validarFaixaSaldo(undefined, 2)).toBeNull();
+    expect(validarFaixaSaldo(5, undefined)).toBeNull();
+    expect(validarFaixaSaldo(3, 1)).toMatch(/menor ou igual/);
+    expect(validarFaixaSaldo(-1, undefined)).toMatch(/negativo/);
+    expect(validarFaixaSaldo(undefined, -1)).toMatch(/negativo/);
+    expect(validarFaixaSaldo(NaN, 2)).toMatch(/números/);
+  });
+
+  it("descreverFiltroSaldo: texto do cabeçalho e do PDF", () => {
+    expect(descreverFiltroSaldo()).toBeNull();
+    expect(descreverFiltroSaldo(0, 0)).toBe("Zerado");
+    expect(descreverFiltroSaldo(1, 2)).toBe("1 a 2");
+    expect(descreverFiltroSaldo(2, 2)).toBe("2");
+    expect(descreverFiltroSaldo(2.5, 10)).toBe("2,5 a 10");
+    expect(descreverFiltroSaldo(5, undefined)).toBe("≥ 5");
+    expect(descreverFiltroSaldo(undefined, 2)).toBe("≤ 2");
+    expect(descreverFiltroSaldo(1000, undefined)).toBe("≥ 1.000");
   });
 });

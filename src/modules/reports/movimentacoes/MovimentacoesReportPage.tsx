@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Filter, Search, X, ExternalLink, ArrowDown, ArrowUp, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StatusPill } from "@/components/ds";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { parseLocalizacao } from "../utils/parseInteiroOpcional";
@@ -112,6 +113,8 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
       setData(results);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       console.error(err);
       toast.error("Erro ao gerar relatório.");
@@ -246,6 +249,94 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     { key: "usuario", label: "Usuário", width: "120px" },
   ];
 
+  // Celular (< 768 px): um cartão por movimento no lugar da linha de 17 colunas
+  const abrirTarefa = (id: string) => {
+    if (onNavigate) onNavigate(`/relatorios/movimentacoes/tarefa/${id}`);
+    else window.location.hash = `/relatorios/movimentacoes/tarefa/${id}`;
+  };
+  const fmtSaldo = (v: unknown) => (v == null ? "—" : Number(v).toLocaleString("pt-BR"));
+  const cartaoMobile = (raw: unknown) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linha crua da RPC, mesmo formato da tabela
+    const r = raw as any;
+    const temHu = r.hu_id && r.hu_id !== "00000000-0000-0000-0000-000000000000";
+    const temGlobal = r.saldo_global_anterior != null && r.saldo_global_posterior != null;
+    const variacao = temGlobal ? Number(r.saldo_global_posterior) - Number(r.saldo_global_anterior) : 0;
+    const vazio = (v: unknown) => !v || v === "—";
+    const temEndereco = !vazio(r.origem) || !vazio(r.destino);
+    const trecho = (rotulo: string, ant: unknown, pos: unknown) =>
+      ant == null && pos == null ? null : `${rotulo} ${fmtSaldo(ant)} → ${fmtSaldo(pos)}`;
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`${getTipoMovimentoLabel(r.tipo_movimento)} em ${formatDateTimeNaive(r.criado_em)}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-body-sm font-medium tabular-nums">{formatDateTimeNaive(r.criado_em)}</span>
+          <StatusPill tone="neutral" dot={false}>{getTipoMovimentoLabel(r.tipo_movimento)}</StatusPill>
+        </div>
+        {temEndereco && (
+          <p className="truncate font-mono text-body-sm">
+            {vazio(r.origem) ? "—" : r.origem} <span className="text-muted-foreground" aria-hidden="true">→</span>
+            <span className="sr-only"> para </span> {vazio(r.destino) ? "—" : r.destino}
+          </p>
+        )}
+        <dl className="grid grid-cols-3 gap-2">
+          <div className="min-w-0">
+            <dt className="text-caption text-muted-foreground">Quantidade</dt>
+            <dd className="truncate text-body-sm font-medium tabular-nums">{Number(r.quantidade).toLocaleString("pt-BR")}</dd>
+          </div>
+          <div className="min-w-0" title={SALDO_GLOBAL_DICA}>
+            <dt className="text-caption text-muted-foreground">Global antes</dt>
+            <dd className="truncate text-body-sm font-medium tabular-nums text-muted-foreground">{fmtSaldo(r.saldo_global_anterior)}</dd>
+          </div>
+          <div className="min-w-0" title={SALDO_GLOBAL_DICA}>
+            <dt className="text-caption text-muted-foreground">Global depois</dt>
+            <dd
+              className={cn(
+                "flex items-center gap-1 truncate text-body-sm font-medium tabular-nums",
+                variacao < 0 && "text-danger",
+                variacao > 0 && "text-success",
+              )}
+            >
+              {variacao < 0 && <ArrowDown className="h-3 w-3" aria-label="diminuiu" />}
+              {variacao > 0 && <ArrowUp className="h-3 w-3" aria-label="aumentou" />}
+              {fmtSaldo(r.saldo_global_posterior)}
+            </dd>
+          </div>
+        </dl>
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {[
+            r.lote ? `Lote ${r.lote}` : null,
+            temHu ? <span key="hu" className="font-mono">HU {String(r.hu_id).substring(0, 8)}</span> : null,
+            r.tipo_documento_origem ? getTipoDocumentoLabel(r.tipo_documento_origem) : null,
+            trecho("Orig.", r.saldo_anterior_origem, r.saldo_posterior_origem),
+            trecho("Dest.", r.saldo_anterior_destino, r.saldo_posterior_destino),
+            vazio(r.usuario) ? null : r.usuario,
+          ]
+            .filter(Boolean)
+            .map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+        </p>
+        {r.tarefa_execucao_id && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0 text-caption"
+            onClick={() => abrirTarefa(r.tarefa_execucao_id)}
+          >
+            {r.estorno_da_execucao_id && <Undo2 className="h-3 w-3" aria-hidden="true" />}
+            Ver tarefa {r.tipo_tarefa_codigo || String(r.tarefa_execucao_id).substring(0, 8)}
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </Button>
+        )}
+      </article>
+    );
+  };
+
   const resumo = useMemo(() => calcularResumoMovimentacoes(data), [data]);
   const fmtQtd = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
   const fmtSinal = (v: number) => `${v > 0 ? "+" : ""}${fmtQtd(v)}`;
@@ -361,7 +452,7 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
   const handlePrint = () => window.print();
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Histórico de Movimentações"
         subtitle="Relatório analítico de movimentos de estoque"
@@ -472,13 +563,15 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
             <div key={c.label} className="border border-border rounded-lg bg-card px-3 py-2" title={c.hint}>
               <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{c.label}</div>
               <div className={cn("text-sm font-bold tabular-nums", c.tone)}>{c.value}</div>
-              {c.sub && <div className="text-[10px] text-muted-foreground tabular-nums truncate">{c.sub}</div>}
+              {c.sub && <div className="text-[10px] text-muted-foreground tabular-nums md:truncate">{c.sub}</div>}
             </div>
           ))}
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading} mobileCard={cartaoMobile} mobileCardHeight={190} />
+      )}
     </div>
   );
 }

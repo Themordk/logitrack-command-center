@@ -17,6 +17,9 @@ export interface CurvaAbcFilter {
   marca?: string;
   sku?: string;
   classe?: CurvaAbcClasse;
+  /** Faixa de saldo atual (inclusiva). Ausente = sem limite. Ex.: zerados = 0 a 0. */
+  saldo_min?: number;
+  saldo_max?: number;
 }
 
 export interface CurvaAbcResumoClasse {
@@ -50,6 +53,8 @@ export interface CurvaAbcItem {
   produto_id: string;
   sku: string;
   descricao: string;
+  /** Referência do cadastro do produto (produto.referencia); null quando não preenchida. */
+  referencia: string | null;
   marca: string;
   grupo_id: string | null;
   subgrupo_id: string | null;
@@ -104,6 +109,7 @@ function normalizarItem(i: any): CurvaAbcItem {
     produto_id: i?.produto_id,
     sku: i?.sku ?? "—",
     descricao: i?.descricao ?? "—",
+    referencia: i?.referencia ?? null,
     marca: i?.marca ?? "",
     grupo_id: i?.grupo_id ?? null,
     subgrupo_id: i?.subgrupo_id ?? null,
@@ -136,6 +142,8 @@ export async function fetchCurvaAbcReport(filters: CurvaAbcFilter): Promise<Curv
     p_marca: vazio(filters.marca),
     p_sku: vazio(filters.sku),
     p_classe: filters.classe ?? null,
+    p_saldo_min: Number.isFinite(filters.saldo_min) ? filters.saldo_min : null,
+    p_saldo_max: Number.isFinite(filters.saldo_max) ? filters.saldo_max : null,
   });
 
   if (error) throw error;
@@ -154,7 +162,41 @@ const CURVA_ABC_ERROS: Record<string, string> = {
   CURVA_ABC_CRITERIO_INVALIDO: "Critério de classificação inválido.",
   CURVA_ABC_LIMITES_INVALIDOS: "Os limites devem obedecer 0 < A < B < 100%.",
   CURVA_ABC_CLASSE_INVALIDA: "Classe inválida.",
+  CURVA_ABC_SALDO_INVALIDO: "Faixa de saldo inválida: use valores a partir de 0, com o inicial menor ou igual ao final.",
 };
+
+/**
+ * Converte o valor do campo de saldo em número. Aceita "2.5" (valor do input numérico) e "2,5".
+ * Vazio → undefined (sem limite). Texto que não é número → NaN (a tela recusa antes de chamar a RPC).
+ */
+export function parseSaldoFiltro(valor: string): number | undefined {
+  const t = valor.trim();
+  if (t === "") return undefined;
+  return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",", ".")) : NaN;
+}
+
+/** Mensagem de validação da faixa de saldo na tela, ou null se a faixa é válida. */
+export function validarFaixaSaldo(min?: number, max?: number): string | null {
+  if ((min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max))) {
+    return "Informe o saldo com números (ex.: 0, 2 ou 2,5).";
+  }
+  if ((min ?? 0) < 0 || (max ?? 0) < 0) return "O saldo não pode ser negativo.";
+  if (min !== undefined && max !== undefined && min > max) {
+    return "No filtro de saldo, o valor \"De\" deve ser menor ou igual ao \"Até\".";
+  }
+  return null;
+}
+
+/** Texto do filtro de saldo para o cabeçalho e o PDF ("Zerado", "1 a 2", "≥ 5", "≤ 2"). */
+export function descreverFiltroSaldo(min?: number, max?: number): string | null {
+  const fmt = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+  const temMin = min !== undefined && Number.isFinite(min);
+  const temMax = max !== undefined && Number.isFinite(max);
+  if (temMin && temMax) return min === 0 && max === 0 ? "Zerado" : min === max ? fmt(min!) : `${fmt(min!)} a ${fmt(max!)}`;
+  if (temMin) return `≥ ${fmt(min!)}`;
+  if (temMax) return `≤ ${fmt(max!)}`;
+  return null;
+}
 
 export function mapCurvaAbcError(error: any): string {
   const hint = error?.hint || "";

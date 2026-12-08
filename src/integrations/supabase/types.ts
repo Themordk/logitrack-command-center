@@ -14134,6 +14134,7 @@ export type Database = {
           p_page?: number
           p_page_size?: number
           p_parceiro_codigo_erp?: string
+          p_parceiro_nome?: string
           p_sku?: string
           p_status?: string
           p_tenant_id: string
@@ -14839,6 +14840,8 @@ export type Database = {
           p_limite_a?: number
           p_limite_b?: number
           p_marca?: string
+          p_saldo_max?: number
+          p_saldo_min?: number
           p_sku?: string
           p_subgrupo_id?: string
           p_tenant_id: string
@@ -15016,6 +15019,7 @@ export type Database = {
           exibe_parceiro: boolean
           exibe_vendedor: boolean
           movimento_saida_id: string
+          notas_fiscais: Json
           numero_onda: number
           operador_nome: string
           parceiro_nome: string

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle, Package, Clock, Zap, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from "lucide-react";
 import { ReportHeader } from "../components/ReportHeader";
 import { DESCRICAO_PDF_WIDTH_MM } from "../components/reportColumns";
 import { DescricaoCell } from "@/components/DescricaoCell";
@@ -27,10 +27,12 @@ import {
   type ExportColumn,
 } from "../utils/exporters";
 import { formatDateTimeNaive, nowDisplay } from "@/utils/dateTime";
-import {
-  Pagination, PaginationContent, PaginationItem, PaginationLink,
-  PaginationNext, PaginationPrevious,
-} from "@/components/ui/pagination";
+import { EmptyState, KpiCard, StatusPill, type Tone } from "@/components/ds";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
+import { Metrica, OrdenacaoCartoes, PaginacaoLista, RodapeCartao } from "./ListaControles";
 import { parseError } from "@/lib/errorMapper";
 
 interface Props {
@@ -69,11 +71,12 @@ function slugify(s: string): string {
     .toLowerCase();
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  CONCLUIDA: "bg-green-500/10 text-green-400 border-green-500/20",
-  CANCELADA: "bg-red-500/10 text-red-400 border-red-500/20",
-  INICIADA: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  ATRIBUIDA: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
+/** Status da execução: concluída = success, iniciada = info, atribuída e cancelada = neutral. */
+const STATUS_SELO: Record<string, { rotulo: string; tom: Tone }> = {
+  CONCLUIDA: { rotulo: "Concluída", tom: "success" },
+  CANCELADA: { rotulo: "Cancelada", tom: "neutral" },
+  INICIADA: { rotulo: "Iniciada", tom: "info" },
+  ATRIBUIDA: { rotulo: "Atribuída", tom: "neutral" },
 };
 
 type SortKey =
@@ -85,6 +88,7 @@ type SortKey =
 
 export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: propInicio, dataFim: propFim }: Props) {
   const { tenantId, empresaId, empresaVersion, armazemId, usuarioNome } = useTenant();
+  const isMobile = useIsMobile();
 
   const [dataInicio, setDataInicio] = useState<string>(propInicio || diasAtras(7));
   const [dataFim, setDataFim] = useState<string>(propFim || hojeISO());
@@ -267,20 +271,20 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
     else window.location.hash = "/relatorios/produtividade";
   };
 
+  const statusPill = (st: string) => {
+    const sel = STATUS_SELO[st];
+    return <StatusPill tone={sel?.tom ?? "neutral"}>{sel?.rotulo ?? st}</StatusPill>;
+  };
+
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Voltar */}
-      <button
-        onClick={goBack}
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <ArrowLeft size={14} />
-        Voltar para Produtividade Operacional
-      </button>
+    <div className="space-y-4">
+      <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={goBack}>
+        <ArrowLeft aria-hidden="true" />Voltar para produtividade
+      </Button>
 
       <ReportHeader
         title={nomeOperador}
-        subtitle={`Detalhamento de Tarefas — ${dataInicio} a ${dataFim}`}
+        subtitle={`Detalhamento de tarefas · ${dataInicio} a ${dataFim}`}
         generatedAt={generatedAt || "—"}
         total={sorted.length}
         filters={activeFilters}
@@ -291,21 +295,21 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
 
       {/* Filtros */}
       <div className="rounded-lg border border-border bg-card p-3">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-          <Field label="Data início">
-            <input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className={inputCls} />
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <Field label="Data início" htmlFor="tc-ini">
+            <input id="tc-ini" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Data fim">
-            <input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className={inputCls} />
+          <Field label="Data fim" htmlFor="tc-fim">
+            <input id="tc-fim" type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Tipo de tarefa">
-            <select value={tipoTarefaId} onChange={(e) => setTipoTarefaId(e.target.value)} className={inputCls}>
+          <Field label="Tipo de tarefa" htmlFor="tc-tipo" className="col-span-2 lg:col-span-1">
+            <select id="tc-tipo" value={tipoTarefaId} onChange={(e) => setTipoTarefaId(e.target.value)} className={inputCls}>
               <option value="">Todos</option>
               {tiposTarefa.map((t) => <option key={t.id} value={t.id}>{t.descricao}</option>)}
             </select>
           </Field>
-          <Field label="Status">
-            <select value={statusFiltro} onChange={(e) => setStatusFiltro(e.target.value)} className={inputCls}>
+          <Field label="Status" htmlFor="tc-status" className="col-span-2 lg:col-span-1">
+            <select id="tc-status" value={statusFiltro} onChange={(e) => setStatusFiltro(e.target.value)} className={inputCls}>
               <option value="">Todos</option>
               <option value="CONCLUIDA">Concluída</option>
               <option value="CANCELADA">Cancelada</option>
@@ -313,8 +317,9 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
               <option value="ATRIBUIDA">Atribuída</option>
             </select>
           </Field>
-          <Field label="Buscar SKU / Produto">
+          <Field label="Buscar SKU ou produto" htmlFor="tc-busca" className="col-span-2 lg:col-span-1">
             <input
+              id="tc-busca"
               type="text"
               value={buscaSku}
               onChange={(e) => { setBuscaSku(e.target.value); setPage(1); }}
@@ -324,69 +329,115 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
           </Field>
         </div>
         <div className="mt-3 flex items-center gap-2">
-          <button
-            onClick={buscar}
-            disabled={loading}
-            className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60 inline-flex items-center gap-2"
-          >
-            {loading && <Loader2 size={14} className="animate-spin" />}
+          <Button size="sm" className="w-full md:w-auto" onClick={buscar} disabled={loading}>
+            {loading && <Loader2 className="animate-spin" aria-hidden="true" />}
             Atualizar
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi icon={<CheckCircle size={16} className="text-primary" />} label="Total de Tarefas" value={fmtNumberBR(kpis.total)} />
-        <Kpi icon={<Package size={16} className="text-blue-400" />} label="Itens Movimentados" value={fmtNumberBR(Math.round(kpis.itens))} />
-        <Kpi icon={<Clock size={16} className="text-emerald-400" />} label="Duração somada da lista" value={formatDuracao(kpis.tempo)} />
-        <Kpi icon={<Zap size={16} className="text-yellow-400" />} label="Itens/hora da lista" value={kpis.prodHora.toFixed(1).replace(".", ",")} />
+        <KpiCard loading={loading && rows.length === 0} label="Total de tarefas" value={fmtNumberBR(kpis.total)} />
+        <KpiCard loading={loading && rows.length === 0} label="Itens movimentados" value={fmtNumberBR(Math.round(kpis.itens))} />
+        <KpiCard loading={loading && rows.length === 0} label="Duração somada" hint="Soma da duração das tarefas da lista" value={formatDuracao(kpis.tempo)} />
+        <KpiCard loading={loading && rows.length === 0} label="Itens por hora" hint="Itens movimentados ÷ duração somada da lista" value={kpis.prodHora.toFixed(1).replace(".", ",")} />
       </div>
       {consolidado && (
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground flex flex-wrap gap-x-6 gap-y-1"
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-body-sm text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-1"
           title="Consolidado LMS do operador no período (sobreposições contadas uma vez): os mesmos números do relatório de Produtividade e do Scorecard">
-          <span className="font-semibold text-foreground">Consolidado LMS</span>
-          <span>Disponível <b className="text-foreground font-mono">{formatarTempo(consolidado.tempo_disponivel)}</b></span>
-          <span>Direto <b className="text-foreground font-mono">{formatarTempo(consolidado.tempo_direto)}</b></span>
-          <span title={definicaoTermo("tempo_indireto")}>Indireto <b className="text-foreground font-mono">{formatarTempo(consolidado.tempo_indireto)}</b></span>
-          <span title={definicaoTermo("entre_tarefas")}>Entre tarefas <b className="text-foreground font-mono">{formatarTempo(divisaoTempo(consolidado).entre)}</b></span>
-          <span title={definicaoTermo("tempo_ocioso")}>Ocioso <b className="text-foreground font-mono">{formatarTempo(divisaoTempo(consolidado).parado)}</b></span>
-          <span>Utilização <b className="text-foreground font-mono">{formatarPct(consolidado.utilizacao_pct)}</b></span>
-          <span>Performance <b className="text-foreground font-mono">{formatarPct(consolidado.performance_pct)}</b></span>
-          <span>Eficiência <b className="text-foreground font-mono">{formatarPct(consolidado.eficiencia_pct)}</b></span>
-          <span className={consolidado.origem === "REAL" ? "text-green-400" : "text-amber-400"}>{consolidado.origem === "REAL" ? "Real" : "Estimado"}</span>
-          {textoCalculadoEm(consolidado.calculado_em) && <span className="ml-auto">{textoCalculadoEm(consolidado.calculado_em)}</span>}
+          <span className="w-full font-medium text-foreground md:w-auto">Consolidado LMS</span>
+          <span>Disponível <b className="font-medium text-foreground tabular-nums">{formatarTempo(consolidado.tempo_disponivel)}</b></span>
+          <span>Direto <b className="font-medium text-foreground tabular-nums">{formatarTempo(consolidado.tempo_direto)}</b></span>
+          <span title={definicaoTermo("tempo_indireto")}>Indireto <b className="font-medium text-foreground tabular-nums">{formatarTempo(consolidado.tempo_indireto)}</b></span>
+          <span title={definicaoTermo("entre_tarefas")}>Entre tarefas <b className="font-medium text-foreground tabular-nums">{formatarTempo(divisaoTempo(consolidado).entre)}</b></span>
+          <span title={definicaoTermo("tempo_ocioso")}>Ocioso <b className="font-medium text-foreground tabular-nums">{formatarTempo(divisaoTempo(consolidado).parado)}</b></span>
+          <span>Utilização <b className="font-medium text-foreground tabular-nums">{formatarPct(consolidado.utilizacao_pct)}</b></span>
+          <span>Performance <b className="font-medium text-foreground tabular-nums">{formatarPct(consolidado.performance_pct)}</b></span>
+          <span>Eficiência <b className="font-medium text-foreground tabular-nums">{formatarPct(consolidado.eficiencia_pct)}</b></span>
+          <StatusPill tone={consolidado.origem === "REAL" ? "neutral" : "warning"} dot={false}>{consolidado.origem === "REAL" ? "Real" : "Estimado"}</StatusPill>
+          {textoCalculadoEm(consolidado.calculado_em) && <span className="text-caption md:ml-auto">{textoCalculadoEm(consolidado.calculado_em)}</span>}
         </div>
       )}
-      {indireto && indireto.consolidado.tempo_indireto > 0 && <PainelIndireto dados={indireto} />}
+      {indireto && indireto.consolidado.tempo_indireto > 0 && <PainelIndireto dados={indireto} compacto={isMobile} />}
 
-      {/* Tabela */}
+      {/* Tarefas: tabela no desktop, cartões no celular */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3">
-            <Loader2 size={32} className="animate-spin text-blue-400" />
-            <span className="text-sm text-muted-foreground">Carregando tarefas...</span>
+          <div className="space-y-2 p-4" aria-busy="true" aria-label="Carregando tarefas">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className={isMobile ? "h-32 w-full" : "h-9 w-full"} />)}
           </div>
         ) : sorted.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-sm text-muted-foreground">
-            Nenhuma tarefa encontrada para o período/filtros.
+          <EmptyState title="Nenhuma tarefa no período" description="Ajuste o período ou os filtros. Aparecem as tarefas atribuídas a este operador." />
+        ) : isMobile ? (
+          <div className="space-y-2 p-3">
+            <OrdenacaoCartoes opcoes={OPCOES_ORDENACAO} valor={sortKey} direcao={sortDir}
+              onValor={(k) => { setSortKey(k); setSortDir(k === "atribuido_em" || k === "concluido_em" ? "desc" : "asc"); setPage(1); }}
+              onDirecao={(d) => { setSortDir(d); setPage(1); }} />
+            <div className="space-y-2" data-testid="tarefas-cartoes">
+              {pageRows.map((r) => {
+                const cortada = Number(r.quantidade_cortada || 0);
+                const esperaAlerta = Number(r.espera_segundos || 0) > 300;
+                const tipo = r.tipo_tarefa_descricao || r.tipo_tarefa_codigo || "—";
+                return (
+                  <article key={r.execucao_id} className="rounded-lg border border-border bg-card p-3 space-y-2"
+                    aria-label={`${tipo}${r.produto_sku ? `, SKU ${r.produto_sku}` : ""}, ${STATUS_SELO[r.status_execucao]?.rotulo ?? r.status_execucao}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {r.cor_interface && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: r.cor_interface }} />}
+                        <span className="truncate text-body-sm font-medium text-foreground">{tipo}</span>
+                      </div>
+                      {statusPill(r.status_execucao)}
+                    </div>
+                    <p className="line-clamp-2 text-body-sm text-foreground">
+                      {r.produto_sku && <span className="mr-1.5 font-mono">{r.produto_sku}</span>}
+                      <span className={r.produto_sku ? "text-muted-foreground" : undefined}>{r.produto_descricao || (r.produto_sku ? "" : "Sem produto")}</span>
+                    </p>
+                    <dl className="grid grid-cols-3 gap-2">
+                      <Metrica label="Requerida" valor={fmtNumberBR(r.quantidade_requerida)} />
+                      <Metrica label="Executada" valor={fmtNumberBR(r.quantidade_executada)} />
+                      <Metrica label="Cortada" valor={fmtNumberBR(r.quantidade_cortada)} className={cn(cortada > 0 && "text-danger")} />
+                    </dl>
+                    <RodapeCartao partes={[
+                      `Atribuída ${formatDateTimeNaive(r.atribuido_em)}`,
+                      `Duração ${formatDuracao(r.duracao_segundos)}`,
+                      r.espera_segundos ? <span key="e" className={cn(esperaAlerta && "text-warning")}>Espera {formatDuracao(r.espera_segundos)}</span> : null,
+                      r.endereco_destino
+                        ? <span key="end" className="font-mono">{r.endereco_origem || "—"} → {r.endereco_destino}</span>
+                        : r.endereco_origem ? <span key="end" className="font-mono">{r.endereco_origem}</span> : null,
+                      r.lote ? <span key="l">Lote <span className="font-mono">{r.lote}</span></span> : null,
+                    ]} />
+                  </article>
+                );
+              })}
+            </div>
+            <PaginacaoLista compacta pagina={page} total={totalPages} onPagina={setPage} />
+            <article className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" aria-label="Totais">
+              <p className="text-body-sm font-medium text-foreground">Totais ({fmtNumberBR(filtered.length)} registros)</p>
+              <dl className="grid grid-cols-3 gap-2">
+                <Metrica label="Requerida" valor={fmtNumberBR(Math.round(totais.qtdReq))} />
+                <Metrica label="Executada" valor={fmtNumberBR(Math.round(totais.qtdExec))} />
+                <Metrica label="Cortada" valor={fmtNumberBR(Math.round(totais.qtdCort))} className={cn(totais.qtdCort > 0 && "text-danger")} />
+              </dl>
+              <RodapeCartao partes={[`Duração ${formatDuracao(totais.duracao)}`, `Espera média ${formatDuracao(totais.esperaMedia)}`]} />
+            </article>
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="bg-muted/50 text-muted-foreground uppercase tracking-wider">
+                  <tr className="bg-muted/50 text-caption text-muted-foreground">
                     <Th k="atribuido_em" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Atribuição</Th>
                     <Th k="concluido_em" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Execução</Th>
-                    <Th k="tipo_tarefa_descricao" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Tipo Tarefa</Th>
+                    <Th k="tipo_tarefa_descricao" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Tipo de tarefa</Th>
                     <Th k="tipo_tarefa_categoria" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Categoria</Th>
                     <Th k="tarefa_id" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>ID</Th>
                     <Th k="produto_sku" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>SKU</Th>
                     <Th k="produto_descricao" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Produto</Th>
-                    <Th k="quantidade_requerida" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd Req.</Th>
-                    <Th k="quantidade_executada" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd Exec.</Th>
-                    <Th k="quantidade_cortada" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd Cort.</Th>
+                    <Th k="quantidade_requerida" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd req.</Th>
+                    <Th k="quantidade_executada" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd exec.</Th>
+                    <Th k="quantidade_cortada" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Qtd cort.</Th>
                     <Th k="duracao_segundos" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Duração</Th>
                     <Th k="espera_segundos" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} align="right">Espera</Th>
                     <Th k="endereco_origem" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort}>Origem</Th>
@@ -399,46 +450,41 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
                   {pageRows.map((r) => {
                     const cortadaAlerta = Number(r.quantidade_cortada || 0) > 0;
                     const esperaAlerta = Number(r.espera_segundos || 0) > 300;
-                    const statusCls = STATUS_COLORS[r.status_execucao] || "bg-muted text-muted-foreground border-border";
                     return (
-                      <tr key={r.execucao_id} className="border-b border-border hover:bg-muted/30 transition-colors">
-                        <td className="px-3 py-2 text-foreground whitespace-nowrap">{formatDateTimeNaive(r.atribuido_em)}</td>
-                        <td className="px-3 py-2 text-foreground whitespace-nowrap">{r.concluido_em ? formatDateTimeNaive(r.concluido_em) : "—"}</td>
-                        <td className="px-3 py-2">
+                      <tr key={r.execucao_id} className="whitespace-nowrap border-b border-border hover:bg-muted/50 transition-colors">
+                        <td className="px-3 py-2 text-foreground whitespace-nowrap tabular-nums">{formatDateTimeNaive(r.atribuido_em)}</td>
+                        <td className="px-3 py-2 text-foreground whitespace-nowrap tabular-nums">{r.concluido_em ? formatDateTimeNaive(r.concluido_em) : "—"}</td>
+                        <td className="whitespace-normal px-3 py-2">
                           <div className="flex items-center gap-1.5">
-                            {r.cor_interface && <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: r.cor_interface }} />}
+                            {r.cor_interface && <div aria-hidden="true" className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: r.cor_interface }} />}
                             <span className="text-foreground">{r.tipo_tarefa_descricao || r.tipo_tarefa_codigo || "—"}</span>
                           </div>
                         </td>
                         <td className="px-3 py-2 text-muted-foreground">{r.tipo_tarefa_categoria || "—"}</td>
                         <td className="px-3 py-2 font-mono text-muted-foreground">{(r.tarefa_id || "").slice(0, 8)}</td>
                         <td className="px-3 py-2 font-mono text-foreground">{r.produto_sku || "—"}</td>
-                        <td className="px-3 py-2 text-foreground align-top"><DescricaoCell text={r.produto_descricao} /></td>
-                        <td className="px-3 py-2 text-right font-mono">{fmtNumberBR(r.quantidade_requerida)}</td>
-                        <td className="px-3 py-2 text-right font-mono">{fmtNumberBR(r.quantidade_executada)}</td>
-                        <td className={`px-3 py-2 text-right font-mono ${cortadaAlerta ? "text-red-400 font-semibold" : ""}`}>{fmtNumberBR(r.quantidade_cortada)}</td>
-                        <td className="px-3 py-2 text-right font-mono">{formatDuracao(r.duracao_segundos)}</td>
-                        <td className={`px-3 py-2 text-right font-mono ${esperaAlerta ? "text-yellow-400 font-semibold" : ""}`}>{formatDuracao(r.espera_segundos)}</td>
-                        <td className="px-3 py-2 text-muted-foreground">{r.endereco_origem || "—"}</td>
-                        <td className="px-3 py-2 text-muted-foreground">{r.endereco_destino || "—"}</td>
-                        <td className="px-3 py-2 text-center">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-medium ${statusCls}`}>
-                            {r.status_execucao}
-                          </span>
-                        </td>
+                        <td className="min-w-[14rem] whitespace-normal px-3 py-2 text-foreground align-top"><DescricaoCell text={r.produto_descricao} /></td>
+                        <td className="px-3 py-2 text-right tabular-nums">{fmtNumberBR(r.quantidade_requerida)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{fmtNumberBR(r.quantidade_executada)}</td>
+                        <td className={cn("px-3 py-2 text-right tabular-nums", cortadaAlerta && "text-danger font-medium")}>{fmtNumberBR(r.quantidade_cortada)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatDuracao(r.duracao_segundos)}</td>
+                        <td className={cn("px-3 py-2 text-right tabular-nums", esperaAlerta && "text-warning font-medium")}>{formatDuracao(r.espera_segundos)}</td>
+                        <td className="px-3 py-2 font-mono text-muted-foreground">{r.endereco_origem || "—"}</td>
+                        <td className="px-3 py-2 font-mono text-muted-foreground">{r.endereco_destino || "—"}</td>
+                        <td className="px-3 py-2 text-center">{statusPill(r.status_execucao)}</td>
                         <td className="px-3 py-2 font-mono text-muted-foreground">{r.lote || "—"}</td>
                       </tr>
                     );
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-muted/40 font-semibold text-foreground">
+                  <tr className="whitespace-nowrap bg-muted/40 font-semibold text-foreground">
                     <td className="px-3 py-2" colSpan={7}>Totais ({fmtNumberBR(filtered.length)} registros)</td>
-                    <td className="px-3 py-2 text-right font-mono">{fmtNumberBR(Math.round(totais.qtdReq))}</td>
-                    <td className="px-3 py-2 text-right font-mono">{fmtNumberBR(Math.round(totais.qtdExec))}</td>
-                    <td className={`px-3 py-2 text-right font-mono ${totais.qtdCort > 0 ? "text-red-400" : ""}`}>{fmtNumberBR(Math.round(totais.qtdCort))}</td>
-                    <td className="px-3 py-2 text-right font-mono">{formatDuracao(totais.duracao)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-muted-foreground" title="Média">{formatDuracao(totais.esperaMedia)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtNumberBR(Math.round(totais.qtdReq))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtNumberBR(Math.round(totais.qtdExec))}</td>
+                    <td className={cn("px-3 py-2 text-right tabular-nums", totais.qtdCort > 0 && "text-danger")}>{fmtNumberBR(Math.round(totais.qtdCort))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatDuracao(totais.duracao)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title="Média">{formatDuracao(totais.esperaMedia)}</td>
                     <td className="px-3 py-2" colSpan={4} />
                   </tr>
                 </tfoot>
@@ -447,33 +493,7 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
 
             {totalPages > 1 && (
               <div className="px-4 py-3 border-t border-border">
-                <Pagination>
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious
-                        onClick={(e) => { e.preventDefault(); setPage(Math.max(1, page - 1)); }}
-                        className={page === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                      />
-                    </PaginationItem>
-                    {Array.from({ length: totalPages }).slice(0, 7).map((_, i) => (
-                      <PaginationItem key={i}>
-                        <PaginationLink
-                          isActive={page === i + 1}
-                          onClick={(e) => { e.preventDefault(); setPage(i + 1); }}
-                          className="cursor-pointer"
-                        >
-                          {i + 1}
-                        </PaginationLink>
-                      </PaginationItem>
-                    ))}
-                    <PaginationItem>
-                      <PaginationNext
-                        onClick={(e) => { e.preventDefault(); setPage(Math.min(totalPages, page + 1)); }}
-                        className={page === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                      />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
+                <PaginacaoLista compacta={false} pagina={page} total={totalPages} onPagina={setPage} />
               </div>
             )}
           </>
@@ -483,25 +503,31 @@ export function TarefasColaboradorPage({ usuarioId, onNavigate, dataInicio: prop
   );
 }
 
-const inputCls = "h-9 px-3 rounded-md border border-border bg-background text-sm text-foreground w-full";
+const inputCls = "h-9 px-3 rounded-md border border-input bg-background text-body text-foreground w-full min-w-0";
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+const OPCOES_ORDENACAO: { valor: SortKey; rotulo: string }[] = [
+  { valor: "atribuido_em", rotulo: "Atribuição" },
+  { valor: "concluido_em", rotulo: "Execução" },
+  { valor: "tipo_tarefa_descricao", rotulo: "Tipo de tarefa" },
+  { valor: "tipo_tarefa_categoria", rotulo: "Categoria" },
+  { valor: "produto_sku", rotulo: "SKU" },
+  { valor: "produto_descricao", rotulo: "Produto" },
+  { valor: "quantidade_requerida", rotulo: "Quantidade requerida" },
+  { valor: "quantidade_executada", rotulo: "Quantidade executada" },
+  { valor: "quantidade_cortada", rotulo: "Quantidade cortada" },
+  { valor: "duracao_segundos", rotulo: "Duração" },
+  { valor: "espera_segundos", rotulo: "Espera" },
+  { valor: "endereco_origem", rotulo: "Origem" },
+  { valor: "endereco_destino", rotulo: "Destino" },
+  { valor: "status_execucao", rotulo: "Status" },
+  { valor: "lote", rotulo: "Lote" },
+];
+
+function Field({ label, htmlFor, className, children }: { label: string; htmlFor: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={htmlFor} className="text-body-sm font-medium text-muted-foreground">{label}</label>
       {children}
-    </div>
-  );
-}
-
-function Kpi({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="bg-card border border-border rounded-lg p-4">
-      <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
-        {icon}
-        <span>{label}</span>
-      </div>
-      <div className="text-2xl font-bold font-mono mt-1 text-foreground">{value}</div>
     </div>
   );
 }
@@ -517,10 +543,11 @@ function Th({
   const Icon = active ? (sortDir === "asc" ? ChevronUp : ChevronDown) : ChevronsUpDown;
   const justify = align === "right" ? "justify-end" : align === "center" ? "justify-center" : "justify-start";
   return (
-    <th className={`px-3 py-2 font-medium text-${align} whitespace-nowrap`}>
-      <button onClick={() => onClick(k)} className={`inline-flex items-center gap-1 ${justify} w-full hover:text-foreground transition-colors`}>
+    <th className={cn("px-3 py-2 font-medium whitespace-nowrap", align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left")}
+      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onClick(k)} className={cn("inline-flex w-full items-center gap-1 transition-colors hover:text-foreground", justify)}>
         {children}
-        <Icon size={10} className={active ? "text-primary" : "text-muted-foreground/60"} />
+        <Icon className={cn("h-3.5 w-3.5", active ? "text-primary" : "text-muted-foreground/60")} aria-hidden="true" />
       </button>
     </th>
   );
@@ -531,57 +558,81 @@ function diasEntre(ini: string, fim: string): number {
   return Number.isNaN(a) || Number.isNaN(b) ? 999 : Math.round((b - a) / 86400000);
 }
 
-const ROTULO_INDIRETO: Record<string, { nome: string; cor: string }> = {
-  APONTADO: { nome: "Atividade apontada", cor: "text-purple-300 border-purple-500/30 bg-purple-500/10" },
-  CANCELADA: { nome: "Tarefa cancelada", cor: "text-red-300 border-red-500/30 bg-red-500/10" },
-  ESQUECIDA: { nome: "Tarefa esquecida aberta", cor: "text-amber-300 border-amber-500/30 bg-amber-500/10" },
+const ROTULO_INDIRETO: Record<string, { nome: string; tom: Tone }> = {
+  APONTADO: { nome: "Atividade apontada", tom: "neutral" },
+  CANCELADA: { nome: "Tarefa cancelada", tom: "neutral" },
+  ESQUECIDA: { nome: "Tarefa esquecida aberta", tom: "warning" },
 };
 
 /** Fase 10.35: de onde veio o tempo indireto do operador no período. */
-function PainelIndireto({ dados }: { dados: IndiretoDetalhe }) {
+function PainelIndireto({ dados, compacto }: { dados: IndiretoDetalhe; compacto: boolean }) {
   const c = dados.consolidado;
+  const rotulo = (tipo: string) => ROTULO_INDIRETO[tipo] ?? { nome: tipo, tom: "neutral" as Tone };
   return (
     <div className="rounded-lg border border-border bg-card overflow-hidden" data-testid="painel-indireto">
-      <div className="px-4 py-3 border-b border-border flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h3 className="text-sm font-semibold text-foreground">De onde veio o tempo indireto</h3>
-        <span className="text-xs text-muted-foreground">
-          Total <b className="text-foreground font-mono">{formatarTempo(c.tempo_indireto)}</b>
-          {c.indireto_apontado > 0 && <> · atividade apontada <b className="font-mono">{formatarTempo(c.indireto_apontado)}</b></>}
-          {c.indireto_cancelada > 0 && <> · tarefa cancelada <b className="font-mono">{formatarTempo(c.indireto_cancelada)}</b></>}
-          {c.indireto_esquecida > 0 && <> · tarefa esquecida aberta <b className="font-mono">{formatarTempo(c.indireto_esquecida)}</b></>}
-        </span>
+      <div className="px-4 py-3 border-b border-border">
+        <h3 className="text-heading-sm text-foreground">De onde veio o tempo indireto</h3>
+        <p className="mt-0.5 text-body-sm text-muted-foreground tabular-nums">
+          Total <b className="font-medium text-foreground">{formatarTempo(c.tempo_indireto)}</b>
+          {c.indireto_apontado > 0 && <> · atividade apontada <b className="font-medium">{formatarTempo(c.indireto_apontado)}</b></>}
+          {c.indireto_cancelada > 0 && <> · tarefa cancelada <b className="font-medium">{formatarTempo(c.indireto_cancelada)}</b></>}
+          {c.indireto_esquecida > 0 && <> · tarefa esquecida aberta <b className="font-medium">{formatarTempo(c.indireto_esquecida)}</b></>}
+        </p>
       </div>
-      <p className="px-4 pt-2 text-[11px] text-muted-foreground">
+      <p className="px-4 pt-2 text-caption text-muted-foreground">
         Cada trecho só conta a parte que não coincide com tarefas nem com outro trecho já contado (prioridade: apontada, cancelada, esquecida).
         Sair da etapa ou ter a tarefa devolvida não gera indireto; o tempo de deslocamento entre tarefas aparece em "Entre tarefas".
       </p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs mt-2">
-          <thead>
-            <tr className="bg-muted/50 text-muted-foreground uppercase tracking-wider">
-              <th className="px-3 py-2 text-left font-medium">Tipo</th>
-              <th className="px-3 py-2 text-left font-medium">O quê</th>
-              <th className="px-3 py-2 text-left font-medium">Trecho</th>
-              <th className="px-3 py-2 text-right font-medium">Duração</th>
-              <th className="px-3 py-2 text-right font-medium" title="Parte do trecho que entrou no tempo indireto">Contou</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dados.linhas.map((l, i) => {
-              const r = ROTULO_INDIRETO[l.tipo] ?? { nome: l.tipo, cor: "text-muted-foreground border-border" };
-              return (
-                <tr key={`${l.tipo}-${l.inicio_local}-${i}`} className="border-b border-border">
-                  <td className="px-3 py-2"><span className={`inline-flex px-2 py-0.5 rounded border text-[10px] font-medium ${r.cor}`}>{r.nome}</span></td>
-                  <td className="px-3 py-2 text-foreground">{l.descricao}{l.detalhe && <span className="text-muted-foreground"> · {l.detalhe}</span>}</td>
-                  <td className="px-3 py-2 font-mono text-muted-foreground whitespace-nowrap">{formatarLocalCurto(l.inicio_local)} → {formatarLocalCurto(l.fim_local).slice(-5)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{formatSegundos(l.duracao_seg)}</td>
-                  <td className={`px-3 py-2 text-right font-mono ${l.considerado_seg < l.duracao_seg ? "text-muted-foreground" : "text-foreground"}`}>{formatSegundos(l.considerado_seg)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {compacto ? (
+        <div className="space-y-2 p-3" data-testid="indireto-cartoes">
+          {dados.linhas.map((l, i) => {
+            const r = rotulo(l.tipo);
+            return (
+              <article key={`${l.tipo}-${l.inicio_local}-${i}`} className="rounded-lg border border-border bg-card p-3 space-y-2" aria-label={`${r.nome}: ${l.descricao}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <StatusPill tone={r.tom} dot={false}>{r.nome}</StatusPill>
+                  <span className="min-w-0 truncate text-right font-mono text-caption text-muted-foreground">
+                    {formatarLocalCurto(l.inicio_local)} → {formatarLocalCurto(l.fim_local).slice(-5)}
+                  </span>
+                </div>
+                <p className="line-clamp-2 text-body-sm text-foreground">{l.descricao}{l.detalhe && <span className="text-muted-foreground"> · {l.detalhe}</span>}</p>
+                <dl className="grid grid-cols-3 gap-2">
+                  <Metrica label="Duração" valor={formatSegundos(l.duracao_seg)} />
+                  <Metrica label="Contou" valor={formatSegundos(l.considerado_seg)} title="Parte do trecho que entrou no tempo indireto" />
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-body-sm mt-2">
+            <thead>
+              <tr className="bg-muted/50 text-caption text-muted-foreground">
+                <th className="px-3 py-2 text-left font-medium">Tipo</th>
+                <th className="px-3 py-2 text-left font-medium">O quê</th>
+                <th className="px-3 py-2 text-left font-medium">Trecho</th>
+                <th className="px-3 py-2 text-right font-medium">Duração</th>
+                <th className="px-3 py-2 text-right font-medium" title="Parte do trecho que entrou no tempo indireto">Contou</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.linhas.map((l, i) => {
+                const r = rotulo(l.tipo);
+                return (
+                  <tr key={`${l.tipo}-${l.inicio_local}-${i}`} className="border-b border-border">
+                    <td className="px-3 py-2"><StatusPill tone={r.tom} dot={false}>{r.nome}</StatusPill></td>
+                    <td className="px-3 py-2 text-foreground">{l.descricao}{l.detalhe && <span className="text-muted-foreground"> · {l.detalhe}</span>}</td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground whitespace-nowrap">{formatarLocalCurto(l.inicio_local)} → {formatarLocalCurto(l.fim_local).slice(-5)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatSegundos(l.duracao_seg)}</td>
+                    <td className={cn("px-3 py-2 text-right tabular-nums", l.considerado_seg < l.duracao_seg ? "text-muted-foreground" : "text-foreground")}>{formatSegundos(l.considerado_seg)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

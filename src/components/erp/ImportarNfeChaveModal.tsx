@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { PAINEL_CELULAR } from "@/components/ds";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -255,7 +257,7 @@ export function ImportarNfeChaveModal({ isOpen, onClose, onSuccess }: Props) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={cn("max-w-md", PAINEL_CELULAR)}>
         {usaFluxo ? (
           <ImportarViaFluxoConteudo
             fluxo={fluxo}

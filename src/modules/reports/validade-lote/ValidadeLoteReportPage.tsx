@@ -4,7 +4,7 @@ import { ReportHeader } from "../components/ReportHeader";
 import { ReportTable, type ReportColumn } from "../components/ReportTable";
 import { colDescricaoProduto, exportColDescricao } from "../components/reportColumns";
 import {
-  fetchValidadeLotePage, fetchValidadeLoteAll, VALIDADE_LOTE_PAGE_SIZE,
+  fetchValidadeLotePage, fetchValidadeLoteAll, VALIDADE_LOTE_PAGE_SIZE, descreverDiasParaVencer,
   type ValidadeLoteFilter, type ValidadeLoteRow, type ValidadeLoteResumo,
   type Criticidade, type OrdemValidade,
 } from "./validadeLote.service";
@@ -16,11 +16,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { StatusPill, type Tone } from "@/components/ds";
 import { formatDate, nowDisplay } from "@/utils/dateTime";
 import { exportToExcel, exportToPdf, fmtDateBR, fmtNumberBR, type ExportColumn } from "../utils/exporters";
 
 const CRITICIDADE_LABEL: Record<Criticidade, string> = {
   VENCIDO: "Vencido", CRITICO: "Crítico", ATENCAO: "Atenção", OK: "OK",
+};
+
+const CRITICIDADE_TOM: Record<Criticidade, Tone> = {
+  VENCIDO: "danger", CRITICO: "danger", ATENCAO: "warning", OK: "neutral",
 };
 
 const DIAS_CRITICO_PADRAO = "30";
@@ -143,6 +148,8 @@ export function ValidadeLoteReportPage() {
       setAppliedFilters(filters);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     }
   };
 
@@ -205,6 +212,59 @@ export function ValidadeLoteReportPage() {
     { key: "codigo_hu", label: "HU", width: "110px", render: (v) => v || <span className="text-muted-foreground">—</span> },
     { key: "criticidade", label: "Status", align: "center", width: "90px", render: (v) => criticidadeBadge(v) },
   ];
+
+  // Celular (< 768 px): um cartão por lote/posição no lugar da linha de 12 colunas
+  const corDias = (c: Criticidade) =>
+    c === "VENCIDO" || c === "CRITICO" ? "text-danger" : c === "ATENCAO" ? "text-warning" : undefined;
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as ValidadeLoteRow;
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const dias = descreverDiasParaVencer(r.dias_para_vencer);
+    const tipo = r.tipo_endereco === "PICKING" ? "Picking" : r.tipo_endereco === "PULMAO" ? "Pulmão" : r.tipo_endereco;
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku}, lote ${r.lote || "sem lote"}, ${CRITICIDADE_LABEL[r.criticidade]}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+            {r.lote && <span className="truncate text-caption text-muted-foreground">Lote {r.lote}</span>}
+          </div>
+          <StatusPill tone={CRITICIDADE_TOM[r.criticidade]}>{CRITICIDADE_LABEL[r.criticidade]}</StatusPill>
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Validade", formatDate(r.data_validade), r.criticidade === "VENCIDO" ? "text-danger" : undefined)}
+          {metrica(dias.rotulo, dias.valor, corDias(r.criticidade))}
+          {metrica("Saldo", fmtNum(r.saldo))}
+        </dl>
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {[
+            r.data_fabricacao ? `Fab. ${formatDate(r.data_fabricacao)}` : null,
+            r.codigo_endereco ? <span key="end" className="font-mono">{r.codigo_endereco}</span> : null,
+            tipo || null,
+            r.codigo_hu ? <span key="hu" className="font-mono">HU {r.codigo_hu}</span> : null,
+            Number(r.saldo_bloqueado) > 0 ? (
+              <span key="bloq" className="font-medium text-danger">Bloqueado {fmtNum(r.saldo_bloqueado)}</span>
+            ) : null,
+          ]
+            .filter(Boolean)
+            .map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+        </p>
+      </article>
+    );
+  };
 
   const totalRegistros = resumo?.total_registros ?? 0;
   const totalPaginas = Math.max(1, Math.ceil(totalRegistros / VALIDADE_LOTE_PAGE_SIZE));
@@ -284,7 +344,7 @@ export function ValidadeLoteReportPage() {
   ] : [];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Validade & Lote (FEFO/FIFO)"
         subtitle="Saldos por lote ordenados por validade — destaque para itens críticos"
@@ -417,20 +477,22 @@ export function ValidadeLoteReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={170} />
+      )}
 
       {generated && totalRegistros > VALIDADE_LOTE_PAGE_SIZE && appliedFilters && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * VALIDADE_LOTE_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
             {Math.min((page + 1) * VALIDADE_LOTE_PAGE_SIZE, totalRegistros).toLocaleString("pt-BR")} de {totalRegistros.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0}
             onClick={() => loadPage(appliedFilters, page - 1)}>
             <ChevronLeft size={14} />
           </Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas}
             onClick={() => loadPage(appliedFilters, page + 1)}>
             <ChevronRight size={14} />
           </Button>

@@ -4,8 +4,7 @@ import { useTenant } from "@/contexts/TenantContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
-  Activity, Trophy, Clock, Table as TableIcon, BarChart3, Loader2, FileSpreadsheet, FileText,
-  ChevronUp, ChevronDown, ChevronsUpDown, AlertTriangle, Info, ShieldCheck, User, Users,
+  Loader2, FileSpreadsheet, FileText, ChevronUp, ChevronDown, ChevronsUpDown, AlertTriangle, Info, User,
 } from "lucide-react";
 import { format, parseISO, startOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -23,26 +22,28 @@ import {
 import { TermoAjuda, definicaoTermo, GLOSSARIO, type TermoLms } from "@/modules/lms/glossario";
 import { TrocasDonoPanel } from "./TrocasDonoPanel";
 import {
-  FAIXAS_PADRAO, LIMITE_AUDITAR_SET, classeFaixa, corFaixa, nomeFaixa, dominioEixo,
-  janelaPaginas, qualidadePct, tipoDominante, composicaoHoras, divisaoTempo, textoCalculadoEm, formatarPct, formatarTempo, type FaixasArmazem,
+  FAIXAS_PADRAO, LIMITE_AUDITAR_SET, classeFaixa, corFaixa, nomeFaixa, dominioEixo, tomMeta,
+  qualidadePct, tipoDominante, composicaoHoras, divisaoTempo, textoCalculadoEm, formatarPct, formatarTempo, type FaixasArmazem,
 } from "./produtividadeCalculo";
 import { QualidadeDadoPanel } from "./QualidadeDadoPanel";
 import { PALETA, intervalos } from "@/modules/lms/faixas";
 import { textoSemScore } from "@/modules/lms/score/score.service";
-import {
-  Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious,
-} from "@/components/ui/pagination";
+import { Metrica, OrdenacaoCartoes, PaginacaoLista, RodapeCartao } from "./ListaControles";
+import { EmptyState, KpiCard, PageHeader, SectionCard, StatusPill, chartAxis, chartColor, chartTooltip, toneColor } from "@/components/ds";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 
 interface Props {
   onNavigate: (path: string) => void;
 }
 
-const GRID_STROKE = "hsl(222 35% 18%)";
-const AXIS_FILL = "#8b8fa3";
-const COR_DIRETO = "#3b82f6";
-const COR_INDIRETO = "#a855f7";
-const COR_OCIOSO = "#6b7280";
-const COR_ENTRE = "#14b8a6";
+// Composição do tempo: séries na ordem do tema dos gráficos; ocioso no tom neutro
+const COR_DIRETO = chartColor(1);
+const COR_INDIRETO = chartColor(4);
+const COR_ENTRE = chartColor(2);
+const COR_OCIOSO = toneColor.neutral;
 const PAGE_SIZE = 20;
 
 const hoje = () => dataLocalISO();
@@ -66,6 +67,7 @@ const ROTULO_RANKING: Record<MetricaRanking, string> = { score: "Score", eficien
 
 export function ProdutividadeDashboardPage({ onNavigate }: Props) {
   const { tenantId, empresaId, empresaVersion, armazemId: armazemTenant } = useTenant();
+  const isMobile = useIsMobile();
 
   const [dataInicio, setDataInicio] = useState<string>(diasAtras(7));
   const [dataFim, setDataFim] = useState<string>(hoje());
@@ -256,29 +258,44 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
 
   const estimado = total?.origem === "ESTIMADO";
   const semDados = carregado && !loading && linhasDia.length === 0;
+  const larguraNome = isMobile ? 100 : 130;
+  const tickNome = { fontSize: 12, fill: "hsl(var(--foreground))" };
+  const rotuloBarra = { fill: "hsl(var(--foreground))", fontSize: 12 };
+
+  const ordenarCartoes = (k: SortKey) => {
+    setSortKey(k);
+    setSortDir(k === "nome" || k === "data" ? "asc" : "desc");
+    setPage(1);
+  };
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-          <Activity size={20} className="text-primary" />
-        </div>
-        <div>
-          <h1 className="text-lg font-bold text-foreground">Produtividade Operacional</h1>
-          <p className="text-xs text-muted-foreground">Quanto do tempo disponível virou trabalho, e em que ritmo frente ao tempo padrão</p>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        className="mb-0"
+        title="Produtividade operacional"
+        description="Quanto do tempo disponível virou trabalho, e em que ritmo frente ao tempo padrão"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={exportarExcel} disabled={!linhasDia.length}>
+              <FileSpreadsheet aria-hidden="true" />Excel
+            </Button>
+            <Button variant="outline" size="sm" onClick={exportarPDF} disabled={!linhasDia.length}>
+              <FileText aria-hidden="true" />PDF
+            </Button>
+          </>
+        }
+      />
 
       {/* Filtros */}
       <div className="rounded-lg border border-border bg-card p-3 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <Field label="Período início" htmlFor="prod-ini">
             <input id="prod-ini" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className={inputCls} />
           </Field>
           <Field label="Período fim" htmlFor="prod-fim">
             <input id="prod-fim" type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Armazém" htmlFor="prod-arm">
+          <Field label="Armazém" htmlFor="prod-arm" className="col-span-2 md:col-span-1">
             <select id="prod-arm" value={armazemId} onChange={(e) => setArmazemId(e.target.value)} className={inputCls}>
               <option value="">Todos</option>
               {armazens.map((a) => <option key={a.id} value={a.id}>{a.descricao}</option>)}
@@ -297,22 +314,19 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
                 .map((t) => <option key={t.id} value={t.id}>{t.descricao}</option>)}
             </select>
           </Field>
-          <div className="flex items-end gap-2">
-            <button onClick={() => buscar()} disabled={loading}
-              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60 flex items-center gap-2">
-              {loading && <Loader2 size={14} className="animate-spin" />}Filtrar
-            </button>
-            <IconBtn onClick={exportarExcel} disabled={!linhasDia.length} label="Exportar Excel"><FileSpreadsheet size={15} className="text-green-400" /></IconBtn>
-            <IconBtn onClick={exportarPDF} disabled={!linhasDia.length} label="Exportar PDF"><FileText size={15} className="text-red-400" /></IconBtn>
+          <div className="col-span-2 flex items-end md:col-span-1">
+            <Button size="sm" className="w-full md:w-auto" onClick={() => buscar()} disabled={loading}>
+              {loading && <Loader2 className="animate-spin" aria-hidden="true" />}Filtrar
+            </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <PresetBtn onClick={() => aplicarPreset("hoje")}>Hoje</PresetBtn>
-          <PresetBtn onClick={() => aplicarPreset("7")}>Últimos 7 dias</PresetBtn>
-          <PresetBtn onClick={() => aplicarPreset("15")}>Últimos 15 dias</PresetBtn>
-          <PresetBtn onClick={() => aplicarPreset("mes")}>Este mês</PresetBtn>
-          <span className="ml-auto text-xs text-muted-foreground">
-            Período: <span className="text-foreground font-medium">{dataBR(dataInicio)} – {dataBR(dataFim)}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => aplicarPreset("hoje")}>Hoje</Button>
+          <Button variant="ghost" size="sm" onClick={() => aplicarPreset("7")}>Últimos 7 dias</Button>
+          <Button variant="ghost" size="sm" onClick={() => aplicarPreset("15")}>Últimos 15 dias</Button>
+          <Button variant="ghost" size="sm" onClick={() => aplicarPreset("mes")}>Este mês</Button>
+          <span className="w-full text-caption text-muted-foreground md:ml-auto md:w-auto">
+            Período: <span className="text-foreground font-medium tabular-nums">{dataBR(dataInicio)} – {dataBR(dataFim)}</span>
           </span>
         </div>
       </div>
@@ -321,19 +335,19 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
       {carregado && total && (estimado || tiposAuditar.length > 0 || !!textoSemCaptura(captura)) && (
         <div className="space-y-2">
           {textoSemCaptura(captura) && (
-            <Aviso cor="amber" icone={<Info size={14} />}>
-              <b>Período sem captura de tempo.</b> {textoSemCaptura(captura)}
+            <Aviso tom="warning">
+              <b className="font-medium">Período sem captura de tempo.</b> {textoSemCaptura(captura)}
             </Aviso>
           )}
           {estimado && (
-            <Aviso cor="amber" icone={<Info size={14} />}>
-              <b>Números estimados.</b> Só {formatarPct(total.pct_inicio_real)} das execuções do período têm início real
+            <Aviso tom="warning">
+              <b className="font-medium">Números estimados.</b> Só {formatarPct(total.pct_inicio_real)} das execuções do período têm início real
               registrado no coletor (meta: 95%). Até lá, parte do tempo direto vem do intervalo entre bipes.
             </Aviso>
           )}
           {tiposAuditar.length > 0 && (
-            <Aviso cor="red" icone={<AlertTriangle size={14} />}>
-              <b>Tempo padrão a revisar.</b> Performance acima de {LIMITE_AUDITAR_SET}% em{" "}
+            <Aviso tom="danger">
+              <b className="font-medium">Tempo padrão a revisar.</b> Performance acima de {LIMITE_AUDITAR_SET}% em{" "}
               {tiposAuditar.map((t) => `${t.codigo} (${formatarPct(t.performance_pct, 0)})`).join(", ")}.
               Isso costuma indicar SET subestimado no cadastro do tipo de tarefa, não ritmo excepcional.
             </Aviso>
@@ -342,69 +356,66 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
       )}
 
       {/* KPIs */}
-      {loading && !carregado ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          {Array.from({ length: 7 }).map((_, i) => <div key={i} className="animate-pulse bg-muted rounded-lg h-24" />)}
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          {/* Fase 10.20 (P20): o score é das metas; não usa as faixas de performance */}
-          <Kpi label="Score das metas" value={formatarPct(total?.score_medio)} termo="score"
-            sub={total ? `média de ${total.operadores_com_score ?? 0} de ${porOperador.length} operador(es) com metas` : undefined} />
-          <Kpi label="Utilização" value={formatarPct(total?.utilizacao_pct)} termo="utilizacao"
-            sub={total ? `${formatarTempo(total.tempo_direto)} de ${formatarTempo(total.tempo_disponivel)}` : undefined} />
-          <Kpi label="Performance" value={formatarPct(total?.performance_pct)} colorClass={classeFaixa(total?.performance_pct, faixas)}
-            termo="performance" sub={nomeFaixa(total?.performance_pct, faixas) ? `Faixa: ${nomeFaixa(total?.performance_pct, faixas)}` : undefined} />
-          <Kpi label="Eficiência" value={formatarPct(total?.eficiencia_pct)} colorClass={classeFaixa(total?.eficiencia_pct, faixas)}
-            termo="eficiencia" sub={`Meta ${faixas.bom}%`} />
-          <Kpi label="Tarefas" value={numero(total?.tarefas || 0)}
-            sub={total?.canceladas ? `${numero(total.canceladas)} canceladas` : "Nenhuma cancelada"} />
-          <Kpi label={dominante ? `UPH · ${dominante.codigo}` : "UPH"}
-            value={dominante?.uph != null ? dominante.uph.toFixed(1).replace(".", ",") : "—"}
-            termo="uph"
-            sub={dominante ? "un/h direta" : undefined} />
-          <Kpi label="Qualidade" value={formatarPct(qualidadeKpi)} dica="Tarefas concluídas sem ocorrência registrada"
-            sub={total?.cortes ? `${numero(total.cortes)} cortes` : "Sem cortes"} />
-        </div>
-      )}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        {/* Fase 10.20 (P20): o score é das metas; não usa as faixas de performance */}
+        <KpiCard loading={loading && !carregado} label="Score das metas" value={formatarPct(total?.score_medio)}
+          help={<TermoAjuda termo="score" />}
+          context={total ? `média de ${total.operadores_com_score ?? 0} de ${porOperador.length} operador(es) com metas` : undefined} />
+        <KpiCard loading={loading && !carregado} label="Utilização" value={formatarPct(total?.utilizacao_pct)}
+          help={<TermoAjuda termo="utilizacao" />}
+          context={total ? `${formatarTempo(total.tempo_direto)} de ${formatarTempo(total.tempo_disponivel)}` : undefined} />
+        <KpiCard loading={loading && !carregado} label="Performance" value={formatarPct(total?.performance_pct)}
+          tone={tomMeta(total?.performance_pct, faixas)} help={<TermoAjuda termo="performance" />}
+          context={nomeFaixa(total?.performance_pct, faixas) ? `Faixa: ${nomeFaixa(total?.performance_pct, faixas)}` : undefined} />
+        <KpiCard loading={loading && !carregado} label="Eficiência" value={formatarPct(total?.eficiencia_pct)}
+          tone={tomMeta(total?.eficiencia_pct, faixas)} help={<TermoAjuda termo="eficiencia" />}
+          context={`Meta ${faixas.bom}%`} />
+        <KpiCard loading={loading && !carregado} label="Tarefas" value={numero(total?.tarefas || 0)}
+          context={total?.canceladas ? `${numero(total.canceladas)} canceladas` : "Nenhuma cancelada"} />
+        <KpiCard loading={loading && !carregado} label={dominante ? `UPH · ${dominante.codigo}` : "UPH"}
+          value={dominante?.uph != null ? dominante.uph.toFixed(1).replace(".", ",") : "—"}
+          help={<TermoAjuda termo="uph" />}
+          context={dominante ? "un/h direta" : undefined} />
+        <KpiCard className="col-span-2 md:col-span-1" loading={loading && !carregado} label="Qualidade" value={formatarPct(qualidadeKpi)}
+          hint="Tarefas concluídas sem ocorrência registrada"
+          context={total?.cortes ? `${numero(total.cortes)} cortes` : "Sem cortes"} />
+      </div>
 
       {/* Gráficos */}
       {!semDados && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-lg border border-border bg-card p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Trophy size={16} className="text-yellow-400" />
-              <h3 className="text-sm font-semibold text-foreground">Ranking por {ROTULO_RANKING[metricaRanking].toLowerCase()}</h3>
-              <div className="ml-auto inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Métrica do ranking">
-                {(["score", "eficiencia_pct", "performance_pct"] as MetricaRanking[]).map((m) => (
-                  <button key={m} onClick={() => setMetricaRanking(m)} aria-pressed={metricaRanking === m}
-                    className={`h-7 px-2.5 rounded text-xs ${metricaRanking === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                    {ROTULO_RANKING[m]}
-                  </button>
-                ))}
-              </div>
+          <SectionCard title={`Ranking por ${ROTULO_RANKING[metricaRanking].toLowerCase()}`}>
+            <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="Métrica do ranking">
+              {(["score", "eficiencia_pct", "performance_pct"] as MetricaRanking[]).map((m) => (
+                <Button key={m} size="sm" variant={metricaRanking === m ? "secondary" : "ghost"}
+                  onClick={() => setMetricaRanking(m)} aria-pressed={metricaRanking === m}>
+                  {ROTULO_RANKING[m]}
+                </Button>
+              ))}
             </div>
-            {ranking.length === 0 ? <EmptyMini>{metricaRanking === "score" ? "Nenhum operador com score no período (sem metas ou sem amostra)" : "Nenhum operador com tempo direto no período"}</EmptyMini> : (
+            {ranking.length === 0 ? <EmptyState className="h-60" title={metricaRanking === "score" ? "Nenhum operador com score no período" : "Nenhum operador com tempo direto no período"}
+              description={metricaRanking === "score" ? "O score aparece para quem tem metas e amostra suficiente." : undefined} /> : (
               <ResponsiveContainer width="100%" height={Math.max(240, ranking.length * 30 + 50)}>
-                <BarChart data={ranking} layout="vertical" margin={{ top: 4, right: 44, left: 8, bottom: 4 }}>
-                  <CartesianGrid stroke={GRID_STROKE} strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" domain={dominioRanking} tick={{ fontSize: 11, fill: AXIS_FILL }} tickFormatter={(v) => `${v}%`} />
-                  <YAxis type="category" dataKey="nome" width={130} tick={{ fontSize: 12, fill: "#e5e7eb" }} />
-                  <ReferenceLine x={faixas.bom} stroke="#e5e7eb" strokeDasharray="4 3"
-                    label={{ value: `Meta ${faixas.bom}%`, position: "top", fill: AXIS_FILL, fontSize: 10 }} />
-                  <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={(p: any) => {
+                <BarChart data={ranking} layout="vertical" margin={{ top: 4, right: 48, left: 0, bottom: 4 }}>
+                  <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" domain={dominioRanking} {...chartAxis} tickFormatter={(v) => `${v}%`} />
+                  <YAxis type="category" dataKey="nome" width={larguraNome} tick={tickNome} axisLine={false} tickLine={false}
+                    tickFormatter={(n: string) => abreviarNome(n, isMobile)} />
+                  <ReferenceLine x={faixas.bom} stroke="hsl(var(--muted-foreground))" strokeDasharray="4 3"
+                    label={{ value: `Meta ${faixas.bom}%`, position: "top", fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
+                  <Tooltip cursor={chartTooltip.cursor} content={(p: any) => {
                     const it = p?.payload?.[0]?.payload;
                     if (!it) return null;
                     return (
-                      <div className="rounded-md border border-border bg-card p-2 text-xs space-y-0.5">
-                        <div className="font-semibold text-foreground">{it.nome}</div>
-                        {it.score != null && <div>Score: <span className="font-mono">{formatarPct(it.score)}</span> ({it.contadas} de {it.metas} metas)</div>}
-                        <div>Eficiência: <span className="font-mono">{formatarPct(it.eficiencia)}</span></div>
-                        <div>Performance: <span className="font-mono">{formatarPct(it.performance)}</span></div>
-                        <div>Utilização: <span className="font-mono">{formatarPct(it.utilizacao)}</span></div>
-                        <div>Tarefas: <span className="font-mono">{it.tarefas}</span></div>
-                        {!it.amostra && <div className="text-amber-400">Amostra pequena (menos de 8 h diretas)</div>}
-                        {it.origem === "ESTIMADO" && <div className="text-amber-400">Estimado</div>}
+                      <div className="rounded-md border border-border bg-popover p-2 text-caption text-popover-foreground shadow-overlay space-y-0.5">
+                        <div className="font-medium text-foreground">{it.nome}</div>
+                        {it.score != null && <div>Score: <span className="tabular-nums">{formatarPct(it.score)}</span> ({it.contadas} de {it.metas} metas)</div>}
+                        <div>Eficiência: <span className="tabular-nums">{formatarPct(it.eficiencia)}</span></div>
+                        <div>Performance: <span className="tabular-nums">{formatarPct(it.performance)}</span></div>
+                        <div>Utilização: <span className="tabular-nums">{formatarPct(it.utilizacao)}</span></div>
+                        <div>Tarefas: <span className="tabular-nums">{it.tarefas}</span></div>
+                        {!it.amostra && <div className="text-warning">Amostra pequena (menos de 8 h diretas)</div>}
+                        {it.origem === "ESTIMADO" && <div className="text-warning">Estimado</div>}
                       </div>
                     );
                   }} />
@@ -413,97 +424,101 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
                     {ranking.map((r) => (
                       <Cell key={r.usuario_id ?? r.nome} fill={corFaixa(r.valor, faixas)} fillOpacity={r.amostra ? 1 : 0.5} />
                     ))}
-                    <LabelList dataKey="valor" position="right" formatter={(v: number) => formatarPct(v)} style={{ fill: "#e5e7eb", fontSize: 11 }} />
+                    <LabelList dataKey="valor" position="right" formatter={(v: number) => formatarPct(v)} style={rotuloBarra} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
             )}
             <LegendaFaixas faixas={faixas} />
             {metricaRanking === "score" && semScore > 0 && (
-              <p className="mt-1 text-[11px] text-muted-foreground">{semScore} operador(es) sem score no período (sem metas ou sem amostra) ficam fora deste ranking.</p>
+              <p className="mt-1 text-caption text-muted-foreground">{semScore} operador(es) sem score no período (sem metas ou sem amostra) ficam fora deste ranking.</p>
             )}
-          </div>
+          </SectionCard>
 
-          <div className="rounded-lg border border-border bg-card p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Clock size={16} className="text-primary" />
-              <h3 className="text-sm font-semibold text-foreground">Composição do tempo disponível</h3>
-              <span className="ml-auto text-[11px] text-muted-foreground">horas · direto + indireto + entre tarefas + ocioso = disponível</span>
-            </div>
-            {composicao.length === 0 ? <EmptyMini>Nenhum tempo disponível no período</EmptyMini> : (
+          <SectionCard title="Composição do tempo disponível"
+            description="Horas · direto + indireto + entre tarefas + ocioso = disponível">
+            {composicao.length === 0 ? <EmptyState className="h-60" title="Nenhum tempo disponível no período" /> : (
               <ResponsiveContainer width="100%" height={Math.max(240, composicao.length * 30 + 60)}>
-                <BarChart data={composicao} layout="vertical" margin={{ top: 4, right: 44, left: 8, bottom: 4 }}>
-                  <CartesianGrid stroke={GRID_STROKE} strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: AXIS_FILL }} tickFormatter={(v) => `${v}h`} />
-                  <YAxis type="category" dataKey="nome" width={130} tick={{ fontSize: 12, fill: "#e5e7eb" }} />
-                  <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={(p: any) => {
+                <BarChart data={composicao} layout="vertical" margin={{ top: 4, right: 48, left: 0, bottom: 4 }}>
+                  <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" {...chartAxis} tickFormatter={(v) => `${v}h`} />
+                  <YAxis type="category" dataKey="nome" width={larguraNome} tick={tickNome} axisLine={false} tickLine={false}
+                    tickFormatter={(n: string) => abreviarNome(n, isMobile)} />
+                  <Tooltip cursor={chartTooltip.cursor} content={(p: any) => {
                     const it = p?.payload?.[0]?.payload;
                     if (!it) return null;
                     return (
-                      <div className="rounded-md border border-border bg-card p-2 text-xs space-y-0.5">
-                        <div className="font-semibold text-foreground">{it.nome}</div>
-                        <div>Disponível: <span className="font-mono">{formatarTempo(it.disponivel * 3600)}</span></div>
-                        <div style={{ color: COR_DIRETO }}>Direto: <span className="font-mono">{formatarTempo(it.direto * 3600)}</span></div>
-                        <div style={{ color: COR_INDIRETO }}>Indireto: <span className="font-mono">{formatarTempo(it.indireto * 3600)}</span></div>
+                      <div className="rounded-md border border-border bg-popover p-2 text-caption text-popover-foreground shadow-overlay space-y-0.5">
+                        <div className="font-medium text-foreground">{it.nome}</div>
+                        <div>Disponível: <span className="tabular-nums">{formatarTempo(it.disponivel * 3600)}</span></div>
+                        <ItemCor cor={COR_DIRETO}>Direto: <span className="tabular-nums">{formatarTempo(it.direto * 3600)}</span></ItemCor>
+                        <ItemCor cor={COR_INDIRETO}>Indireto: <span className="tabular-nums">{formatarTempo(it.indireto * 3600)}</span></ItemCor>
                         {it.indireto > 0 && (
-                          <div className="pl-3 text-[11px] text-muted-foreground space-y-0.5">
-                            {it.indireto_apontado > 0 && <div>Atividade apontada: <span className="font-mono">{formatarTempo(it.indireto_apontado * 3600)}</span></div>}
-                            {it.indireto_cancelada > 0 && <div>Tarefa cancelada: <span className="font-mono">{formatarTempo(it.indireto_cancelada * 3600)}</span></div>}
-                            {it.indireto_esquecida > 0 && <div>Tarefa esquecida aberta: <span className="font-mono">{formatarTempo(it.indireto_esquecida * 3600)}</span></div>}
+                          <div className="pl-4 text-muted-foreground space-y-0.5">
+                            {it.indireto_apontado > 0 && <div>Atividade apontada: <span className="tabular-nums">{formatarTempo(it.indireto_apontado * 3600)}</span></div>}
+                            {it.indireto_cancelada > 0 && <div>Tarefa cancelada: <span className="tabular-nums">{formatarTempo(it.indireto_cancelada * 3600)}</span></div>}
+                            {it.indireto_esquecida > 0 && <div>Tarefa esquecida aberta: <span className="tabular-nums">{formatarTempo(it.indireto_esquecida * 3600)}</span></div>}
                           </div>
                         )}
-                        <div style={{ color: COR_ENTRE }}>Entre tarefas: <span className="font-mono">{formatarTempo(it.entre * 3600)}</span></div>
-                        <div className="text-muted-foreground">Ocioso: <span className="font-mono">{formatarTempo(it.ocioso * 3600)}</span></div>
-                        <div>Utilização: <span className="font-mono">{formatarPct(it.utilizacao)}</span></div>
+                        <ItemCor cor={COR_ENTRE}>Entre tarefas: <span className="tabular-nums">{formatarTempo(it.entre * 3600)}</span></ItemCor>
+                        <ItemCor cor={COR_OCIOSO}>Ocioso: <span className="tabular-nums">{formatarTempo(it.ocioso * 3600)}</span></ItemCor>
+                        <div>Utilização: <span className="tabular-nums">{formatarPct(it.utilizacao)}</span></div>
                       </div>
                     );
                   }} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="direto" name="Direto" stackId="t" fill={COR_DIRETO} />
                   <Bar dataKey="indireto" name="Indireto" stackId="t" fill={COR_INDIRETO} />
                   <Bar dataKey="entre" name="Entre tarefas" stackId="t" fill={COR_ENTRE} />
                   <Bar dataKey="ocioso" name="Ocioso" stackId="t" fill={COR_OCIOSO} radius={[0, 4, 4, 0]}>
-                    <LabelList dataKey="utilizacao" position="right" formatter={(v: number) => formatarPct(v, 0)} style={{ fill: "#e5e7eb", fontSize: 11 }} />
+                    <LabelList dataKey="utilizacao" position="right" formatter={(v: number) => formatarPct(v, 0)} style={rotuloBarra} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
             )}
             <LegendaComposicao />
-          </div>
+          </SectionCard>
         </div>
       )}
 
-      {/* Tabela operador × dia */}
-      <div className="rounded-lg border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
-          <TableIcon size={16} className="text-primary" />
-          <h3 className="text-sm font-semibold text-foreground">Operador por dia</h3>
-          <span className="text-xs text-muted-foreground ml-auto">
+      {/* Operador × dia: tabela no desktop, cartões no celular */}
+      <SectionCard flush title="Operador por dia"
+        description={
+          <>
             {textoCalculadoEm(total?.calculado_em) && (
               <span title="Os números vêm da consolidação, que roda a cada 15 minutos. Tarefas concluídas depois desse horário entram no próximo cálculo.">
                 {textoCalculadoEm(total?.calculado_em)} (atualiza a cada 15 min) ·{" "}
               </span>
             )}
-            {linhasDia.length} registros · clique na linha para ver as tarefas do dia
-          </span>
-        </div>
+            {linhasDia.length} registros · {isMobile ? "toque em Tarefas do dia para ver o detalhe" : "clique na linha para ver as tarefas do dia"}
+          </>
+        }>
         {loading && !carregado ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3">
-            <Loader2 size={32} className="animate-spin text-blue-400" />
-            <span className="text-sm text-muted-foreground">Carregando dados...</span>
+          <div className="space-y-2 p-4" aria-busy="true" aria-label="Carregando dados">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className={isMobile ? "h-32 w-full" : "h-9 w-full"} />)}
           </div>
         ) : linhasDia.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <BarChart3 size={48} className="text-muted-foreground" />
-            <div className="text-sm font-medium text-foreground">Nenhum dado de produtividade no período</div>
-            <div className="text-xs text-muted-foreground">Ajuste o período ou os filtros. A consolidação roda a cada 15 minutos.</div>
+          <EmptyState title="Nenhum dado de produtividade no período"
+            description="Ajuste o período ou os filtros. A consolidação roda a cada 15 minutos." />
+        ) : isMobile ? (
+          <div className="space-y-2 p-3">
+            <OrdenacaoCartoes opcoes={OPCOES_ORDENACAO} valor={sortKey} direcao={sortDir}
+              onValor={ordenarCartoes} onDirecao={(d) => { setSortDir(d); setPage(1); }} />
+            <div className="space-y-2" data-testid="produtividade-cartoes">
+              {pageRows.map((r) => (
+                <CartaoOperadorDia key={r.chave} linha={r} faixas={faixas}
+                  onTarefas={() => abrirDia(r)} onPeriodo={() => abrirOperador(r.usuario_id)} />
+              ))}
+            </div>
+            <PaginacaoLista compacta pagina={page} total={totalPages} onPagina={setPage} />
+            {total && <CartaoTotal total={total} faixas={faixas} />}
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider">
+                  <tr className="bg-muted/50 text-caption text-muted-foreground">
                     <Th k="data" s={sortKey} d={sortDir} on={toggleSort}>Data</Th>
                     <Th k="nome" s={sortKey} d={sortDir} on={toggleSort}>Operador</Th>
                     <Th k="tarefas" s={sortKey} d={sortDir} on={toggleSort} align="center">Tarefas</Th>
@@ -517,60 +532,60 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
                     <Th k="utilizacao_pct" s={sortKey} d={sortDir} on={toggleSort} align="center" title={definicaoTermo("utilizacao")}>Utilização</Th>
                     <Th k="performance_pct" s={sortKey} d={sortDir} on={toggleSort} align="center" title={definicaoTermo("performance")}>Performance</Th>
                     <Th k="eficiencia_pct" s={sortKey} d={sortDir} on={toggleSort} align="center" title={definicaoTermo("eficiencia")}>Eficiência</Th>
-                    <Th k="score" s={sortKey} d={sortDir} on={toggleSort} align="center" title={definicaoTermo("score")}>Score das metas</Th>
-                    <th className="px-3 py-2.5 font-medium text-center">Origem</th>
-                    <th className="px-2 py-2.5" aria-label="Ações" />
+                    <Th k="score" s={sortKey} d={sortDir} on={toggleSort} align="center" title={definicaoTermo("score")}>Score</Th>
+                    <th className="px-2 py-2 font-medium text-center">Origem</th>
+                    <th className="px-2 py-2" aria-label="Ações" />
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((r) => (
-                    <tr key={r.chave} className="border-b border-border hover:bg-muted/30 transition-colors cursor-pointer"
+                    <tr key={r.chave} className="whitespace-nowrap border-b border-border hover:bg-muted/50 transition-colors cursor-pointer"
                       onClick={() => abrirDia(r)} title="Ver as tarefas deste operador neste dia">
-                      <td className="px-3 py-2.5 text-foreground whitespace-nowrap">{dataBR(r.data)}</td>
-                      <td className="px-3 py-2.5 text-foreground">{r.nome || "—"}</td>
-                      <td className="px-3 py-2.5 text-center font-mono">{r.tarefas}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${r.canceladas > 0 ? "text-red-400" : ""}`}>{r.canceladas}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{numero(r.quantidade)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">{formatarTempo(r.tempo_disponivel)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{formatarTempo(r.tempo_direto)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono" title={textoIndireto(r)}>{formatarTempo(r.tempo_indireto)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">{formatarTempo(divisaoTempo(r).entre)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground">{formatarTempo(divisaoTempo(r).parado)}</td>
-                      <td className="px-3 py-2.5 text-center font-mono">{formatarPct(r.utilizacao_pct)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${classeFaixa(r.performance_pct, faixas)}`}>{formatarPct(r.performance_pct)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${classeFaixa(r.eficiencia_pct, faixas)}`}>{formatarPct(r.eficiencia_pct)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${r.score != null ? "text-foreground" : "text-muted-foreground text-xs"}`}
+                      <td className="px-2 py-2 text-foreground whitespace-nowrap tabular-nums">{dataBR(r.data)}</td>
+                      <td className="min-w-[9rem] whitespace-normal px-2 py-2 text-foreground">{r.nome || "—"}</td>
+                      <td className="px-2 py-2 text-center tabular-nums">{r.tarefas}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", r.canceladas > 0 && "text-danger")}>{r.canceladas}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{numero(r.quantidade)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">{formatarTempo(r.tempo_disponivel)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatarTempo(r.tempo_direto)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums" title={textoIndireto(r)}>{formatarTempo(r.tempo_indireto)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">{formatarTempo(divisaoTempo(r).entre)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">{formatarTempo(divisaoTempo(r).parado)}</td>
+                      <td className="px-2 py-2 text-center tabular-nums">{formatarPct(r.utilizacao_pct)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", classeFaixa(r.performance_pct, faixas))}>{formatarPct(r.performance_pct)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", classeFaixa(r.eficiencia_pct, faixas))}>{formatarPct(r.eficiencia_pct)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", r.score != null ? "text-foreground" : "text-caption text-muted-foreground")}
                         title={r.score != null ? `${r.score_metas_contadas ?? 0} de ${r.score_metas_total ?? 0} metas contam` : undefined}>
                         {r.score != null ? formatarPct(r.score) : textoSemScore(r.score_situacao)}
                       </td>
-                      <td className="px-3 py-2.5 text-center"><OrigemBadge origem={r.origem} pct={r.pct_inicio_real} /></td>
-                      <td className="px-2 py-2.5 text-right">
-                        <button aria-label={`Ver período de ${r.nome}`} title="Ver o período deste operador"
-                          onClick={(e) => { e.stopPropagation(); abrirOperador(r.usuario_id); }}
-                          className="h-8 w-8 inline-flex items-center justify-center rounded-md hover:bg-muted/60 text-muted-foreground hover:text-foreground">
-                          <User size={14} />
-                        </button>
+                      <td className="px-2 py-2 text-center"><OrigemPill origem={r.origem} pct={r.pct_inicio_real} /></td>
+                      <td className="px-2 py-2 text-right">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground"
+                          aria-label={`Ver período de ${r.nome}`} title="Ver o período deste operador"
+                          onClick={(e) => { e.stopPropagation(); abrirOperador(r.usuario_id); }}>
+                          <User aria-hidden="true" />
+                        </Button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 {total && (
                   <tfoot>
-                    <tr className="font-bold bg-muted/30 text-foreground">
-                      <td className="px-3 py-2.5" colSpan={2} title="Totais somados; percentuais ponderados pelo tempo (não é média dos dias)">Total do período</td>
-                      <td className="px-3 py-2.5 text-center font-mono">{numero(total.tarefas)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${total.canceladas > 0 ? "text-red-400" : ""}`}>{numero(total.canceladas)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{numero(total.quantidade)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{formatarTempo(total.tempo_disponivel)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{formatarTempo(total.tempo_direto)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono" title={textoIndireto(total)}>{formatarTempo(total.tempo_indireto)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{formatarTempo(divisaoTempo(total).entre)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono">{formatarTempo(divisaoTempo(total).parado)}</td>
-                      <td className="px-3 py-2.5 text-center font-mono">{formatarPct(total.utilizacao_pct)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${classeFaixa(total.performance_pct, faixas)}`}>{formatarPct(total.performance_pct)}</td>
-                      <td className={`px-3 py-2.5 text-center font-mono ${classeFaixa(total.eficiencia_pct, faixas)}`}>{formatarPct(total.eficiencia_pct)}</td>
-                      <td className="px-3 py-2.5 text-center font-mono text-foreground" title="Média do score das metas dos operadores no período">{formatarPct(total.score_medio)}</td>
-                      <td className="px-3 py-2.5 text-center"><OrigemBadge origem={total.origem} pct={total.pct_inicio_real} /></td>
+                    <tr className="whitespace-nowrap font-semibold bg-muted/30 text-foreground">
+                      <td className="px-2 py-2" colSpan={2} title="Totais somados; percentuais ponderados pelo tempo (não é média dos dias)">Total do período</td>
+                      <td className="px-2 py-2 text-center tabular-nums">{numero(total.tarefas)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", total.canceladas > 0 && "text-danger")}>{numero(total.canceladas)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{numero(total.quantidade)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatarTempo(total.tempo_disponivel)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatarTempo(total.tempo_direto)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums" title={textoIndireto(total)}>{formatarTempo(total.tempo_indireto)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatarTempo(divisaoTempo(total).entre)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatarTempo(divisaoTempo(total).parado)}</td>
+                      <td className="px-2 py-2 text-center tabular-nums">{formatarPct(total.utilizacao_pct)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", classeFaixa(total.performance_pct, faixas))}>{formatarPct(total.performance_pct)}</td>
+                      <td className={cn("px-2 py-2 text-center tabular-nums", classeFaixa(total.eficiencia_pct, faixas))}>{formatarPct(total.eficiencia_pct)}</td>
+                      <td className="px-2 py-2 text-center tabular-nums text-foreground" title="Média do score das metas dos operadores no período">{formatarPct(total.score_medio)}</td>
+                      <td className="px-2 py-2 text-center"><OrigemPill origem={total.origem} pct={total.pct_inicio_real} /></td>
                       <td />
                     </tr>
                   </tfoot>
@@ -578,132 +593,182 @@ export function ProdutividadeDashboardPage({ onNavigate }: Props) {
               </table>
             </div>
             {totalPages > 1 && (
-              <div className="px-4 py-3 border-t border-border flex items-center gap-3">
-                <span className="text-xs text-muted-foreground">Página {page} de {totalPages}</span>
-                <Pagination className="justify-end">
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious onClick={(e) => { e.preventDefault(); setPage(Math.max(1, page - 1)); }}
-                        className={page === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"} />
-                    </PaginationItem>
-                    {janelaPaginas(page, totalPages).map((n) => (
-                      <PaginationItem key={n}>
-                        <PaginationLink isActive={page === n} onClick={(e) => { e.preventDefault(); setPage(n); }} className="cursor-pointer">{n}</PaginationLink>
-                      </PaginationItem>
-                    ))}
-                    <PaginationItem>
-                      <PaginationNext onClick={(e) => { e.preventDefault(); setPage(Math.min(totalPages, page + 1)); }}
-                        className={page === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"} />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
+              <div className="px-4 py-3 border-t border-border">
+                <PaginacaoLista compacta={false} pagina={page} total={totalPages} onPagina={setPage} />
               </div>
             )}
           </>
         )}
-      </div>
+      </SectionCard>
 
       {/* Qualidade do dado (Fase 4.3) */}
       {qualidade && (
-        <div className="rounded-lg border border-border bg-card">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
-            <ShieldCheck size={16} className="text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Qualidade do dado</h3>
-            <span className="text-xs text-muted-foreground ml-auto">o quanto dá para confiar nos tempos acima</span>
-          </div>
+        <SectionCard flush title="Qualidade do dado" description="O quanto dá para confiar nos tempos acima">
           <QualidadeDadoPanel dados={qualidade} />
-        </div>
+        </SectionCard>
       )}
 
       {/* Troca de dono (Fase 5.5) */}
       {trocas && (
-        <div className="rounded-lg border border-border bg-card">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
-            <Users size={16} className="text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Troca de dono</h3>
-            <span className="text-xs text-muted-foreground ml-auto">reatribuições, saídas da etapa e tempo interrompido</span>
-          </div>
+        <SectionCard flush title="Troca de dono" description="Reatribuições, saídas da etapa e tempo interrompido">
           <TrocasDonoPanel dados={trocas} />
-        </div>
+        </SectionCard>
       )}
     </div>
   );
 }
 
 // ----- componentes locais -----
-const inputCls = "h-9 px-3 rounded-md border border-border bg-background text-sm text-foreground w-full";
+const inputCls = "h-9 px-3 rounded-md border border-input bg-background text-body text-foreground w-full min-w-0";
 
-function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+const OPCOES_ORDENACAO: { valor: SortKey; rotulo: string }[] = [
+  { valor: "data", rotulo: "Data" },
+  { valor: "nome", rotulo: "Operador" },
+  { valor: "tarefas", rotulo: "Tarefas" },
+  { valor: "canceladas", rotulo: "Canceladas" },
+  { valor: "quantidade", rotulo: "Quantidade" },
+  { valor: "tempo_disponivel", rotulo: "Disponível" },
+  { valor: "tempo_direto", rotulo: "Direto" },
+  { valor: "tempo_indireto", rotulo: "Indireto" },
+  { valor: "tempo_entre_tarefas", rotulo: "Entre tarefas" },
+  { valor: "tempo_ocioso", rotulo: "Ocioso" },
+  { valor: "utilizacao_pct", rotulo: "Utilização" },
+  { valor: "performance_pct", rotulo: "Performance" },
+  { valor: "eficiencia_pct", rotulo: "Eficiência" },
+  { valor: "score", rotulo: "Score das metas" },
+];
+
+/**
+ * Rótulo do eixo dos gráficos. No celular o eixo tem 92 px: "Maria Aparecida dos Santos" vira
+ * "Maria S." (primeiro nome + inicial do último); o tooltip mostra o nome inteiro.
+ */
+function abreviarNome(nome: string, compacto: boolean): string {
+  if (!nome) return nome;
+  if (compacto) {
+    const partes = nome.trim().split(/\s+/);
+    const curto = partes.length > 1 ? `${partes[0]} ${partes[partes.length - 1][0]}.` : partes[0];
+    return curto.length > 12 ? `${curto.slice(0, 11)}…` : curto;
+  }
+  return nome.length > 18 ? `${nome.slice(0, 17)}…` : nome;
+}
+
+function Field({ label, htmlFor, children, className }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">{label}</label>
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={htmlFor} className="text-body-sm font-medium text-muted-foreground">{label}</label>
       {children}
     </div>
   );
 }
 
-function PresetBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function ItemCor({ cor, children }: { cor: string; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className="h-7 px-2.5 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors">
-      {children}
-    </button>
-  );
-}
-
-function IconBtn({ children, onClick, disabled, label }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; label: string }) {
-  return (
-    <button onClick={onClick} disabled={disabled} title={label} aria-label={label}
-      className="h-9 w-9 inline-flex items-center justify-center rounded-md border border-border bg-background hover:bg-muted/40 disabled:opacity-50">
-      {children}
-    </button>
-  );
-}
-
-function Kpi({ label, value, colorClass, sub, dica, termo }: {
-  label: string; value: string; colorClass?: string; sub?: string; dica?: string; termo?: TermoLms;
-}) {
-  return (
-    <div className="bg-card border border-border rounded-lg p-4" title={termo ? undefined : dica}>
-      <div className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-        {label}
-        {termo ? <TermoAjuda termo={termo} /> : dica && <Info size={11} className="text-muted-foreground/60" aria-hidden />}
-      </div>
-      <div className={`text-2xl font-bold font-mono mt-1 ${colorClass || "text-foreground"}`}>{value}</div>
-      {sub && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{sub}</div>}
+    <div className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: cor }} />
+      <span>{children}</span>
     </div>
   );
 }
 
-function Aviso({ cor, icone, children }: { cor: "amber" | "red"; icone: React.ReactNode; children: React.ReactNode }) {
-  const cls = cor === "amber" ? "border-amber-500/40 bg-amber-500/10 text-amber-200" : "border-red-500/40 bg-red-500/10 text-red-200";
-  return <div role="status" className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${cls}`}><span className="mt-0.5">{icone}</span><div>{children}</div></div>;
+function Aviso({ tom, children }: { tom: "warning" | "danger"; children: React.ReactNode }) {
+  const Icone = tom === "warning" ? Info : AlertTriangle;
+  return (
+    <div role="status" className={cn("flex items-start gap-2 rounded-md border px-3 py-2 text-body-sm text-foreground",
+      tom === "warning" ? "border-warning/25 bg-warning/10" : "border-danger/25 bg-danger/10")}>
+      <Icone className={cn("mt-0.5 h-4 w-4 shrink-0", tom === "warning" ? "text-warning" : "text-danger")} aria-hidden="true" />
+      <div>{children}</div>
+    </div>
+  );
 }
 
-function OrigemBadge({ origem, pct }: { origem: "REAL" | "ESTIMADO"; pct: number | null }) {
+function OrigemPill({ origem, pct }: { origem: "REAL" | "ESTIMADO"; pct: number | null }) {
   const real = origem === "REAL";
   return (
-    <span title={`Execuções com início real: ${formatarPct(pct)}`}
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${real ? "bg-green-500/15 text-green-400" : "bg-amber-500/15 text-amber-400"}`}>
+    <StatusPill tone={real ? "neutral" : "warning"} dot={false} title={`Execuções com início real: ${formatarPct(pct)}`}>
       {real ? "Real" : "Estimado"}
-    </span>
+    </StatusPill>
+  );
+}
+
+/** Cartão de uma linha operador × dia (celular). */
+function CartaoOperadorDia({ linha: r, faixas, onTarefas, onPeriodo }: {
+  linha: LmsLinha; faixas: FaixasArmazem; onTarefas: () => void; onPeriodo: () => void;
+}) {
+  return (
+    <article className="rounded-lg border border-border bg-card p-3 space-y-2" aria-label={`${r.nome || "Operador"} em ${dataBR(r.data)}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-body-sm font-medium text-foreground">{r.nome || "—"}</p>
+          <p className="text-caption text-muted-foreground tabular-nums">{dataBR(r.data)}</p>
+        </div>
+        <OrigemPill origem={r.origem} pct={r.pct_inicio_real} />
+      </div>
+      <dl className="grid grid-cols-3 gap-2">
+        <Metrica label="Utilização" valor={formatarPct(r.utilizacao_pct)} />
+        <Metrica label="Performance" valor={formatarPct(r.performance_pct)} className={classeFaixa(r.performance_pct, faixas)} />
+        <Metrica label="Eficiência" valor={formatarPct(r.eficiencia_pct)} className={classeFaixa(r.eficiencia_pct, faixas)} />
+      </dl>
+      <RodapeCartao partes={[
+        `${numero(r.tarefas)} tarefas`,
+        r.canceladas > 0 ? <span key="c" className="text-danger">{numero(r.canceladas)} canceladas</span> : null,
+        `${numero(r.quantidade)} un`,
+        r.score != null ? `Score ${formatarPct(r.score)}` : textoSemScore(r.score_situacao),
+      ]} />
+      <RodapeCartao tresLinhas partes={partesTempo(r)} />
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="flex-1" onClick={onTarefas}>Tarefas do dia</Button>
+        <Button variant="ghost" size="sm" className="flex-1" onClick={onPeriodo}>Ver período</Button>
+      </div>
+    </article>
+  );
+}
+
+/** Divisão do disponível em uma linha: "8h 00min: direto 3h 00min · indireto 20min · entre 15min · ocioso 4h 25min". */
+function partesTempo(l: Parameters<typeof divisaoTempo>[0] & { tempo_disponivel: number; tempo_direto: number; tempo_indireto: number }): React.ReactNode[] {
+  const div = divisaoTempo(l);
+  return [
+    `Disponível ${formatarTempo(l.tempo_disponivel)}: direto ${formatarTempo(l.tempo_direto)}`,
+    l.tempo_indireto > 0 ? `indireto ${formatarTempo(l.tempo_indireto)}` : null,
+    div.entre > 0 ? `entre tarefas ${formatarTempo(div.entre)}` : null,
+    `ocioso ${formatarTempo(div.parado)}`,
+  ];
+}
+
+/** Total do período no fim da lista do celular (percentuais ponderados, vêm da RPC). */
+function CartaoTotal({ total, faixas }: { total: LmsTotal; faixas: FaixasArmazem }) {
+  return (
+    <article className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" aria-label="Total do período">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-body-sm font-medium text-foreground">Total do período</p>
+        <OrigemPill origem={total.origem} pct={total.pct_inicio_real} />
+      </div>
+      <dl className="grid grid-cols-3 gap-2">
+        <Metrica label="Utilização" valor={formatarPct(total.utilizacao_pct)} />
+        <Metrica label="Performance" valor={formatarPct(total.performance_pct)} className={classeFaixa(total.performance_pct, faixas)} />
+        <Metrica label="Eficiência" valor={formatarPct(total.eficiencia_pct)} className={classeFaixa(total.eficiencia_pct, faixas)} />
+      </dl>
+      <RodapeCartao partes={[
+        `${numero(total.tarefas)} tarefas`,
+        total.canceladas > 0 ? <span key="c" className="text-danger">{numero(total.canceladas)} canceladas</span> : null,
+        `${numero(total.quantidade)} un`,
+        `Score ${formatarPct(total.score_medio)}`,
+      ]} />
+      <RodapeCartao tresLinhas partes={partesTempo(total)} />
+    </article>
   );
 }
 
 function LegendaFaixas({ faixas }: { faixas: FaixasArmazem }) {
   return (
-    <div className="flex flex-wrap gap-3 mt-2 text-[11px] text-muted-foreground">
+    <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-caption text-muted-foreground">
       {intervalos(faixas.lista).slice().reverse().map(({ faixa, texto }) => (
         <span key={faixa.codigo} className="inline-flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: PALETA[faixa.cor].hex }} />{faixa.nome} {texto}
+          <span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm" style={{ background: PALETA[faixa.cor].hex }} />{faixa.nome} {texto}
         </span>
       ))}
       <span>· barra clara = amostra pequena</span>
     </div>
   );
-}
-
-function EmptyMini({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center justify-center h-60 text-sm text-muted-foreground">{children}</div>;
 }
 
 function Th({ k, s, d, on, children, align = "left", title }: {
@@ -714,11 +779,11 @@ function Th({ k, s, d, on, children, align = "left", title }: {
   const Icon = active ? (d === "asc" ? ChevronUp : ChevronDown) : ChevronsUpDown;
   const justify = align === "right" ? "justify-end" : align === "center" ? "justify-center" : "justify-start";
   return (
-    <th className={`px-3 py-2.5 font-medium text-${align}`} title={title}
+    <th className={cn("px-2 py-2 font-medium whitespace-nowrap", align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left")} title={title}
       aria-sort={active ? (d === "asc" ? "ascending" : "descending") : "none"}>
-      <button onClick={() => on(k)} className={`inline-flex items-center gap-1 ${justify} w-full hover:text-foreground transition-colors`}>
+      <button type="button" onClick={() => on(k)} className={cn("inline-flex w-full items-center gap-1 transition-colors hover:text-foreground", justify)}>
         {children}
-        <Icon size={11} className={active ? "text-primary" : "text-muted-foreground/60"} />
+        <Icon className={cn("h-3.5 w-3.5", active ? "text-primary" : "text-muted-foreground/60")} aria-hidden="true" />
       </button>
     </th>
   );
@@ -744,13 +809,13 @@ function LegendaComposicao() {
     { cor: COR_OCIOSO, termo: "tempo_ocioso" },
   ];
   return (
-    <details className="mt-2 text-[11px] text-muted-foreground" data-testid="legenda-composicao">
+    <details className="mt-2 text-caption text-muted-foreground" data-testid="legenda-composicao">
       <summary className="cursor-pointer select-none hover:text-foreground">O que entra em cada parte?</summary>
       <ul className="mt-2 space-y-1.5">
         {itens.map((i) => (
           <li key={i.termo} className="flex gap-2">
-            <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: i.cor }} />
-            <span><b className="text-foreground">{GLOSSARIO[i.termo].nome}:</b> {GLOSSARIO[i.termo].texto}</span>
+            <span aria-hidden="true" className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: i.cor }} />
+            <span><b className="font-medium text-foreground">{GLOSSARIO[i.termo].nome}:</b> {GLOSSARIO[i.termo].texto}</span>
           </li>
         ))}
       </ul>

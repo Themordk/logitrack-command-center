@@ -138,3 +138,85 @@ describe("ReportTable — rolagem virtual", () => {
     expect(bodyRows(container).length).toBe(antes);
   });
 });
+
+describe("ReportTable — cartões no celular (mobileCard)", () => {
+  const larguraOriginal = window.innerWidth;
+  const definirLargura = (w: number) => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: w });
+  };
+  afterAll(() => definirLargura(larguraOriginal));
+
+  const cartao = (r: { sku: string; saldo: number }) => <div data-testid="cartao">{`${r.sku}|${r.saldo}`}</div>;
+  const textos = () => screen.queryAllByTestId("cartao").map((e) => e.textContent);
+
+  it("abaixo de 768 px mostra cartões no lugar da tabela", () => {
+    definirLargura(375);
+    const { container } = render(<ReportTable columns={columns} data={makeRows(3)} mobileCard={cartao} />);
+    expect(container.querySelector("table")).toBeNull();
+    expect(screen.getByTestId("report-cards")).toBeInTheDocument();
+    expect(textos()).toEqual(["9000000|0", "9000001|1", "9000002|2"]);
+  });
+
+  it("sem mobileCard o celular continua com a tabela (outros relatórios não mudam)", () => {
+    definirLargura(375);
+    const { container } = render(<ReportTable columns={columns} data={makeRows(2)} />);
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(screen.queryByTestId("report-cards")).toBeNull();
+  });
+
+  it("a partir de 768 px usa a tabela mesmo com mobileCard", () => {
+    definirLargura(1024);
+    const { container } = render(<ReportTable columns={columns} data={makeRows(2)} mobileCard={cartao} />);
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(screen.queryAllByTestId("cartao")).toHaveLength(0);
+  });
+
+  it("ordena pelo seletor e inverte com o botão de direção", () => {
+    definirLargura(375);
+    render(<ReportTable columns={columns} data={makeRows(3)} mobileCard={cartao} />);
+    const direcao = screen.getByRole("button", { name: /ordem crescente/i });
+    expect(direcao).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Ordenar por" }));
+    fireEvent.click(screen.getByRole("option", { name: "Saldo" }));
+    expect(textos()).toEqual(["9000000|0", "9000001|1", "9000002|2"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /ordem crescente/i }));
+    expect(textos()).toEqual(["9000002|2", "9000001|1", "9000000|0"]);
+  });
+
+  it("lista curta ocupa só a própria altura; altura fixa só com rolagem virtual", () => {
+    definirLargura(375);
+    render(<ReportTable columns={columns} data={makeRows(3)} mobileCard={cartao} />);
+    const area = screen.getByTestId("report-table-scroll");
+    expect(area.className).toContain("max-h-[calc(100dvh-7rem)]");
+    expect(area.className).not.toContain("min-h-[320px]");
+  });
+
+  it("lista vazia mostra a mensagem", () => {
+    definirLargura(375);
+    render(<ReportTable columns={columns} data={[]} mobileCard={cartao} emptyMessage="Nada aqui." />);
+    expect(screen.getByText("Nada aqui.")).toBeInTheDocument();
+  });
+
+  it("muitas linhas: só desenha os cartões visíveis", () => {
+    definirLargura(375);
+    // jsdom não calcula layout: simula a altura da área de rolagem dos cartões
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    const offsetOriginal = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 600 });
+    // cada cartão mede 140 px, como no aparelho
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 140 });
+    try {
+      const total = REPORT_VIRTUALIZE_THRESHOLD + 700;
+      render(<ReportTable columns={columns} data={makeRows(total)} mobileCard={cartao} />);
+      const n = screen.queryAllByTestId("cartao").length;
+      expect(n).toBeGreaterThan(0);
+      expect(n).toBeLessThan(100);
+      expect(screen.getByTestId("report-table-scroll").className).toContain("h-[calc(100dvh-7rem)]");
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, "clientHeight", original);
+      if (offsetOriginal) Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetOriginal);
+    }
+  });
+});

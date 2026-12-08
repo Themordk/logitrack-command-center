@@ -1,6 +1,9 @@
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -30,6 +33,14 @@ interface ReportTableProps {
   emptyMessage?: string;
   /** A partir de quantas linhas a rolagem virtual é ativada. */
   virtualizeThreshold?: number;
+  /**
+   * Cartão de uma linha para telas estreitas (< 768 px). Quando informado, o celular mostra
+   * uma lista de cartões com seletor de ordenação no lugar da tabela; o desktop e a
+   * impressão continuam com a tabela.
+   */
+  mobileCard?(row: unknown, index: number): React.ReactNode;
+  /** Altura estimada do cartão (px), usada pela rolagem virtual antes da medição real. */
+  mobileCardHeight?: number;
 }
 
 type ReportRow = ReportTableProps["data"][number];
@@ -39,6 +50,8 @@ export const REPORT_VIRTUALIZE_THRESHOLD = 300;
 const ROW_HEIGHT_ESTIMATE = 30;
 const ROW_HEIGHT_ESTIMATE_WRAP = 44;
 const OVERSCAN = 12;
+const CARD_HEIGHT_ESTIMATE = 140;
+const SEM_ORDENACAO = "__ordem_relatorio__";
 
 function usePrinting() {
   const [printing, setPrinting] = useState(false);
@@ -61,13 +74,22 @@ export function ReportTable({
   loading,
   emptyMessage = "Nenhum registro encontrado.",
   virtualizeThreshold = REPORT_VIRTUALIZE_THRESHOLD,
+  mobileCard,
+  mobileCardHeight = CARD_HEIGHT_ESTIMATE,
 }: ReportTableProps) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const scrollRef = useRef<HTMLDivElement>(null);
   const printing = usePrinting();
+  const isMobile = useIsMobile();
+  const cardMode = !!mobileCard && isMobile && !printing;
 
   const hasWrap = columns.some((c) => c.wrap);
+
+  // Dados novos (outro relatório ou outra página): volta ao topo da lista
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [data]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -93,7 +115,8 @@ export function ReportTable({
   const virtualizer = useVirtualizer({
     count: virtualize ? sorted.length : 0,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (hasWrap ? ROW_HEIGHT_ESTIMATE_WRAP : ROW_HEIGHT_ESTIMATE),
+    estimateSize: () =>
+      cardMode ? mobileCardHeight : hasWrap ? ROW_HEIGHT_ESTIMATE_WRAP : ROW_HEIGHT_ESTIMATE,
     overscan: OVERSCAN,
     // jsdom/primeiro render: garante algumas linhas antes da medição real
     initialRect: { width: 1024, height: 600 },
@@ -117,6 +140,75 @@ export function ReportTable({
   const rowsToRender: { row: ReportRow; index: number }[] = virtualize
     ? virtualItems.map((vi) => ({ row: sorted[vi.index], index: vi.index }))
     : sorted.map((row, index) => ({ row, index }));
+
+  if (cardMode) {
+    const colunasOrdenaveis = columns.filter((c) => c.sortable !== false);
+    return (
+      <div className="flex flex-col gap-2" data-testid="report-cards">
+        {colunasOrdenaveis.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Select
+              value={sortKey ?? SEM_ORDENACAO}
+              onValueChange={(v) => {
+                setSortKey(v === SEM_ORDENACAO ? null : v);
+                setSortDir("asc");
+              }}
+            >
+              <SelectTrigger className="h-9 flex-1 text-body-sm" aria-label="Ordenar por">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SEM_ORDENACAO}>Ordem do relatório</SelectItem>
+                {colunasOrdenaveis.map((c) => (
+                  <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!sortKey}
+              onClick={() => setSortDir(sortDir === "asc" ? "desc" : "asc")}
+              aria-label={sortDir === "asc" ? "Ordem crescente; tocar para decrescente" : "Ordem decrescente; tocar para crescente"}
+            >
+              {sortDir === "asc" ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+              {sortDir === "asc" ? "Crescente" : "Decrescente"}
+            </Button>
+          </div>
+        )}
+        <div
+          ref={scrollRef}
+          data-testid="report-table-scroll"
+          className={cn(
+            "overflow-y-auto overscroll-contain",
+            // a rolagem virtual precisa de altura fixa; lista curta ocupa só o que tem
+            virtualize ? "h-[calc(100dvh-7rem)] min-h-[320px]" : "max-h-[calc(100dvh-7rem)]",
+          )}
+        >
+          {sorted.length === 0 ? (
+            <div className="rounded-lg border border-border py-12 text-center text-body-sm text-muted-foreground">
+              {emptyMessage}
+            </div>
+          ) : (
+            <>
+              {paddingTop > 0 && <div aria-hidden="true" style={{ height: paddingTop }} />}
+              {rowsToRender.map(({ row, index }) => (
+                <div
+                  key={row.id ?? row.produto_id ?? index}
+                  data-index={index}
+                  ref={virtualize ? virtualizer.measureElement : undefined}
+                  className="pb-2"
+                >
+                  {mobileCard!(row, index)}
+                </div>
+              ))}
+              {paddingBottom > 0 && <div aria-hidden="true" style={{ height: paddingBottom }} />}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const renderRow = (row: ReportRow, index: number) => (
     <TableRow

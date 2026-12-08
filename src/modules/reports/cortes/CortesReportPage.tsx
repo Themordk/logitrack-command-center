@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { ReportHeader } from "../components/ReportHeader";
 import { ReportTable, type ReportColumn } from "../components/ReportTable";
-import { colDescricaoProduto, exportColDescricao } from "../components/reportColumns";
+import { colDescricaoProduto, colReferenciaProduto, exportColDescricao, exportColReferencia, textoReferencia } from "../components/reportColumns";
 import { MultiSelectFilter } from "../components/MultiSelectFilter";
 import {
   fetchCortesReport,
@@ -18,8 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import { Filter, Search, X, Scissors, PackageX, DollarSign, PackageCheck } from "lucide-react";
+import { KpiCard, StatusPill, type Tone } from "@/components/ds";
+import { Filter, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { formatDateTime, formatDate, nowDisplay } from "@/utils/dateTime";
 import { exportToExcel, exportToPdf, fmtDateTimeBR, fmtNumberBR, type ExportColumn } from "../utils/exporters";
@@ -30,6 +31,15 @@ function fmtDataLocal(d: Date): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
+
+/**
+ * "Tinha saldo" no momento do corte: cortar com estoque disponível indica falha
+ * operacional (endereço errado, picking sem abastecimento), então é o caso de atenção.
+ */
+const SALDO_SELO: Partial<Record<CorteRow["tem_saldo"], { rotulo: string; tom: Tone }>> = {
+  SIM: { rotulo: "Tinha saldo", tom: "warning" },
+  NAO: { rotulo: "Sem saldo", tom: "neutral" },
+};
 
 export function CortesReportPage() {
   const { tenantId, empresaId, empresaVersion, usuarioNome } = useTenant();
@@ -104,6 +114,8 @@ export function CortesReportPage() {
       setData(results);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err) {
       console.error(err);
       toast.error(extrairMensagemErroCortes(err));
@@ -130,6 +142,7 @@ export function CortesReportPage() {
   const columns: ReportColumn[] = [
     { key: "numero_onda", label: "Nº Onda", width: "100px" },
     { key: "sku", label: "SKU", width: "100px" },
+    colReferenciaProduto(),
     colDescricaoProduto(),
     {
       key: "qtde_cortada", label: "Qtd Cortada", align: "right", width: "100px",
@@ -141,9 +154,9 @@ export function CortesReportPage() {
         v === null || v === undefined ? (
           <span className="text-muted-foreground" title="Corte anterior ao registro de saldo (implantado em 09/11/2026)">—</span>
         ) : Number(v) > 0 ? (
-          <span className="font-semibold text-emerald-400" title="Havia estoque disponível na empresa no momento do corte">{Number(v).toLocaleString("pt-BR")}</span>
+          <span className="font-semibold tabular-nums text-warning" title="Havia estoque disponível na empresa no momento do corte">{Number(v).toLocaleString("pt-BR")}</span>
         ) : (
-          <span className="font-semibold text-destructive" title="Sem estoque disponível na empresa no momento do corte">0</span>
+          <span className="tabular-nums text-muted-foreground" title="Sem estoque disponível na empresa no momento do corte">0</span>
         ),
     },
     {
@@ -153,7 +166,7 @@ export function CortesReportPage() {
     {
       key: "custo_total", label: "Custo Total", align: "right", width: "120px",
       render: (v) => (
-        <span className="font-semibold text-destructive">
+        <span className="font-semibold tabular-nums">
           {Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
         </span>
       ),
@@ -190,6 +203,7 @@ export function CortesReportPage() {
   const exportColumns: ExportColumn[] = [
     { key: "numero_onda", label: "Nº Onda" },
     { key: "sku", label: "SKU" },
+    exportColReferencia(),
     exportColDescricao(),
     { key: "qtde_cortada", label: "Qtd Cortada", align: "right", format: (r) => fmtNumberBR(r.qtde_cortada) },
     {
@@ -216,8 +230,63 @@ export function CortesReportPage() {
     });
   const handlePrint = () => window.print();
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as CorteRow;
+    const selo = SALDO_SELO[r.tem_saldo];
+    const saldo = r.saldo_disponivel_no_corte;
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const autorizacao = [
+      r.autorizado_em ? `Autorizado em ${formatDateTime(r.autorizado_em)}` : "Autorizado",
+      r.autorizador_login ? `por ${r.autorizador_login}` : null,
+    ].filter(Boolean).join(" ");
+    const rodape: React.ReactNode[] = [
+      <span key="onda">Onda <span className="font-mono">{r.numero_onda}</span></span>,
+      r.motivo || null,
+      autorizacao,
+      r.solicitante_login ? `Pedido por ${r.solicitante_login}` : null,
+      r.metodo ? labelMetodoCorte(r.metodo) : null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku}, onda ${r.numero_onda}${selo ? `, ${selo.rotulo.toLowerCase()}` : ""}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+            <span className="truncate font-mono text-caption text-muted-foreground">Ref. {textoReferencia(r.referencia)}</span>
+          </span>
+          {selo && <StatusPill tone={selo.tom}>{selo.rotulo}</StatusPill>}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Qtd cortada", r.qtde_cortada.toLocaleString("pt-BR"))}
+          {metrica(
+            "Saldo no corte",
+            saldo == null ? "—" : saldo.toLocaleString("pt-BR"),
+            saldo == null ? "text-muted-foreground" : saldo > 0 ? "text-warning" : undefined,
+          )}
+          {metrica("Custo total", fmtBRL(r.custo_total))}
+        </dl>
+        <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+          {rodape.map((parte, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {parte}
+            </span>
+          ))}
+        </p>
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Cortes de Separação"
         subtitle="Relatório analítico de itens cortados na separação"
@@ -295,7 +364,7 @@ export function CortesReportPage() {
                     <SelectItem value="NAO">Não</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-caption text-muted-foreground">
                   Saldo disponível na empresa no momento do corte (sem avaria/quarentena)
                 </p>
               </div>
@@ -316,61 +385,25 @@ export function CortesReportPage() {
 
       {/* Summary Cards */}
       {generated && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center">
-                <Scissors size={16} className="text-muted-foreground" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total de Itens Cortados</p>
-                <p className="text-lg font-bold text-foreground">{totalItens.toLocaleString("pt-BR")}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-secondary flex items-center justify-center">
-                <PackageX size={16} className="text-muted-foreground" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Quantidade Total Cortada</p>
-                <p className="text-lg font-bold text-foreground">{totalQtd.toLocaleString("pt-BR")}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <DollarSign size={16} className="text-destructive" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Custo Total dos Cortes</p>
-                <p className="text-lg font-bold text-destructive">{totalCusto.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card
-            className="border-border"
-            title="Itens cortados mesmo havendo saldo disponível na empresa — indica falha operacional (endereço errado, picking sem abastecimento, divergência)"
-          >
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <PackageCheck size={16} className="text-amber-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Cortes com saldo</p>
-                <p className="text-lg font-bold text-foreground">{totalComSaldo.toLocaleString("pt-BR")}</p>
-                <p className="text-xs text-muted-foreground">
-                  {custoComSaldo.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} em vendas perdidas com estoque
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 print:hidden">
+          <KpiCard label="Itens cortados" value={totalItens.toLocaleString("pt-BR")} />
+          <KpiCard label="Quantidade cortada" value={totalQtd.toLocaleString("pt-BR")} />
+          {/* valores em reais não cabem em meia largura no celular */}
+          <KpiCard label="Custo dos cortes" value={fmtBRL(totalCusto)} className="col-span-2 md:col-span-1" />
+          <KpiCard
+            className="col-span-2 md:col-span-1"
+            label="Cortes com saldo"
+            value={totalComSaldo.toLocaleString("pt-BR")}
+            tone={totalComSaldo > 0 ? "warning" : undefined}
+            context={`${fmtBRL(custoComSaldo)} perdidos com estoque`}
+            hint="Itens cortados mesmo havendo saldo disponível na empresa — indica falha operacional (endereço errado, picking sem abastecimento, divergência)"
+          />
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading} mobileCard={cartaoMobile} mobileCardHeight={170} />
+      )}
     </div>
   );
 }

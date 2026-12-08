@@ -2,10 +2,13 @@ import { useState, useEffect } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { ReportHeader } from "../components/ReportHeader";
 import { ReportTable, type ReportColumn } from "../components/ReportTable";
-import { colDescricaoProduto, exportColDescricao } from "../components/reportColumns";
+import { colDescricaoProduto, exportColDescricao, colReferenciaProduto, exportColReferencia, textoReferencia } from "../components/reportColumns";
 import {
+  descreverFiltroSaldo,
   fetchCurvaAbcReport,
   mapCurvaAbcError,
+  parseSaldoFiltro,
+  validarFaixaSaldo,
   type CurvaAbcCriterio,
   type CurvaAbcFilter,
   type CurvaAbcItem,
@@ -37,9 +40,9 @@ const CRITERIO_SUBTITULO: Record<CurvaAbcCriterio, string> = {
 };
 
 const CRITERIO_ROTULO: Record<CurvaAbcCriterio, string> = {
-  QUANTIDADE: "quantidade",
-  VALOR: "valor",
-  ACESSOS: "acessos",
+  QUANTIDADE: "da quantidade",
+  VALOR: "do valor",
+  ACESSOS: "dos acessos",
 };
 
 function defaultDateRange() {
@@ -72,6 +75,8 @@ export function CurvaAbcReportPage() {
   const [filterMarca, setFilterMarca] = useState("");
   const [filterSku, setFilterSku] = useState("");
   const [filterClasse, setFilterClasse] = useState<"" | "A" | "B" | "C">("");
+  const [filterSaldoMin, setFilterSaldoMin] = useState("");
+  const [filterSaldoMax, setFilterSaldoMax] = useState("");
 
   const [armazens, setArmazens] = useState<{ id: string; descricao: string }[]>([]);
   const [grupos, setGrupos] = useState<{ id: string; descricao: string }[]>([]);
@@ -111,6 +116,13 @@ export function CurvaAbcReportPage() {
       toast.error("Os limites devem obedecer 0 < A < B < 100%.");
       return;
     }
+    const saldoMin = parseSaldoFiltro(filterSaldoMin);
+    const saldoMax = parseSaldoFiltro(filterSaldoMax);
+    const erroSaldo = validarFaixaSaldo(saldoMin, saldoMax);
+    if (erroSaldo) {
+      toast.error(erroSaldo);
+      return;
+    }
     setLoading(true);
     try {
       const filters: CurvaAbcFilter = {
@@ -127,13 +139,17 @@ export function CurvaAbcReportPage() {
         grupo_id: filterGrupoId || undefined,
         subgrupo_id: filterSubgrupoId || undefined,
         classe: (filterClasse || undefined) as any,
+        saldo_min: saldoMin,
+        saldo_max: saldoMax,
       };
       const result = await fetchCurvaAbcReport(filters);
       setResumo(result.resumo);
       setData(result.itens);
-      setFiltrosGerados(montarFiltrosAtivos());
+      setFiltrosGerados(montarFiltrosAtivos(saldoMin, saldoMax));
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       toast.error(mapCurvaAbcError(err));
     } finally {
@@ -147,6 +163,7 @@ export function CurvaAbcReportPage() {
     setCriterio("QUANTIDADE"); setLimiteA("80"); setLimiteB("95");
     setFilterArmazemId(""); setFilterGrupoId(""); setFilterSubgrupoId("");
     setFilterMarca(""); setFilterSku(""); setFilterClasse("");
+    setFilterSaldoMin(""); setFilterSaldoMax("");
   };
 
   // Parâmetros exibidos: depois de gerar, refletem o resumo retornado pela RPC;
@@ -155,7 +172,8 @@ export function CurvaAbcReportPage() {
   const limiteAExib = resumo ? Math.round(resumo.limite_a * 100) : limiteA;
   const limiteBExib = resumo ? Math.round(resumo.limite_b * 100) : limiteB;
 
-  const fmtPct = (v: number) => `${(v * 100).toFixed(2)}%`;
+  const fmtPct = (v: number) =>
+    `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
   const fmtNum = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const fmtBRL = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const fmtMetrica = (v: number) => (criterioExib === "VALOR" ? fmtBRL(v) : fmtNum(v));
@@ -181,6 +199,7 @@ export function CurvaAbcReportPage() {
   const columns: ReportColumn[] = [
     { key: "posicao", label: "Pos.", align: "right", width: "60px" },
     { key: "sku", label: "SKU", width: "100px" },
+    colReferenciaProduto(),
     colDescricaoProduto(),
     { key: "marca", label: "Marca", width: "120px" },
     { key: "qtd_saida", label: "Qtd. Saída", align: "right", width: "100px", render: (v) => fmtNum(v), headerClassName: destaqueCriterio("qtd_saida") },
@@ -202,7 +221,47 @@ export function CurvaAbcReportPage() {
     { key: "classe", label: "Classe", align: "center", width: "70px", render: (v) => classeBadge(v) },
   ];
 
-  const montarFiltrosAtivos = (): Record<string, string> => {
+  // Celular (< 768 px): um cartão por SKU no lugar da linha de 11 colunas
+  const cartaoMobile = (r: CurvaAbcItem) => {
+    const critico = Number(r.saldo_atual) === 0 && (r.classe === "A" || r.classe === "B");
+    const metrica = (key: string, label: string, valor: string, className?: string) => (
+      <div className="min-w-0">
+        <dt className={cn("text-caption text-muted-foreground", destaqueCriterio(key) && "text-primary")}>{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    return (
+      <article className="rounded-lg border border-border bg-card p-3 space-y-2" aria-label={`SKU ${r.sku}, classe ${r.classe}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="text-caption text-muted-foreground tabular-nums">{fmtNum(r.posicao)}º</span>
+            <span className="truncate font-mono text-body-sm font-medium">{r.sku}</span>
+            <span className="truncate font-mono text-caption text-muted-foreground">Ref. {textoReferencia(r.referencia)}</span>
+          </div>
+          {classeBadge(r.classe)}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("qtd_saida", "Qtd. saída", fmtNum(r.qtd_saida))}
+          {metrica("valor_saida", "Valor saída", fmtBRL(r.valor_saida))}
+          {metrica(
+            "saldo_atual", "Saldo atual", fmtNum(r.saldo_atual),
+            critico ? "text-danger" : Number(r.saldo_atual) === 0 ? "text-muted-foreground" : undefined,
+          )}
+        </dl>
+        <p className="truncate text-caption text-muted-foreground tabular-nums">
+          {[
+            `Acessos ${fmtNum(r.acessos)}`,
+            `Particip. ${fmtPct(r.participacao)}`,
+            `Acum. ${fmtPct(r.acumulado)}`,
+            r.marca || null,
+          ].filter(Boolean).join(" · ")}
+        </p>
+      </article>
+    );
+  };
+
+  const montarFiltrosAtivos = (saldoMin?: number, saldoMax?: number): Record<string, string> => {
     const f: Record<string, string> = {
       Período: `${dataInicio} → ${dataFim}`,
       Critério: CRITERIO_OPTIONS.find((c) => c.value === criterio)?.label || criterio,
@@ -214,12 +273,15 @@ export function CurvaAbcReportPage() {
     if (filterMarca) f["Marca"] = filterMarca;
     if (filterSku) f["SKU"] = filterSku;
     if (filterClasse) f["Classe"] = filterClasse;
+    const saldo = descreverFiltroSaldo(saldoMin, saldoMax);
+    if (saldo) f["Saldo atual"] = saldo;
     return f;
   };
 
   const exportColumns: ExportColumn[] = [
     { key: "posicao", label: "Pos.", align: "right", format: (r) => String(r.posicao) },
     { key: "sku", label: "SKU" },
+    exportColReferencia(),
     exportColDescricao(),
     { key: "marca", label: "Marca" },
     { key: "qtd_saida", label: "Qtd. Saída", align: "right", format: (r) => fmtNum(r.qtd_saida) },
@@ -242,7 +304,7 @@ export function CurvaAbcReportPage() {
   const handlePrint = () => window.print();
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Curva ABC de Estoque"
         subtitle={`Classificação por ${CRITERIO_SUBTITULO[criterioExib]} no período — A ≤ ${limiteAExib}% · B ≤ ${limiteBExib}%`}
@@ -342,6 +404,24 @@ export function CurvaAbcReportPage() {
                 <Label className="text-xs">SKU</Label>
                 <Input className="h-8 text-xs" placeholder="Buscar SKU..." value={filterSku} onChange={(e) => setFilterSku(e.target.value)} />
               </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor="curva-abc-saldo-min">Saldo atual (un)</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="curva-abc-saldo-min" aria-label="Saldo atual de"
+                    type="number" inputMode="decimal" min={0} step="any"
+                    className="h-8 text-xs tabular-nums" placeholder="De"
+                    value={filterSaldoMin} onChange={(e) => setFilterSaldoMin(e.target.value)}
+                  />
+                  <span className="text-xs text-muted-foreground" aria-hidden="true">a</span>
+                  <Input
+                    aria-label="Saldo atual até"
+                    type="number" inputMode="decimal" min={0} step="any"
+                    className="h-8 text-xs tabular-nums" placeholder="Até"
+                    value={filterSaldoMax} onChange={(e) => setFilterSaldoMax(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={handleGenerate} disabled={loading || !tenantId || !empresaId}>
@@ -365,7 +445,7 @@ export function CurvaAbcReportPage() {
                 <div key={classe} className={cn("border rounded-lg p-3 space-y-1", classeCores[classe])}>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold">Classe {classe}</span>
-                    <span className="text-xs font-semibold">{fmtPct(c.participacao)} do {CRITERIO_ROTULO[criterioExib]}</span>
+                    <span className="text-xs font-semibold">{fmtPct(c.participacao)} {CRITERIO_ROTULO[criterioExib]}</span>
                   </div>
                   <div className="text-xs">
                     {fmtNum(c.skus)} SKU(s) · {fmtPct(pctSkus)} dos SKUs
@@ -377,6 +457,9 @@ export function CurvaAbcReportPage() {
           </div>
           <p className="text-[11px] text-muted-foreground">
             Saída líquida: {fmtNum(resumo.total_qtd_saida)} un · Estornado no período: {fmtNum(resumo.total_qtd_estornada)} un · {fmtNum(resumo.skus_100_estornados)} SKU(s) 100% estornados fora da curva
+            {resumo.skus_exibidos < resumo.total_skus && (
+              <> · Exibindo {fmtNum(resumo.skus_exibidos)} de {fmtNum(resumo.total_skus)} SKUs: os filtros não mudam a classe nem os totais por classe</>
+            )}
           </p>
           {criterioExib === "VALOR" && resumo.skus_sem_custo > 0 && (
             <div className="flex items-center gap-2 text-xs text-[hsl(var(--status-busy))]">
@@ -387,7 +470,7 @@ export function CurvaAbcReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading} />}
+      {generated && <ReportTable columns={columns} data={data} loading={loading} mobileCard={cartaoMobile} />}
     </div>
   );
 }

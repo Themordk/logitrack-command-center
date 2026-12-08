@@ -19,10 +19,14 @@ export const ACAO = {
   movLiberarErroTransporte: "web.atividades.movimentos.liberar-erro-transporte",
   movResponsaveis: "web.atividades.movimentos.responsaveis",
   movCancelar: "web.atividades.movimentos.cancelar",
+  /** Cancela o movimento e exclui (status 99) as NFs dele; só sem produto armazenado. */
+  movCancelarExcluirDocumento: "web.atividades.movimentos.cancelar-excluir-documento",
 
   ondaLiberar: "web.atividades.mov-saida.liberar",
   ondaRetirar: "web.atividades.mov-saida.retirar",
   ondaCancelar: "web.atividades.mov-saida.cancelar",
+  /** Cancela a onda e exclui (status 99) os pedidos dela; só CRIADA/LIBERADO e sem item separado. */
+  ondaCancelarExcluirDocumento: "web.atividades.mov-saida.cancelar-excluir-documento",
   ondaLimparSeparacao: "web.atividades.mov-saida.limpar-separacao",
   ondaLimparSeparacaoItem: "web.atividades.mov-saida.limpar-separacao-item",
   ondaLimparConferencia: "web.atividades.mov-saida.limpar-conferencia",

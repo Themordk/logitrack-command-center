@@ -6,6 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PAINEL_CELULAR, StatusPill, type Tone } from "@/components/ds";
+import { CAMPO_FILTRO } from "@/components/documentos/documentoFormato";
 import { cn } from "@/lib/utils";
 import { parseError } from "@/lib/errorMapper";
 import {
@@ -34,12 +37,18 @@ interface Props {
   fonte?: FonteResponsaveis;
 }
 
-const STATUS_COR: Record<EtapaOnda["status"], string> = {
-  NAO_SE_APLICA: "bg-gray-500/15 text-gray-400 border-gray-500/30",
-  NAO_GERADA: "bg-gray-500/15 text-gray-400 border-gray-500/30",
-  AGUARDANDO: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  EM_ANDAMENTO: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-  CONCLUIDA: "bg-green-500/15 text-green-400 border-green-500/30",
+const STATUS_TOM: Record<EtapaOnda["status"], Tone> = {
+  NAO_SE_APLICA: "neutral",
+  NAO_GERADA: "neutral",
+  AGUARDANDO: "warning",
+  EM_ANDAMENTO: "info",
+  CONCLUIDA: "success",
+};
+
+/** "SEPARAÇÃO DE PEDIDOS" → "Separação de pedidos" (caixa de frase). */
+const fraseEtapa = (nome: string) => {
+  const t = (nome ?? "").toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
 /** Fonte padrão (onda) montada com as funções importadas aqui, para valer o mesmo serviço da tela. */
@@ -163,31 +172,31 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !salvando && onClose()}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <UserCog size={18} className="text-primary" />
-            {fonte.titulo}{numeroOnda ? ` #${numeroOnda}` : ""}
+      <DialogContent className={cn("max-h-[90vh] max-w-3xl overflow-y-auto", PAINEL_CELULAR)}>
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-heading-sm">
+            {fonte.titulo}{numeroOnda ? ` ${numeroOnda}` : ""}
           </DialogTitle>
-          <DialogDescription>{fonte.descricao}</DialogDescription>
+          <DialogDescription className="text-body-sm">{fonte.descricao}</DialogDescription>
         </DialogHeader>
 
         {dadosQuery.isLoading ? (
-          <div className="flex items-center justify-center py-10">
-            <Loader2 size={20} className="animate-spin text-muted-foreground" />
+          <div className="space-y-2" aria-busy="true" aria-label="Carregando etapas">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
           </div>
         ) : erroCarga ? (
-          <p className="text-sm text-destructive text-center py-6">{parseError(erroCarga, "responsaveis-onda").title}</p>
+          <p role="alert" className="py-6 text-center text-body-sm text-danger">{parseError(erroCarga, "responsaveis-onda").title}</p>
         ) : etapas.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
-            <UsersRound size={22} className="text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Nenhuma etapa configurada para esta onda.</p>
+            <UsersRound className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+            <p className="text-body-sm text-muted-foreground">Nenhuma etapa configurada para este movimento.</p>
           </div>
         ) : (
           <div className="space-y-3">
             {!dados?.pode_convocar && (
-              <p className="text-xs px-3 py-2 rounded-md border border-orange-500/30 bg-orange-500/10 text-orange-300 flex items-center gap-2">
-                <Lock size={13} /> Você pode ver, mas não tem permissão para convocar operadores nesta onda.
+              <p className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-body-sm text-foreground">
+                <Lock className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" /> Você pode ver, mas não tem permissão para convocar operadores aqui.
               </p>
             )}
 
@@ -205,40 +214,34 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
                   )}
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className="h-6 w-6 shrink-0 rounded-full border border-border text-xs flex items-center justify-center">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-caption tabular-nums">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold capitalize">{etapa.nome.toLowerCase()}</p>
+                      <p className="text-body-sm font-semibold">{fraseEtapa(etapa.nome)}</p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span className="text-[10px] px-2 py-0.5 rounded-full border border-border text-muted-foreground">
-                          {rotuloModo(etapa.modo)}
-                        </span>
-                        {etapa.por_zona && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full border border-border text-muted-foreground">Por zona</span>
-                        )}
-                        <span className={cn("text-[10px] px-2 py-0.5 rounded-full border", STATUS_COR[etapa.status])}>
-                          {STATUS_ETAPA_LABEL[etapa.status]}
-                        </span>
+                        <StatusPill tone="neutral" dot={false}>{rotuloModo(etapa.modo)}</StatusPill>
+                        {etapa.por_zona && <StatusPill tone="neutral" dot={false}>Por zona</StatusPill>}
+                        <StatusPill tone={STATUS_TOM[etapa.status]}>{STATUS_ETAPA_LABEL[etapa.status]}</StatusPill>
                       </div>
                     </div>
                   </div>
 
                   <div className="min-w-0 space-y-1.5">
                     {etapa.operadores.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Nenhum operador com tarefa aberta</p>
+                      <p className="text-caption text-muted-foreground">Nenhum operador com tarefa aberta</p>
                     ) : (
                       <div className="flex flex-wrap gap-1">
                         {etapa.operadores.map((op) => (
                           <span
                             key={op.usuario_id}
                             title={op.origem === "GESTOR" ? "Convocado pelo gestor" : "Assumiu pelo coletor"}
-                            className="text-[11px] px-2 py-0.5 rounded-full bg-secondary text-foreground flex items-center gap-1"
+                            className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-caption text-foreground"
                           >
-                            {op.origem === "GESTOR" ? <UserCog size={10} /> : <Smartphone size={10} />}
+                            {op.origem === "GESTOR" ? <UserCog className="h-3 w-3" aria-hidden="true" /> : <Smartphone className="h-3 w-3" aria-hidden="true" />}
                             {op.nome} · {op.tarefas}
-                            {(op.em_execucao ?? 0) > 0 && <span className="text-orange-400">({op.em_execucao} executando agora)</span>}
-                            {op.com_progresso > 0 && <span className="text-yellow-400">({op.com_progresso} com progresso)</span>}
+                            {(op.em_execucao ?? 0) > 0 && <span className="text-warning">({op.em_execucao} executando agora)</span>}
+                            {op.com_progresso > 0 && <span className="text-warning">({op.com_progresso} com progresso)</span>}
                           </span>
                         ))}
                       </div>
@@ -246,20 +249,20 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
                     {etapa.totais.total > 0 && (
                       <div className="flex items-center gap-2">
                         <Progress value={pct} className="h-1.5" aria-label={`Progresso da etapa ${etapa.nome}`} />
-                        <span className="text-[11px] text-muted-foreground shrink-0">
+                        <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
                           {etapa.totais.concluidas}/{etapa.totais.total}
                         </span>
                       </div>
                     )}
                     {etapa.status === "NAO_GERADA" && etapa.convocados.length > 0 && (
-                      <p className="text-[11px] text-muted-foreground">Será aplicado quando as tarefas desta etapa forem geradas.</p>
+                      <p className="text-caption text-muted-foreground">Será aplicado quando as tarefas desta etapa forem geradas.</p>
                     )}
                   </div>
 
                   <div>
                     {etapa.travada ? (
-                      <div className="h-10 px-3 rounded-lg border border-border bg-muted/40 text-sm text-muted-foreground flex items-center gap-2">
-                        <Lock size={13} /> Etapa travada
+                      <div className="flex h-10 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 text-body-sm text-muted-foreground">
+                        <Lock className="h-4 w-4" aria-hidden="true" /> Etapa travada
                       </div>
                     ) : (
                       <SeletorConvocados
@@ -283,24 +286,24 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
 
             {alteracoes.length > 0 && (
               <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
-                <p className="text-sm font-semibold">Resumo do que vai acontecer</p>
+                <p className="text-body-sm font-semibold">Resumo do que vai acontecer</p>
                 {simulando ? (
-                  <p className="text-xs text-muted-foreground flex items-center gap-2">
-                    <Loader2 size={12} className="animate-spin" /> Calculando...
+                  <p className="flex items-center gap-2 text-caption text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Calculando
                   </p>
                 ) : simulacao && !simulacao.sucesso ? (
                   <ul className="space-y-1">
                     {(simulacao.erros?.length ? simulacao.erros : [{ codigo: simulacao.codigo, mensagem: simulacao.mensagem }]).map((e, i) => (
-                      <li key={i} className="text-xs text-destructive flex items-start gap-1.5">
-                        <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {e.mensagem}
+                      <li key={i} className="flex items-start gap-1.5 text-caption text-danger">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /> {e.mensagem}
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <ul className="space-y-1">
                     {linhasResumo.map((l, i) => (
-                      <li key={i} className="text-xs text-foreground flex items-start gap-1.5">
-                        <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-primary" /> {l}
+                      <li key={i} className="flex items-start gap-1.5 text-caption text-foreground">
+                        <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" /> {l}
                       </li>
                     ))}
                   </ul>
@@ -309,17 +312,17 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
                 {linhasPrevia.length > 0 && !simulando && (
                   <ul className="space-y-1 rounded-md border border-border p-2" aria-label="Quem perde tarefas">
                     {linhasPrevia.map((l, i) => (
-                      <li key={i} className="text-xs text-foreground flex items-start gap-1.5">
-                        <AlertTriangle size={12} className="mt-0.5 shrink-0 text-orange-400" /> {l}
+                      <li key={i} className="flex items-start gap-1.5 text-caption text-foreground">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-warning" aria-hidden="true" /> {l}
                       </li>
                     ))}
                   </ul>
                 )}
 
                 {sensiveis > 0 && !simulando && (
-                  <label className="flex items-start gap-2 p-2 rounded-md bg-orange-500/10 border border-orange-500/30 cursor-pointer">
+                  <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2">
                     <Checkbox checked={confirmaProgresso} onCheckedChange={(v) => setConfirmaProgresso(!!v)} className="mt-0.5" />
-                    <span className="text-xs text-orange-300">
+                    <span className="text-caption text-foreground">
                       Confirmo:{emExecucao > 0 && <> <strong>{emExecucao}</strong> tarefa(s) em execução agora serão interrompidas (o tempo conta como indireto de quem sai)</>}
                       {emExecucao > 0 && comProgresso > 0 && " e"}
                       {comProgresso > 0 && <> <strong>{comProgresso}</strong> tarefa(s) com progresso mudarão de dono e o novo responsável continua de onde parou</>}.
@@ -335,17 +338,17 @@ export function ResponsaveisOndaModal({ open, movimentoSaidaId, numeroOnda, onCl
                   aria-required={motivoObrigatorio}
                   aria-label="Motivo da alteração"
                   maxLength={200}
-                  className="w-full h-9 px-3 rounded-md border border-border bg-secondary/40 text-sm outline-none focus:border-primary"
+                  className={CAMPO_FILTRO}
                 />
               </div>
             )}
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 max-sm:flex-col-reverse">
           <Button variant="outline" onClick={onClose} disabled={salvando}>Cancelar</Button>
           <Button onClick={aplicar} disabled={!podeAplicar || salvando}>
-            {salvando && <Loader2 size={14} className="animate-spin mr-1" />}
+            {salvando && <Loader2 className="animate-spin" aria-hidden="true" />}
             Aplicar
           </Button>
         </DialogFooter>

@@ -5,8 +5,15 @@
  *   success  terminou bem / disponível / dentro da meta
  *   warning  precisa de atenção logo: aguardando, reservado, perto do prazo, abaixo da meta
  *   danger   impede a operação: bloqueado, erro, vencido, divergência
- *   info     em andamento / em movimento (use pouco: andamento normal pode ser neutral)
- *   neutral  estado sem urgência: rascunho, inativo, cancelado, etapa intermediária
+ *   info     em andamento / em movimento (alguém executando agora)
+ *   neutral  fora do fluxo ou sem urgência: cancelado, excluído, inativo, rascunho
+ *
+ * Etapas de processo (entrada, saída, pedido · regra do dono em 04/12/2026): a cor diz quem
+ * precisa agir. Parado esperando a próxima etapa (Criada, Liberada, Separada, Conferida,
+ * Gerado, Conferido, Liberado p/ armazenagem, Pendente, Pausada) = warning; alguém
+ * executando = info; terminou = success; problema = danger; cinza só para o que saiu do
+ * fluxo (cancelado, excluído). Nunca use neutral para uma etapa ativa: o operador lê
+ * cinza como cancelado.
  *
  * Cor nunca é a única pista: o rótulo sempre diz o estado (daltonismo, luz ruim no armazém).
  * Não use red-400, amber-400, emerald-400 etc. direto em telas; use estes tons.

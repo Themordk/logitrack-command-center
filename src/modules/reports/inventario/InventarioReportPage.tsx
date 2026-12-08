@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { StatusPill, type Tone } from "@/components/ds";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react";
@@ -36,6 +37,14 @@ const STATUS_LABEL: Record<StatusItem, string> = {
 const TIPO_EXECUCAO_LABEL: Record<TipoExecucao, string> = {
   AUDITORIA: "Auditoria",
   ATUALIZACAO: "Atualização",
+};
+
+/** Um tom por significado: falta impede (danger), sobra pede atenção (warning). */
+const STATUS_TOM: Record<StatusItem, Tone> = {
+  CONFORME: "success",
+  SOBRA: "warning",
+  FALTA: "danger",
+  PENDENTE: "neutral",
 };
 
 const SEVERIDADE_LABEL: Record<Severidade, string> = {
@@ -149,6 +158,8 @@ export function InventarioReportPage() {
       setAppliedFilters(filters);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     }
   };
 
@@ -161,52 +172,40 @@ export function InventarioReportPage() {
   };
 
   const fmtNum = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
-  const fmtPct = (v: number) => `${Number(v).toFixed(2)}%`;
+  const fmtPct = (v: number) => `${Number(v).toFixed(2).replace(".", ",")}%`; // pt-BR: 97,20%
   const fmtBRL = (v: number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-  const statusBadge = (s: StatusItem) => {
-    const map: Record<StatusItem, string> = {
-      CONFORME: "bg-[hsl(var(--status-free))]/15 text-[hsl(var(--status-free))] border-[hsl(var(--status-free))]/30",
-      SOBRA: "bg-[hsl(var(--status-busy))]/15 text-[hsl(var(--status-busy))] border-[hsl(var(--status-busy))]/30",
-      FALTA: "bg-[hsl(var(--status-blocked))]/15 text-[hsl(var(--status-blocked))] border-[hsl(var(--status-blocked))]/30",
-      PENDENTE: "bg-muted text-muted-foreground border-border",
-    };
-    return <span className={cn("inline-block px-2 py-0.5 rounded text-[10px] font-bold border", map[s])}>{STATUS_LABEL[s]}</span>;
-  };
+  const statusBadge = (st: StatusItem) =>
+    STATUS_TOM[st] ? <StatusPill tone={STATUS_TOM[st]}>{STATUS_LABEL[st]}</StatusPill> : <span className="text-muted-foreground">{st || "—"}</span>;
 
+  // Indicador geral: bater a meta (≥ 98%) é a notícia, então verde
   const accClass = (v: number) => {
-    if (v >= 98) return "text-[hsl(var(--status-free))]";
-    if (v >= 95) return "text-[hsl(var(--status-busy))]";
-    return "text-[hsl(var(--status-blocked))]";
+    if (v >= 98) return "text-success";
+    if (v >= 95) return "text-warning";
+    return "text-danger";
   };
+  // Na linha, 100% é o normal: neutro; só o que está abaixo ganha cor
+  const accClassLinha = (v: number) => (v >= 98 ? "text-foreground" : accClass(v));
 
+  // Diferença zero é o esperado (neutra); sobra = atenção, falta = problema
   const diffClass = (v: number) => {
-    if (v === 0) return "text-[hsl(var(--status-free))]";
-    if (v > 0) return "text-[hsl(var(--status-busy))]";
-    return "text-[hsl(var(--status-blocked))]";
+    if (v === 0) return "text-muted-foreground";
+    if (v > 0) return "text-warning";
+    return "text-danger";
   };
 
   const columns: ReportColumn[] = [
     { key: "numero_inventario", label: "Inventário", width: "90px", render: (v) => <span className="font-mono text-foreground">#{v}</span> },
     { key: "sku", label: "SKU", width: "110px", render: (v) => <span className="font-mono font-semibold">{v}</span> },
     colDescricaoProduto(),
-    { key: "endereco", label: "Endereço", width: "150px", render: (v) => <span className="font-mono text-[10px]">{v}</span> },
+    { key: "endereco", label: "Endereço", width: "150px", render: (v) => <span className="font-mono text-caption">{v}</span> },
     {
       key: "data_contagem", label: "Data Contagem", width: "120px",
       render: (v) => v ? formatDateTime(v) : <span className="text-muted-foreground">—</span>,
     },
     {
       key: "tipo_execucao", label: "Tipo", align: "center", width: "95px",
-      render: (v) => (
-        <span className={cn(
-          "inline-block px-2 py-0.5 rounded text-[10px] font-semibold border",
-          v === "AUDITORIA"
-            ? "bg-primary/10 text-primary border-primary/30"
-            : "bg-muted text-muted-foreground border-border",
-        )}>
-          {TIPO_EXECUCAO_LABEL[v as TipoExecucao] || v}
-        </span>
-      ),
+      render: (v) => <StatusPill tone="neutral" dot={false}>{TIPO_EXECUCAO_LABEL[v as TipoExecucao] || v}</StatusPill>,
     },
     {
       key: "usuario_contagem", label: "Contado por", width: "140px",
@@ -237,22 +236,17 @@ export function InventarioReportPage() {
       key: "impacto_financeiro", label: "Impacto R$", align: "right", width: "110px",
       render: (v, row) => row.status_calc === "PENDENTE"
         ? <span className="text-muted-foreground">—</span>
-        : <span className={cn(v > 0 && "text-[hsl(var(--status-blocked))] font-semibold")}>{fmtBRL(v)}</span>,
+        : <span className={cn("tabular-nums", v > 0 && "text-danger font-semibold")}>{fmtBRL(v)}</span>,
     },
     {
       key: "acuracidade_item", label: "Acur. %", align: "right", width: "80px",
       render: (v, row) => row.status_calc === "PENDENTE"
         ? <span className="text-muted-foreground">—</span>
-        : <span className={cn("font-bold", accClass(v))}>{fmtPct(v)}</span>,
+        : <span className={cn("font-semibold tabular-nums", accClassLinha(v))}>{fmtPct(v)}</span>,
     },
     { key: "status_calc", label: "Status", align: "center", width: "100px", render: (v) => statusBadge(v) },
   ];
 
-  // Highlight rows: GRANDE recebe tinta de fundo vermelha
-  const enrichedData = data.map((r) => ({
-    ...r,
-    _rowClass: r.severidade === "GRANDE" ? "bg-[hsl(var(--status-blocked))]/5" : undefined,
-  }));
 
   const totalItens = kpis?.total_itens ?? 0;
   const totalPaginas = Math.max(1, Math.ceil(totalItens / INVENTARIO_PAGE_SIZE));
@@ -351,11 +345,67 @@ export function InventarioReportPage() {
     acurCard("Acur. Valor", kpis.acuracidade_ponderada_valor),
     { label: "Divergentes", value: `${kpis.itens_divergentes.toLocaleString("pt-BR")} de ${(kpis.itens_conformes + kpis.itens_divergentes).toLocaleString("pt-BR")}`, tone: "text-foreground" },
     { label: "Pendentes", value: kpis.itens_pendentes.toLocaleString("pt-BR"), tone: "text-muted-foreground" },
-    { label: "Impacto R$", value: fmtBRL(kpis.impacto_total), tone: kpis.impacto_total > 0 ? "text-[hsl(var(--status-blocked))]" : "text-foreground" },
+    { label: "Impacto R$", value: fmtBRL(kpis.impacto_total), tone: kpis.impacto_total > 0 ? "text-danger" : "text-foreground" },
   ] : [];
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as InventarioRow;
+    const pendente = r.status_calc === "PENDENTE";
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    // endereço e impacto primeiro (é onde agir e quanto custa); o resto pode ser cortado
+    const rodape: React.ReactNode[] = [
+      r.endereco ? <span key="end" className="font-mono">{r.endereco}</span> : null,
+      !pendente && r.impacto_financeiro > 0 ? (
+        <span key="imp" className="font-medium text-danger">{fmtBRL(r.impacto_financeiro)}</span>
+      ) : null,
+      !pendente && r.acuracidade_item < 98 ? (
+        <span key="acur" className={accClassLinha(r.acuracidade_item)}>Acur. {fmtPct(r.acuracidade_item)}</span>
+      ) : null,
+      <span key="inv">Inventário <span className="font-mono">#{r.numero_inventario}</span></span>,
+      r.data_contagem
+        ? `Contado em ${formatDateTime(r.data_contagem)}${r.usuario_contagem ? ` por ${r.usuario_contagem}` : ""}`
+        : null,
+      !pendente && r.numero_contagens ? `${r.numero_contagens}ª contagem` : null,
+      TIPO_EXECUCAO_LABEL[r.tipo_execucao] ?? null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku}, ${STATUS_LABEL[r.status_calc] ?? r.status_calc}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate font-mono text-body-sm font-medium">{r.sku}</span>
+          {statusBadge(r.status_calc)}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.descricao}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Sistema", fmtNum(r.qtd_sistemica))}
+          {metrica("Contado", pendente ? "—" : fmtNum(r.qtd_contada), pendente ? "text-muted-foreground" : undefined)}
+          {metrica(
+            "Diferença",
+            pendente ? "—" : `${r.diferenca > 0 ? "+" : ""}${fmtNum(r.diferenca)}`,
+            pendente ? "text-muted-foreground" : diffClass(r.diferenca),
+          )}
+        </dl>
+        <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+          {rodape.map((parte, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {parte}
+            </span>
+          ))}
+        </p>
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Acuracidade de Inventário"
         subtitle="Comparativo entre estoque sistêmico e contagem física"
@@ -479,7 +529,7 @@ export function InventarioReportPage() {
               </div>
             </div>
             {(filterDataInicio || filterDataFim) && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 Com filtro de data, itens ainda não contados (pendentes) não entram no relatório.
               </p>
             )}
@@ -506,20 +556,22 @@ export function InventarioReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={enrichedData} loading={loading || exporting} />}
+      {generated && (
+        <ReportTable columns={columns} data={data} loading={loading || exporting} mobileCard={cartaoMobile} mobileCardHeight={170} />
+      )}
 
       {generated && totalItens > INVENTARIO_PAGE_SIZE && appliedFilters && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground print:hidden">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums print:hidden md:justify-end">
+          <span className="w-full text-center md:w-auto md:text-left">
             {(page * INVENTARIO_PAGE_SIZE + 1).toLocaleString("pt-BR")}–
             {Math.min((page + 1) * INVENTARIO_PAGE_SIZE, totalItens).toLocaleString("pt-BR")} de {totalItens.toLocaleString("pt-BR")}
           </span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page === 0}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Página anterior" disabled={loading || page === 0}
             onClick={() => loadPage(appliedFilters, page - 1)}>
             <ChevronLeft size={14} />
           </Button>
           <span>Página {page + 1} de {totalPaginas}</span>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={loading || page + 1 >= totalPaginas}
+          <Button size="sm" variant="outline" className="px-2" aria-label="Próxima página" disabled={loading || page + 1 >= totalPaginas}
             onClick={() => loadPage(appliedFilters, page + 1)}>
             <ChevronRight size={14} />
           </Button>

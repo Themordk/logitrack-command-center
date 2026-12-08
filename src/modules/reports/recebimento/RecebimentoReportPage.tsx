@@ -13,6 +13,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ds";
+import { SLA_SELO, tomDuracao, tomPercSla } from "../utils/slaExibicao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ParceiroFilter } from "../components/ParceiroFilter";
@@ -99,6 +101,8 @@ export function RecebimentoReportPage() {
       setKpis(result.kpis);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       console.error(err);
       toast.error(err?.message || "Erro ao gerar relatório.");
@@ -116,29 +120,18 @@ export function RecebimentoReportPage() {
   };
 
   const slaBadge = (s: StatusSla) => {
-    const map: Record<StatusSla, { cls: string; label: string }> = {
-      DENTRO: { cls: "bg-[hsl(var(--status-free))]/15 text-[hsl(var(--status-free))] border-[hsl(var(--status-free))]/30", label: "Dentro SLA" },
-      ALERTA: { cls: "bg-[hsl(var(--status-busy))]/15 text-[hsl(var(--status-busy))] border-[hsl(var(--status-busy))]/30", label: "Alerta" },
-      FORA: { cls: "bg-[hsl(var(--status-blocked))]/15 text-[hsl(var(--status-blocked))] border-[hsl(var(--status-blocked))]/30", label: "Fora SLA" },
-      EM_ANDAMENTO: { cls: "bg-muted text-muted-foreground border-border", label: "Em andamento" },
-    };
-    const m = map[s];
-    return <span className={cn("inline-block px-2 py-0.5 rounded text-[10px] font-bold border", m.cls)}>{m.label}</span>;
+    const m = SLA_SELO[s];
+    return m ? <StatusPill tone={m.tom}>{m.rotulo}</StatusPill> : <span className="text-muted-foreground">{s || "—"}</span>;
   };
 
-  const durClass = (min: number | null, refMaxMin: number) => {
-    if (min == null) return "text-muted-foreground";
-    if (min > refMaxMin) return "text-[hsl(var(--status-blocked))] font-semibold";
-    if (min > refMaxMin * 0.7) return "text-[hsl(var(--status-busy))]";
-    return "text-foreground";
-  };
+  const durClass = tomDuracao;
 
   const columns: ReportColumn[] = [
     { key: "numero_movimento", label: "Mov.", width: "70px", align: "center", render: (v) => <span className="font-mono text-foreground">#{v ?? "—"}</span> },
-    { key: "documento", label: "NF", width: "110px", render: (v) => <span className="font-mono text-[10px]">{v}</span> },
+    { key: "documento", label: "NF", width: "110px", render: (v) => <span className="font-mono text-caption">{v}</span> },
     { key: "fornecedor", label: "Fornecedor", width: "200px", render: (v) => <span className="truncate block max-w-[200px]" title={v}>{v}</span> },
-    { key: "t0_dock", label: "Dock (T0)", width: "110px", render: (v) => <span className="text-[10px]">{formatDateTimeShort(v)}</span> },
-    { key: "t5_stock", label: "Stock (T5)", width: "110px", render: (v) => <span className="text-[10px]">{v ? formatDateTimeShort(v) : "—"}</span> },
+    { key: "t0_dock", label: "Dock (T0)", width: "110px", render: (v) => <span className="text-caption tabular-nums">{formatDateTimeShort(v)}</span> },
+    { key: "t5_stock", label: "Stock (T5)", width: "110px", render: (v) => <span className="text-caption tabular-nums">{v ? formatDateTimeShort(v) : "—"}</span> },
     {
       key: "tempo_total_min", label: "Total", align: "right", width: "90px",
       render: (v, row) => <span className={cn("font-semibold", durClass(v, row.sla_horas * 60))}>{formatDuration(v)}</span>,
@@ -163,7 +156,7 @@ export function RecebimentoReportPage() {
       key: "perc_sla", label: "% SLA", align: "right", width: "80px",
       render: (v) => v == null
         ? <span className="text-muted-foreground">—</span>
-        : <span className={cn("font-semibold", v > 100 ? "text-[hsl(var(--status-blocked))]" : v > 80 ? "text-[hsl(var(--status-busy))]" : "text-[hsl(var(--status-free))]")}>{v.toFixed(0)}%</span>,
+        : <span className={cn("font-semibold tabular-nums", tomPercSla(v))}>{v.toFixed(0)}%</span>,
     },
     { key: "status_sla", label: "Status", align: "center", width: "120px", render: (v) => slaBadge(v) },
   ];
@@ -193,8 +186,7 @@ export function RecebimentoReportPage() {
     if (kpis.pior_etapa !== "—") activeFilters["Gargalo"] = kpis.pior_etapa;
   }
 
-  const statusSlaLabel = (s: StatusSla) =>
-    ({ DENTRO: "Dentro SLA", ALERTA: "Alerta", FORA: "Fora SLA", EM_ANDAMENTO: "Em andamento" } as const)[s] || s;
+  const statusSlaLabel = (s: StatusSla) => SLA_SELO[s]?.rotulo || s;
 
   const exportColumns: ExportColumn[] = [
     { key: "numero_movimento", label: "Mov.", format: (r) => r.numero_movimento != null ? `#${r.numero_movimento}` : "" },
@@ -215,9 +207,9 @@ export function RecebimentoReportPage() {
   const slaMin = (Number(slaHoras) || 24) * 60;
   const tomSla = (pct: number | null) =>
     pct == null ? "text-muted-foreground"
-      : pct >= 90 ? "text-[hsl(var(--status-free))]"
-      : pct >= 70 ? "text-[hsl(var(--status-busy))]"
-      : "text-[hsl(var(--status-blocked))]";
+      : pct >= 90 ? "text-success"
+      : pct >= 70 ? "text-warning"
+      : "text-danger";
   const etapaTempo: Record<string, number> = kpis ? {
     "Liberação": kpis.tempo_medio_liberacao_min,
     "Conferência": kpis.tempo_medio_conferencia_min,
@@ -247,8 +239,8 @@ export function RecebimentoReportPage() {
       value: kpis.concluidos > 0 ? formatDuration(kpis.tempo_medio_total_min) : "—",
       sub: kpis.concluidos > 0 ? `Mediana ${formatDuration(kpis.tempo_mediano_total_min)}` : "Sem concluídos",
       tone: kpis.concluidos === 0 ? "text-muted-foreground"
-        : kpis.tempo_medio_total_min > slaMin ? "text-[hsl(var(--status-blocked))]"
-        : kpis.tempo_medio_total_min > slaMin * 0.8 ? "text-[hsl(var(--status-busy))]"
+        : kpis.tempo_medio_total_min > slaMin ? "text-danger"
+        : kpis.tempo_medio_total_min > slaMin * 0.8 ? "text-warning"
         : "text-foreground",
       hint: "Da chegada na doca (T0) ao produto disponível em estoque (T5), só recebimentos concluídos",
     },
@@ -256,7 +248,7 @@ export function RecebimentoReportPage() {
       label: "Gargalo",
       value: kpis.pior_etapa,
       sub: kpis.pior_etapa !== "—" ? `Média ${formatDuration(etapaTempo[kpis.pior_etapa])}` : undefined,
-      tone: kpis.pior_etapa === "—" ? "text-muted-foreground" : "text-[hsl(var(--status-busy))]",
+      tone: kpis.pior_etapa === "—" ? "text-muted-foreground" : "text-warning",
       hint: "Etapa com maior tempo médio entre os concluídos",
     },
     {
@@ -284,8 +276,59 @@ export function RecebimentoReportPage() {
     });
   const handlePrint = () => window.print();
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as RecebimentoRow;
+    const selo = SLA_SELO[r.status_sla];
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const rodape: React.ReactNode[] = [
+      r.documento && r.documento !== "—" ? (
+        <span key="nf" className="font-mono">NF {r.documento}</span>
+      ) : null,
+      r.t0_dock ? `Chegou ${formatDateTimeShort(r.t0_dock)}` : null,
+      r.tempo_liberacao_min != null ? `Liberação ${formatDuration(r.tempo_liberacao_min)}` : null,
+      r.tempo_ocioso_min != null ? `Ocioso ${formatDuration(r.tempo_ocioso_min)}` : null,
+      r.perc_sla != null ? (
+        <span key="sla" className={cn(r.perc_sla > 80 && ["font-medium", tomPercSla(r.perc_sla)])}>
+          {r.perc_sla.toFixed(0)}% do SLA
+        </span>
+      ) : null,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`Movimento ${r.numero_movimento ?? "sem número"}, ${selo?.rotulo ?? r.status_sla}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate font-mono text-body-sm font-medium">#{r.numero_movimento ?? "—"}</span>
+          {slaBadge(r.status_sla)}
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">{r.fornecedor}</p>
+        <dl className="grid grid-cols-3 gap-2">
+          {metrica("Total", formatDuration(r.tempo_total_min), durClass(r.tempo_total_min, r.sla_horas * 60))}
+          {metrica("Conferência", formatDuration(r.tempo_conferencia_min), durClass(r.tempo_conferencia_min, 240))}
+          {metrica("Armazenagem", formatDuration(r.tempo_armazenagem_min), durClass(r.tempo_armazenagem_min, 360))}
+        </dl>
+        {rodape.length > 0 && (
+          <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">
+            {rodape.map((parte, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {parte}
+              </span>
+            ))}
+          </p>
+        )}
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Recebimento (Dock-to-Stock)"
         subtitle="Tempo do veículo na doca até produto disponível em estoque"
@@ -397,7 +440,16 @@ export function RecebimentoReportPage() {
         </div>
       )}
 
-      {generated && <ReportTable columns={columns} data={data} loading={loading} emptyMessage="Nenhum recebimento encontrado para os filtros." />}
+      {generated && (
+        <ReportTable
+          columns={columns}
+          data={data}
+          loading={loading}
+          emptyMessage="Nenhum recebimento encontrado para os filtros."
+          mobileCard={cartaoMobile}
+          mobileCardHeight={160}
+        />
+      )}
     </div>
   );
 }

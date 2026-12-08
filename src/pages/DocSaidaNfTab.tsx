@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, AlertTriangle, FileText } from "lucide-react";
+import { Copy, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, StatusPill, type Tone } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -43,17 +43,19 @@ interface NfVigente {
 const brl = (v: number | null) =>
   v === null || v === undefined ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-const SITUACAO_CLS: Record<string, string> = {
-  AUTORIZADA: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  CANCELADA: "bg-rose-500/15 text-rose-400 border-rose-500/30",
-  INUTILIZADA: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+/** Situação da NF: autorizada = success; cancelada e inutilizada = neutral (estado final, sem urgência). */
+const SITUACAO_NF: Record<string, { rotulo: string; tom: Tone }> = {
+  AUTORIZADA: { rotulo: "Autorizada", tom: "success" },
+  CANCELADA: { rotulo: "Cancelada", tom: "neutral" },
+  INUTILIZADA: { rotulo: "Inutilizada", tom: "neutral" },
+  DENEGADA: { rotulo: "Denegada", tom: "danger" },
 };
 
 function Campo({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={className}>
-      <p className="text-[10px] text-muted-foreground uppercase">{label}</p>
-      <div className="text-xs text-foreground mt-0.5">{children}</div>
+    <div className={cn("min-w-0", className)}>
+      <p className="text-caption text-muted-foreground">{label}</p>
+      <div className="mt-0.5 break-words text-body-sm text-foreground">{children}</div>
     </div>
   );
 }
@@ -92,8 +94,8 @@ export function DocSaidaNfTab({ documentoId, enabled }: { documentoId: string; e
 
   if (query.error) {
     return (
-      <div className="m-4 rounded-lg border border-destructive/40 p-4 flex items-center justify-between gap-3">
-        <span className="text-sm text-foreground">{parseError(query.error, "doc-saida-nf").title}</span>
+      <div className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/25 bg-danger/10 p-4">
+        <span className="text-body-sm text-foreground">{parseError(query.error, "doc-saida-nf").title}</span>
         <Button size="sm" variant="outline" onClick={() => query.refetch()}>Tentar novamente</Button>
       </div>
     );
@@ -113,56 +115,55 @@ export function DocSaidaNfTab({ documentoId, enabled }: { documentoId: string; e
   return (
     <div className="p-4 space-y-3">
       {vigente && (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-border bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">
-          <span>Status da consulta: <span className="text-foreground font-medium">{vigente.nf_status_consulta || "—"}</span></span>
-          <span>Última consulta: <span className="text-foreground">{formatDateTime(vigente.nf_consultada_em)}</span></span>
-          <span>NFs: <span className="text-foreground">{vigente.qtd_nfs ?? 0}</span> ({vigente.qtd_nfs_autorizadas ?? 0} autorizadas)</span>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-md border border-border bg-muted/30 px-3 py-2 text-caption text-muted-foreground">
+          <span>Status da consulta: <span className="font-medium text-foreground">{vigente.nf_status_consulta || "—"}</span></span>
+          <span>Última consulta: <span className="tabular-nums text-foreground">{formatDateTime(vigente.nf_consultada_em)}</span></span>
+          <span>NFs: <span className="tabular-nums text-foreground">{vigente.qtd_nfs ?? 0}</span> ({vigente.qtd_nfs_autorizadas ?? 0} autorizadas)</span>
         </div>
       )}
 
       {nfs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2">
-          <FileText size={28} className="opacity-40" />
-          <p className="text-sm">Nenhuma nota fiscal vinculada a este documento.</p>
-          {vigente?.nf_status_consulta && <p className="text-xs">Status da consulta: {vigente.nf_status_consulta}</p>}
-        </div>
+        <EmptyState
+          title="Nenhuma nota fiscal neste pedido"
+          description={vigente?.nf_status_consulta
+            ? `A NF aparece aqui quando o ERP a autoriza. Status da consulta: ${vigente.nf_status_consulta}.`
+            : "A NF aparece aqui quando o ERP a autoriza."}
+        />
       ) : (
         nfs.map((nf) => (
-          <div key={nf.id} className="rounded-lg border border-border bg-card p-4 space-y-3">
-            <div className="grid grid-cols-3 gap-4">
+          <div key={nf.id} className="space-y-3 rounded-lg border border-border bg-card p-3 md:p-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
               <Campo label="Número / Série">
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex flex-wrap items-center gap-2">
                   <span className="font-mono">{nf.numero_nf ?? "—"}{nf.serie ? `/${nf.serie}` : ""}</span>
-                  {vigente?.nf_id === nf.id && (
-                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-sky-500/15 text-sky-400 border-sky-500/30">Vigente</Badge>
-                  )}
+                  {vigente?.nf_id === nf.id && <StatusPill tone="info" dot={false}>Vigente</StatusPill>}
                 </span>
               </Campo>
               <Campo label="Modelo">{nf.modelo || "—"}</Campo>
               <Campo label="Situação">
                 {nf.situacao ? (
-                  <Badge variant="outline" className={cn("text-[10px]", SITUACAO_CLS[nf.situacao] || "")}>{nf.situacao}</Badge>
+                  <StatusPill tone={SITUACAO_NF[nf.situacao]?.tom ?? "neutral"}>{SITUACAO_NF[nf.situacao]?.rotulo ?? nf.situacao}</StatusPill>
                 ) : "—"}
               </Campo>
-              <Campo label="Chave NF-e" className="col-span-3">
+              <Campo label="Chave NF-e" className="col-span-2 md:col-span-3">
                 {nf.chave_nfe ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span className="font-mono break-all">{nf.chave_nfe}</span>
-                    <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Copiar chave NF-e" title="Copiar chave NF-e" onClick={() => copiar(nf.chave_nfe!)}>
-                      <Copy size={13} />
+                  <span className="flex items-start gap-2">
+                    <span className="min-w-0 break-all font-mono">{nf.chave_nfe}</span>
+                    <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground" aria-label="Copiar chave NF-e" title="Copiar chave NF-e" onClick={() => copiar(nf.chave_nfe!)}>
+                      <Copy aria-hidden="true" />
                     </Button>
                   </span>
                 ) : "—"}
               </Campo>
               <Campo label="Data de emissão">{formatDateTime(nf.data_emissao)}</Campo>
               <Campo label="Data de saída">{formatDateTime(nf.data_saida)}</Campo>
-              {nf.data_cancelamento ? <Campo label="Data de cancelamento">{formatDateTime(nf.data_cancelamento)}</Campo> : <div />}
+              {nf.data_cancelamento ? <Campo label="Data de cancelamento">{formatDateTime(nf.data_cancelamento)}</Campo> : <div className="hidden md:block" />}
               <Campo label="Ambiente">{nf.tipo_ambiente ?? "—"}</Campo>
               <Campo label="Finalidade">{nf.finalidade ?? "—"}</Campo>
-              <div />
-              <Campo label="Valor total da NF"><span className="font-mono">{brl(nf.valor_total_nf)}</span></Campo>
-              <Campo label="Valor dos produtos"><span className="font-mono">{brl(nf.valor_produtos)}</span></Campo>
-              <Campo label="Valor do frete"><span className="font-mono">{brl(nf.valor_frete)}</span></Campo>
+              <div className="hidden md:block" />
+              <Campo label="Valor total da NF"><span className="tabular-nums">{brl(nf.valor_total_nf)}</span></Campo>
+              <Campo label="Valor dos produtos"><span className="tabular-nums">{brl(nf.valor_produtos)}</span></Campo>
+              <Campo label="Valor do frete"><span className="tabular-nums">{brl(nf.valor_frete)}</span></Campo>
               <Campo label="Modalidade de frete">{nf.modalidade_frete ?? "—"}</Campo>
               <Campo label="Transportadora (cód. ERP)">{nf.id_transportadora_externo || "—"}</Campo>
               <Campo label="Qtd. de itens">{nf.qtd_itens != null ? Number(nf.qtd_itens).toLocaleString("pt-BR") : "—"}</Campo>
@@ -171,7 +172,7 @@ export function DocSaidaNfTab({ documentoId, enabled }: { documentoId: string; e
             {nf.sync_erro && (
               <Alert variant="destructive">
                 <AlertTriangle size={14} />
-                <AlertDescription className="text-xs">{nf.sync_erro}</AlertDescription>
+                <AlertDescription className="text-body-sm">{nf.sync_erro}</AlertDescription>
               </Alert>
             )}
           </div>

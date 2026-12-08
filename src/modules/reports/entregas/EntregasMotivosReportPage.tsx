@@ -11,6 +11,7 @@ import { exportToExcel, exportToPdf, fmtDateBR, type ExportColumn } from "../uti
 import {
   fetchEntregasMotivos,
   pctTexto,
+  type EntregaDiaLinha,
   type EntregaGrupoLinha,
   type EntregaMotivoLinha,
   type EntregasFiltro,
@@ -28,6 +29,100 @@ const VISOES: { id: Visao; label: string }[] = [
 ];
 
 const fmt = (v: number) => v.toLocaleString("pt-BR");
+
+// Barra proporcional à quantidade (dado, não enfeite): vermelho = falha, amarelo = ressalva
+const TOM_BARRA = { FALHA: "bg-danger", RESSALVA: "bg-warning" } as const;
+
+/** Número com rótulo, para os cartões do celular. */
+function Metrica({ label, valor, className }: { label: string; valor: React.ReactNode; className?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+    </div>
+  );
+}
+
+function Cartao({ rotulo, titulo, destaque, children, rodape }: {
+  rotulo: string; titulo: React.ReactNode; destaque: React.ReactNode; children: React.ReactNode; rodape?: React.ReactNode;
+}) {
+  return (
+    <article className="rounded-lg border border-border bg-card p-3 space-y-2" aria-label={rotulo}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0 line-clamp-2 text-body-sm font-medium text-foreground">{titulo}</span>
+        <span className="shrink-0 text-heading-sm tabular-nums text-foreground">{destaque}</span>
+      </div>
+      {children}
+      {rodape && <p className="line-clamp-2 text-caption text-muted-foreground tabular-nums">{rodape}</p>}
+    </article>
+  );
+}
+
+const juntar = (partes: React.ReactNode[]) =>
+  partes.filter(Boolean).map((parte, i) => (
+    <span key={i}>
+      {i > 0 && " · "}
+      {parte}
+    </span>
+  ));
+
+function cartaoMotivo(raw: unknown, max: number) {
+  const m = raw as EntregaMotivoLinha;
+  return (
+    <Cartao
+      rotulo={`${m.motivo}, ${m.quantidade} ocorrências`}
+      titulo={m.motivo}
+      destaque={fmt(m.quantidade)}
+      rodape={m.tipo === "FALHA" && m.pct != null ? `${String(m.pct).replace(".", ",")}% das falhas` : undefined}
+    >
+      <Barra valor={m.quantidade} max={max} tom={TOM_BARRA[m.tipo]} />
+      <dl className="grid grid-cols-3 gap-2">
+        <Metrica label="Pedidos" valor={fmt(m.pedidos)} />
+        <Metrica label="Clientes" valor={fmt(m.clientes)} />
+        <Metrica label="Entregadores" valor={fmt(m.entregadores)} />
+      </dl>
+    </Cartao>
+  );
+}
+
+function cartaoGrupo(raw: unknown, tipo: "ENTREGADOR" | "CLIENTE") {
+  const g = raw as EntregaGrupoLinha;
+  return (
+    <Cartao
+      rotulo={`${g.nome}, ${pctTexto(g.entregues, g.tentativas)} de sucesso`}
+      titulo={g.nome}
+      destaque={pctTexto(g.entregues, g.tentativas)}
+      rodape={juntar([
+        tipo === "ENTREGADOR" ? `${fmt(g.entregues_primeira ?? 0)} entregues na 1ª` : `${fmt(g.pedidos ?? 0)} pedidos`,
+        tipo === "ENTREGADOR" ? `${fmt(g.com_ressalva ?? 0)} com ressalva` : null,
+        g.principal_motivo ? `Principal motivo: ${g.principal_motivo}` : null,
+      ])}
+    >
+      <dl className="grid grid-cols-3 gap-2">
+        <Metrica label="Tentativas" valor={fmt(g.tentativas)} />
+        <Metrica label="Entregues" valor={fmt(g.entregues)} />
+        <Metrica label="Não entregues" valor={fmt(g.nao_entregues)} className={g.nao_entregues > 0 ? "text-danger" : undefined} />
+      </dl>
+    </Cartao>
+  );
+}
+
+function cartaoDia(raw: unknown) {
+  const d = raw as EntregaDiaLinha;
+  return (
+    <Cartao
+      rotulo={`${formatDate(d.dia)}, ${pctTexto(d.entregues, d.tentativas)} de sucesso`}
+      titulo={<span className="tabular-nums">{formatDate(d.dia)}</span>}
+      destaque={pctTexto(d.entregues, d.tentativas)}
+    >
+      <dl className="grid grid-cols-3 gap-2">
+        <Metrica label="Tentativas" valor={fmt(d.tentativas)} />
+        <Metrica label="Entregues" valor={fmt(d.entregues)} />
+        <Metrica label="Não entregues" valor={fmt(d.nao_entregues)} className={d.nao_entregues > 0 ? "text-danger" : undefined} />
+      </dl>
+    </Cartao>
+  );
+}
 
 function Barra({ valor, max, tom }: { valor: number; max: number; tom: string }) {
   const w = max > 0 ? Math.max(2, Math.round((valor / max) * 100)) : 0;
@@ -66,6 +161,8 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
     try {
       setRel(await fetchEntregasMotivos(f));
       setGeneratedAt(nowDisplay());
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       console.error(err);
       toast.error(err?.message || "Erro ao gerar relatório.");
@@ -94,7 +191,7 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
     { key: "motivo", label: "Motivo", width: "240px", wrap: true },
     { key: "quantidade", label: "Ocorrências", width: "90px", align: "right", render: (v) => fmt(v) },
     { key: "pct", label: "% das falhas", width: "90px", align: "right", render: (v) => (v == null ? "—" : `${String(v).replace(".", ",")}%`) },
-    { key: "barra", label: "", width: "160px", render: (_v, m: EntregaMotivoLinha) => <Barra valor={m.quantidade} max={max} tom={tom} /> },
+    { key: "barra", label: "", width: "160px", sortable: false, render: (_v, m: EntregaMotivoLinha) => <Barra valor={m.quantidade} max={max} tom={tom} /> },
     { key: "pedidos", label: "Pedidos", width: "70px", align: "right", render: (v) => fmt(v) },
     { key: "clientes", label: "Clientes", width: "70px", align: "right", render: (v) => fmt(v) },
     { key: "entregadores", label: "Entregadores", width: "90px", align: "right", render: (v) => fmt(v) },
@@ -104,7 +201,7 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
     { key: "tentativas", label: "Tentativas", width: "80px", align: "right", render: (v) => fmt(v) },
     { key: "entregues", label: "Entregues", width: "80px", align: "right", render: (v) => fmt(v) },
     { key: "nao_entregues", label: "Não entregues", width: "90px", align: "right",
-      render: (v) => <span className={cn(v > 0 && "text-destructive font-semibold")}>{fmt(v)}</span> },
+      render: (v) => <span className={cn(v > 0 && "text-danger font-semibold")}>{fmt(v)}</span> },
     { key: "sucesso", label: "% sucesso", width: "80px", align: "right", render: (_v, g: EntregaGrupoLinha) => pctTexto(g.entregues, g.tentativas) },
     ...extra,
     { key: "principal_motivo", label: "Principal motivo de falha", width: "200px", wrap: true, render: (v) => v || "—" },
@@ -182,15 +279,15 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
 
   const cards = r ? [
     { label: "Tentativas", value: fmt(r.tentativas), sub: `${fmt(r.pedidos)} pedidos · ${fmt(r.clientes)} clientes`, tone: "text-foreground" },
-    { label: "Deram certo", value: fmt(r.entregues), sub: `${pctTexto(r.entregues, r.tentativas)} das tentativas`, tone: "text-[hsl(var(--status-free))]" },
-    { label: "Deram errado", value: fmt(r.nao_entregues), sub: `${pctTexto(r.nao_entregues, r.tentativas)} das tentativas`, tone: r.nao_entregues > 0 ? "text-destructive" : "text-foreground" },
+    { label: "Deram certo", value: fmt(r.entregues), sub: `${pctTexto(r.entregues, r.tentativas)} das tentativas`, tone: "text-foreground" },
+    { label: "Deram errado", value: fmt(r.nao_entregues), sub: `${pctTexto(r.nao_entregues, r.tentativas)} das tentativas`, tone: r.nao_entregues > 0 ? "text-danger" : "text-foreground" },
     { label: "Entregue na 1ª", value: pctTexto(r.entregues_primeira, r.pedidos_entregues), sub: `${fmt(r.entregues_primeira)} de ${fmt(r.pedidos_entregues)} pedidos entregues`, tone: "text-foreground", hint: "Pedidos entregues sem precisar de reentrega" },
     { label: "Com ressalva", value: fmt(r.com_ressalva), sub: `${pctTexto(r.com_ressalva, r.entregues)} das entregas`, tone: "text-foreground", hint: "Entregas que tiveram ocorrência informativa (ex.: avaria parcial)" },
-    { label: "Não visitadas", value: fmt(r.nao_visitadas), sub: `${fmt(r.fora_de_ordem)} fora de ordem`, tone: r.nao_visitadas > 0 ? "text-[hsl(var(--status-busy))]" : "text-foreground", hint: "Paradas de saídas canceladas/encerradas sem nenhuma tentativa" },
+    { label: "Não visitadas", value: fmt(r.nao_visitadas), sub: `${fmt(r.fora_de_ordem)} fora de ordem`, tone: r.nao_visitadas > 0 ? "text-warning" : "text-foreground", hint: "Paradas de saídas canceladas/encerradas sem nenhuma tentativa" },
   ] : [];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Entregas por Motivo"
         subtitle="Quantas deram certo, quantas deram errado e por quê (tentativas estornadas não entram)"
@@ -235,10 +332,10 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-1 print:hidden" role="tablist">
+          <div className="grid grid-cols-2 gap-1 print:hidden sm:flex sm:flex-wrap" role="tablist">
             {VISOES.map((v) => (
               <Button key={v.id} size="sm" role="tab" aria-selected={visao === v.id}
-                variant={visao === v.id ? "default" : "outline"} className="h-8 text-xs" onClick={() => setVisao(v.id)}>
+                variant={visao === v.id ? "default" : "outline"} className="text-xs" onClick={() => setVisao(v.id)}>
                 {v.label}
               </Button>
             ))}
@@ -248,19 +345,29 @@ export function EntregasMotivosReportPage({ onNavigate }: { onNavigate?: (p: str
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <h3 className="text-xs font-semibold text-foreground">Motivos de não entrega ({fmt(r!.nao_entregues)})</h3>
-                <ReportTable columns={colsMotivo(maxFalha, "bg-destructive")} data={falhas} loading={loading}
-                  emptyMessage="Nenhuma tentativa sem sucesso no período." />
+                <ReportTable columns={colsMotivo(maxFalha, TOM_BARRA.FALHA)} data={falhas} loading={loading}
+                  emptyMessage="Nenhuma tentativa sem sucesso no período."
+                  mobileCard={(m) => cartaoMotivo(m, maxFalha)} mobileCardHeight={150} />
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-xs font-semibold text-foreground">Ressalvas em entregas realizadas ({fmt(ressalvas.reduce((s, m) => s + m.quantidade, 0))})</h3>
-                <ReportTable columns={colsMotivo(maxRessalva, "bg-[hsl(var(--status-busy))]")} data={ressalvas} loading={loading}
-                  emptyMessage="Nenhuma ressalva registrada no período." />
+                <ReportTable columns={colsMotivo(maxRessalva, TOM_BARRA.RESSALVA)} data={ressalvas} loading={loading}
+                  emptyMessage="Nenhuma ressalva registrada no período."
+                  mobileCard={(m) => cartaoMotivo(m, maxRessalva)} mobileCardHeight={150} />
               </div>
             </div>
           )}
-          {visao === "ENTREGADOR" && <ReportTable columns={colsEntregador} data={rel.por_entregador} loading={loading} />}
-          {visao === "CLIENTE" && <ReportTable columns={colsCliente} data={rel.por_cliente} loading={loading} />}
-          {visao === "DIA" && <ReportTable columns={colsDia} data={rel.por_dia} loading={loading} />}
+          {visao === "ENTREGADOR" && (
+            <ReportTable columns={colsEntregador} data={rel.por_entregador} loading={loading}
+              mobileCard={(g) => cartaoGrupo(g, "ENTREGADOR")} mobileCardHeight={150} />
+          )}
+          {visao === "CLIENTE" && (
+            <ReportTable columns={colsCliente} data={rel.por_cliente} loading={loading}
+              mobileCard={(g) => cartaoGrupo(g, "CLIENTE")} mobileCardHeight={150} />
+          )}
+          {visao === "DIA" && (
+            <ReportTable columns={colsDia} data={rel.por_dia} loading={loading} mobileCard={cartaoDia} mobileCardHeight={110} />
+          )}
         </>
       )}
     </div>

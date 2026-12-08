@@ -49,3 +49,24 @@ export const exportColDescricao = (key = "descricao", label = "Descrição"): Ex
   label,
   width: DESCRICAO_PDF_WIDTH_MM,
 });
+
+/** Referência do cadastro do produto (produto.referencia). Vazia = "—". */
+export const textoReferencia = (v: unknown): string => {
+  const t = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
+  return t || "—";
+};
+
+/** Coluna padrão de referência do produto, logo depois do SKU. */
+export const colReferenciaProduto = (): ReportColumn => ({
+  key: "referencia",
+  label: "Referência",
+  width: "120px",
+  render: (v) => <span className="font-mono">{textoReferencia(v)}</span>,
+});
+
+/** Coluna de referência para exportação (Excel/PDF/impressão). */
+export const exportColReferencia = (): ExportColumn => ({
+  key: "referencia",
+  label: "Referência",
+  format: (r) => textoReferencia(r.referencia),
+});

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { buscarProdutos } from "@/lib/produtoBuscaService";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ProdutoImagemThumb } from "@/components/produto/ProdutoImagemThumb";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -45,52 +45,21 @@ export function ConsultaProdutoBuscaPage({ onNavigate }: Props) {
     const run = async () => {
       setLoading(true);
       setError("");
-      const pattern = `%${t}%`;
       try {
-        const [produtoResult, eanResult] = await Promise.all([
-          (supabase as any)
-            .from("produto")
-            .select("id, sku, descricao, referencia, url_imagem")
-            .eq("tenant_id", tenantId)
-            .eq("empresa_id", empresaId)
-            .eq("ativo", true)
-            .or(`sku.ilike.${pattern},descricao.ilike.${pattern},referencia.ilike.${pattern}`)
-            .order("descricao")
-            .limit(30),
-          (supabase as any)
-            .from("produto_embalagem")
-            .select("produto_id, ean, produto:produto_id(id, sku, descricao, referencia, url_imagem, tenant_id, empresa_id, ativo)")
-            .ilike("ean", pattern)
-            .limit(10),
-        ]);
+        // Busca pelas RPCs (tenant do JWT + índice trigram); ver produtoBuscaService.
+        const encontrados = await buscarProdutos({ empresaId, termo: t, limite: 30, limiteEan: 10 });
 
         if (cancelled) return;
 
-        const map = new Map<string, ProdutoRow>();
-        (produtoResult?.data || []).forEach((p: any) => {
-          map.set(p.id, {
+        setRows(
+          encontrados.map((p) => ({
             id: p.id,
             sku: p.sku,
             descricao: p.descricao,
-            referencia: p.referencia ?? null,
-            url_imagem: p.url_imagem ?? null,
-          });
-        });
-        (eanResult?.data || []).forEach((e: any) => {
-          const p = e.produto;
-          if (!p || !p.id) return;
-          if (p.tenant_id !== tenantId || p.empresa_id !== empresaId || p.ativo !== true) return;
-          if (map.has(p.id)) return;
-          map.set(p.id, {
-            id: p.id,
-            sku: p.sku,
-            descricao: p.descricao,
-            referencia: p.referencia ?? null,
-            url_imagem: p.url_imagem ?? null,
-          });
-        });
-
-        setRows(Array.from(map.values()));
+            referencia: p.referencia,
+            url_imagem: p.url_imagem,
+          })),
+        );
         setSearched(true);
       } catch {
         if (!cancelled) {

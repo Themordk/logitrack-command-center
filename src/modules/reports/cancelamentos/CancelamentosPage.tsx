@@ -20,16 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Filter,
-  Search,
-  X,
-  Ban,
-  PackageX,
-  Layers,
-  Calendar,
-} from "lucide-react";
+import { KpiCard, StatusPill } from "@/components/ds";
+import { Filter, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { formatDateTime, formatDate, nowDisplay } from "@/utils/dateTime";
 import {
@@ -106,6 +99,8 @@ export function CancelamentosPage() {
       setData(results);
       setGeneratedAt(nowDisplay());
       setGenerated(true);
+      // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
+      setShowFilters(false);
     } catch (err: any) {
       console.error(err);
       toast.error("Erro ao gerar relatório.");
@@ -133,7 +128,7 @@ export function CancelamentosPage() {
     if (!datas.length) return "—";
     const min = new Date(Math.min(...datas));
     const max = new Date(Math.max(...datas));
-    return `${formatDate(min.toISOString())} → ${formatDate(max.toISOString())}`;
+    return `${formatDate(min.toISOString())} a ${formatDate(max.toISOString())}`;
   })();
 
   const columns: ReportColumn[] = [
@@ -143,8 +138,11 @@ export function CancelamentosPage() {
       width: "150px",
       render: (v) => formatDateTime(v),
     },
-    { key: "tipo_tarefa", label: "Tipo Tarefa", width: "120px" },
-    { key: "sku", label: "SKU", width: "110px" },
+    {
+      key: "tipo_tarefa", label: "Tipo Tarefa", width: "120px",
+      render: (v) => <StatusPill tone="neutral" dot={false}>{v}</StatusPill>,
+    },
+    { key: "sku", label: "SKU", width: "110px", render: (v) => <span className="font-mono">{v || "—"}</span> },
     colDescricaoProduto({ label: "Produto" }),
     {
       key: "qtd_requerida",
@@ -162,7 +160,7 @@ export function CancelamentosPage() {
       width: "110px",
       render: (v) => (
         <span
-          className={`font-mono ${Number(v) > 0 ? "text-destructive font-semibold" : ""}`}
+          className={cn("font-mono tabular-nums", Number(v) > 0 && "text-danger font-semibold")}
         >
           {Number(v).toLocaleString("pt-BR")}
         </span>
@@ -171,7 +169,7 @@ export function CancelamentosPage() {
     { key: "operador", label: "Operador", width: "140px" },
     { key: "cancelado_por", label: "Cancelado por", width: "140px" },
     { key: "motivo", label: "Motivo", width: "160px" },
-    { key: "endereco_origem", label: "End. Origem", width: "110px" },
+    { key: "endereco_origem", label: "End. Origem", width: "110px", render: (v) => <span className="font-mono">{v}</span> },
   ];
 
   const activeFilters: Record<string, string> = {};
@@ -226,8 +224,54 @@ export function CancelamentosPage() {
     });
   const handlePrint = () => window.print();
 
+  const cartaoMobile = (raw: unknown) => {
+    const r = raw as CancelamentoRow;
+    const metrica = (label: string, valor: React.ReactNode, className?: string) => (
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className={cn("text-body-sm font-medium tabular-nums truncate", className)}>{valor}</dd>
+      </div>
+    );
+    const vazio = (v: string | null | undefined) => !v || v === "—";
+    const rodape = [
+      vazio(r.motivo) ? null : <span key="mot" className="font-medium text-foreground">{r.motivo}</span>,
+      `Cancelado por ${r.cancelado_por}`,
+      vazio(r.operador) ? null : `Operador ${r.operador}`,
+    ].filter(Boolean);
+    return (
+      <article
+        className="rounded-lg border border-border bg-card p-3 space-y-2"
+        aria-label={`SKU ${r.sku || "sem SKU"}, ${r.tipo_tarefa}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-body-sm font-medium tabular-nums">
+            {r.concluido_em ? formatDateTime(r.concluido_em) : "—"}
+          </span>
+          <StatusPill tone="neutral" dot={false}>{r.tipo_tarefa}</StatusPill>
+        </div>
+        <p className="line-clamp-2 text-body-sm text-foreground">
+          {r.sku && <span className="font-mono">{r.sku} · </span>}
+          {r.descricao || "—"}
+        </p>
+        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-2">
+          {metrica("Requerida", r.qtd_requerida.toLocaleString("pt-BR"))}
+          {metrica("Cancelada", r.qtd_cancelada.toLocaleString("pt-BR"), r.qtd_cancelada > 0 ? "text-danger" : undefined)}
+          {metrica("End. origem", <span className="font-mono">{r.endereco_origem}</span>, vazio(r.endereco_origem) ? "text-muted-foreground" : undefined)}
+        </dl>
+        <p className="line-clamp-2 text-caption text-muted-foreground">
+          {rodape.map((parte, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {parte}
+            </span>
+          ))}
+        </p>
+      </article>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-4">
+    <div className="flex flex-col flex-1 gap-4 md:min-h-0">
       <ReportHeader
         title="Cancelamentos de Tarefas"
         subtitle="Rastreabilidade de execuções canceladas"
@@ -333,65 +377,15 @@ export function CancelamentosPage() {
 
       {/* KPIs */}
       {generated && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <Ban size={16} className="text-destructive" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Total de Cancelamentos
-                </p>
-                <p className="text-lg font-bold text-foreground">
-                  {totalRegistros.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <PackageX size={16} className="text-destructive" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Qtd. Total Cancelada
-                </p>
-                <p className="text-lg font-bold text-destructive">
-                  {totalQtdCancelada.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-yellow-500/10 flex items-center justify-center">
-                <Layers size={16} className="text-yellow-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Tipos de Tarefa Afetados
-                </p>
-                <p className="text-lg font-bold text-foreground">
-                  {tiposAfetados.toLocaleString("pt-BR")}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Calendar size={16} className="text-primary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Período</p>
-                <p className="text-sm font-bold text-foreground">
-                  {periodoTexto}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 gap-3 print:hidden md:grid-cols-3">
+          <KpiCard
+            className="col-span-2 md:col-span-1"
+            label="Cancelamentos"
+            value={totalRegistros.toLocaleString("pt-BR")}
+            context={periodoTexto !== "—" ? periodoTexto : undefined}
+          />
+          <KpiCard label="Qtd. cancelada" value={totalQtdCancelada.toLocaleString("pt-BR")} />
+          <KpiCard label="Tipos de tarefa" value={tiposAfetados.toLocaleString("pt-BR")} />
         </div>
       )}
 
@@ -401,6 +395,8 @@ export function CancelamentosPage() {
           data={data}
           loading={loading}
           emptyMessage="Nenhum cancelamento encontrado no período selecionado."
+          mobileCard={cartaoMobile}
+          mobileCardHeight={160}
         />
       )}
     </div>

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { RefreshListButton } from "@/components/coletor/RefreshListButton";
 import { FilterListButton } from "@/components/coletor/FilterListButton";
 import { FiltroOndasSheet } from "@/components/coletor/FiltroOndasSheet";
-import { useOndasFilter } from "@/hooks/useOndasFilter";
+import { useOndasFilter, type NotaFiscalOnda } from "@/hooks/useOndasFilter";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { parseError } from "@/lib/errorMapper";
@@ -37,6 +37,8 @@ interface OndaResumo {
   atribuida_ao_usuario?: boolean;
   operador_nome?: string | null;
   qtd_operadores?: number;
+  /** NF-e válidas dos pedidos da onda (separacao_buscar_ondas v5), usadas só pelo filtro. */
+  notas_fiscais?: NotaFiscalOnda[] | null;
 }
 
 export function SeparacaoIniciarPage({ onNavigate }: Props) {
@@ -431,6 +433,7 @@ export function SeparacaoIniciarPage({ onNavigate }: Props) {
         tiposSaida={tiposSaida}
         onApply={setFilters}
         onClear={clear}
+        exibirNotaFiscal
       />
 
       <ResultDialog {...result.dialogProps} />

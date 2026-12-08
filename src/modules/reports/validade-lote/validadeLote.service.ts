@@ -186,3 +186,17 @@ export async function fetchValidadeLoteAll(
   await Promise.all(Array.from({ length: Math.min(EXPORT_CONCORRENCIA, paginas) }, worker));
   return resultado.flat();
 }
+
+/**
+ * Dias para vencer em rótulo + valor, para caber numa coluna estreita (cartão do celular):
+ * -20 → "Vencido há" / "20 dias"; 0 → "Vence" / "hoje"; 47 → "Vence em" / "47 dias".
+ * Os dias vêm da RPC (fuso America/Fortaleza).
+ */
+export function descreverDiasParaVencer(dias: number): { rotulo: string; valor: string } {
+  const n = Number(dias);
+  if (!Number.isFinite(n)) return { rotulo: "Dias p/ vencer", valor: "—" };
+  const qtd = (v: number) => `${v.toLocaleString("pt-BR")} ${v === 1 ? "dia" : "dias"}`;
+  if (n < 0) return { rotulo: "Vencido há", valor: qtd(Math.abs(n)) };
+  if (n === 0) return { rotulo: "Vence", valor: "hoje" };
+  return { rotulo: "Vence em", valor: qtd(n) };
+}
