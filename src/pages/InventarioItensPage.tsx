@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Loader2, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Filter, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
@@ -9,7 +9,8 @@ import { parseError, parseRpcResult } from "@/lib/errorMapper";
 import { cn } from "@/lib/utils";
 import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
 import { formatDateTime } from "@/utils/dateTime";
-import { EmptyState, KpiCard, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
+import { EmptyState, KpiCard, PAINEL_CELULAR, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +31,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DescricaoCell } from "@/components/DescricaoCell";
@@ -73,6 +75,15 @@ interface Filtros {
 }
 
 const FILTROS_VAZIOS: Filtros = { sku: "", rua: "", predio: "", nivel: "", apto: "", resultado: "" };
+/** Rótulos do "Ordenar por" do celular (no desktop a ordem é pelo cabeçalho da tabela). */
+const ROTULO_ORDENACAO: Record<OrdenacaoItens, string> = {
+  endereco: "Endereço",
+  sku: "SKU",
+  esperado: "Esperado",
+  diferenca: "Diferença",
+  resultado: "Resultado",
+};
+
 const TAMANHO_PAGINA = 30;
 const semFiltro = (f: Filtros) => Object.values(f).every((v) => v === "");
 const inteiro = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v));
@@ -90,6 +101,8 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
   const [pagina, setPagina] = useState(0);
   const [ordenar, setOrdenar] = useState<OrdenacaoItens>("endereco");
   const [desc, setDesc] = useState(false);
+  const isMobile = useIsMobile();
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
 
   const consulta = useQuery({
     queryKey: ["inventario-itens", tenantId, inventarioId, filtros, pagina, ordenar, desc],
@@ -137,6 +150,8 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     setFiltros(FILTROS_VAZIOS);
     setPagina(0);
   };
+  /** Filtros aplicados (o painel do celular fica recolhido atrás de "Filtros (N)"). */
+  const qtdFiltros = (Object.keys(filtros) as (keyof Filtros)[]).filter((k) => !!filtros[k]).length;
   const ordenarPor = (col: OrdenacaoItens) => {
     if (ordenar === col) setDesc((d) => !d);
     else {
@@ -336,19 +351,69 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
     );
   };
 
+  const irAcompanhamento = () =>
+    onNavigate(`/atividades/inventario/${inventarioId}/acompanhamento?numero=${inv?.numero ?? numeroInventario}`);
+  const itensAcoesStatus = acoesStatus.map((a) => (
+    <DropdownMenuItem
+      key={a}
+      onSelect={() => setAcao(a)}
+      className={cn("max-md:min-h-11", acaoDeSupervisao(a) && "text-danger focus:text-danger")}
+    >
+      {ROTULO_ACAO[a]}
+    </DropdownMenuItem>
+  ));
+
+  const kpisBloco = (
+        <div className="grid grid-cols-2 gap-4 max-md:gap-3 max-lg:[&>*:last-child]:col-span-2 lg:grid-cols-5">
+          <KpiCard
+            label="Itens"
+            value={kpis ? fmtNumero(kpis.itens) : "—"}
+            context={kpis && (kpis.pendentes > 0 ? `${fmtNumero(kpis.pendentes)} sem contagem final` : "Todos com contagem final")}
+            loading={consulta.isLoading}
+          />
+          <KpiCard
+            label="Conformes"
+            value={kpis ? fmtNumero(kpis.conformes) : "—"}
+            context="Contado igual ao saldo do sistema"
+            loading={consulta.isLoading}
+          />
+          <KpiCard
+            label="Com diferença"
+            value={kpis ? fmtNumero(kpis.sobras + kpis.faltas) : "—"}
+            tone={kpis && kpis.sobras + kpis.faltas > 0 ? "danger" : undefined}
+            context={kpis && `Sobra +${fmtNumero(kpis.unidades_sobra)} un · falta −${fmtNumero(kpis.unidades_falta)} un`}
+            loading={consulta.isLoading}
+          />
+          <KpiCard
+            label="A resolver"
+            value={kpis ? fmtNumero(kpis.a_resolver) : "—"}
+            tone={kpis && kpis.a_resolver > 0 ? "warning" : undefined}
+            context={kpis && (kpis.a_resolver > 0 ? "Três contagens diferentes; o supervisor define" : "Nenhuma divergência aberta")}
+            loading={consulta.isLoading}
+          />
+          <KpiCard
+            label="Acuracidade"
+            value={kpis?.acuracidade != null ? fmtNumero(kpis.acuracidade, 1) : "—"}
+            unit={kpis?.acuracidade != null ? "%" : undefined}
+            context="Itens conformes entre os já finalizados"
+            loading={consulta.isLoading}
+          />
+        </div>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-md:space-y-4">
       <PageHeader
         title={`Inventário nº ${inv?.numero ?? numeroInventario}`}
         meta={statusInv && <StatusPill tone={statusInv.tom}>{statusInv.rotulo}</StatusPill>}
         description={contexto}
-        actions={
+        actions={!isMobile && (
           <>
             <Button variant="ghost" size="sm" onClick={() => onNavigate("/atividades/inventario")}>
               Voltar à lista
             </Button>
             {porEndereco && (
-              <Button size="sm" onClick={() => onNavigate(`/atividades/inventario/${inventarioId}/acompanhamento?numero=${inv?.numero ?? numeroInventario}`)}>
+              <Button size="sm" onClick={irAcompanhamento}>
                 Acompanhamento
               </Button>
             )}
@@ -366,103 +431,116 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  {acoesStatus.map((a) => (
-                    <DropdownMenuItem
-                      key={a}
-                      onSelect={() => setAcao(a)}
-                      className={cn(acaoDeSupervisao(a) && "text-danger focus:text-danger")}
-                    >
-                      {ROTULO_ACAO[a]}
-                    </DropdownMenuItem>
-                  ))}
+                  {itensAcoesStatus}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
           </>
-        }
+        )}
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <KpiCard
-          label="Itens"
-          value={kpis ? fmtNumero(kpis.itens) : "—"}
-          context={kpis && (kpis.pendentes > 0 ? `${fmtNumero(kpis.pendentes)} sem contagem final` : "Todos com contagem final")}
-          loading={consulta.isLoading}
-        />
-        <KpiCard
-          label="Conformes"
-          value={kpis ? fmtNumero(kpis.conformes) : "—"}
-          context="Contado igual ao saldo do sistema"
-          loading={consulta.isLoading}
-        />
-        <KpiCard
-          label="Com diferença"
-          value={kpis ? fmtNumero(kpis.sobras + kpis.faltas) : "—"}
-          tone={kpis && kpis.sobras + kpis.faltas > 0 ? "danger" : undefined}
-          context={kpis && `Sobra +${fmtNumero(kpis.unidades_sobra)} un · falta −${fmtNumero(kpis.unidades_falta)} un`}
-          loading={consulta.isLoading}
-        />
-        <KpiCard
-          label="A resolver"
-          value={kpis ? fmtNumero(kpis.a_resolver) : "—"}
-          tone={kpis && kpis.a_resolver > 0 ? "warning" : undefined}
-          context={kpis && (kpis.a_resolver > 0 ? "Três contagens diferentes; o supervisor define" : "Nenhuma divergência aberta")}
-          loading={consulta.isLoading}
-        />
-        <KpiCard
-          label="Acuracidade"
-          value={kpis?.acuracidade != null ? fmtNumero(kpis.acuracidade, 1) : "—"}
-          unit={kpis?.acuracidade != null ? "%" : undefined}
-          context="Itens conformes entre os já finalizados"
-          loading={consulta.isLoading}
-        />
-      </div>
+      {!isMobile && kpisBloco}
 
-      <form
-        className="grid grid-cols-4 items-end gap-3 sm:flex sm:flex-wrap"
-        onSubmit={(e) => {
-          e.preventDefault();
-          aplicarFiltros();
-        }}
-      >
-        <div className="col-span-4 flex flex-col gap-1">
-          <Label htmlFor="f-sku" className="text-body-sm font-medium">SKU</Label>
-          <Input id="f-sku" value={rascunho.sku} onChange={(e) => setRascunho({ ...rascunho, sku: e.target.value })} className="h-9 w-full sm:w-40" />
+      {isMobile && (
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="h-11 flex-1" aria-expanded={filtrosAbertos} aria-controls="itens-filtros"
+            onClick={() => setFiltrosAbertos((v) => !v)}>
+            <Filter aria-hidden="true" />
+            Filtros{qtdFiltros > 0 && ` (${qtdFiltros})`}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-11" aria-label="Mais ações">
+                <MoreHorizontal aria-hidden="true" />
+                Mais ações
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem className="min-h-11" onSelect={() => void consulta.refetch()}>Atualizar</DropdownMenuItem>
+              {porEndereco && <DropdownMenuItem className="min-h-11" onSelect={irAcompanhamento}>Acompanhamento</DropdownMenuItem>}
+              <DropdownMenuItem className="min-h-11" onSelect={() => onNavigate("/atividades/inventario")}>Voltar à lista</DropdownMenuItem>
+              {aberto && podeSupervisao && !porEndereco && (
+                <DropdownMenuItem className="min-h-11" onSelect={abrirZerar}>Zerar não contados</DropdownMenuItem>
+              )}
+              {itensAcoesStatus.length > 0 && <DropdownMenuSeparator />}
+              {itensAcoesStatus}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-        {(["rua", "predio", "nivel", "apto"] as const).map((campo) => (
-          <div key={campo} className="flex flex-col gap-1">
-            <Label htmlFor={`f-${campo}`} className="text-body-sm font-medium">
-              {{ rua: "Rua", predio: "Prédio", nivel: "Nível", apto: "Apto" }[campo]}
-            </Label>
-            <Input
-              id={`f-${campo}`}
-              inputMode="numeric"
-              value={rascunho[campo]}
-              onChange={(e) => setRascunho({ ...rascunho, [campo]: e.target.value.replace(/\D/g, "") })}
-              className="h-9 w-full tabular-nums sm:w-20"
-            />
+      )}
+
+      {(!isMobile || filtrosAbertos) && (
+        <form
+          id="itens-filtros"
+          className="grid grid-cols-4 items-end gap-3 max-md:rounded-lg max-md:border max-md:border-border max-md:bg-card max-md:p-3 md:flex md:flex-wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            aplicarFiltros();
+            setFiltrosAbertos(false);
+          }}
+        >
+          <div className="col-span-4 flex flex-col gap-1">
+            <Label htmlFor="f-sku" className="text-body-sm font-medium">SKU</Label>
+            <Input id="f-sku" value={rascunho.sku} onChange={(e) => setRascunho({ ...rascunho, sku: e.target.value })} className="h-9 w-full max-md:h-11 md:w-40" />
           </div>
-        ))}
-        <div className="col-span-4 flex flex-col gap-1">
-          <Label className="text-body-sm font-medium">Resultado</Label>
-          <Select
-            value={rascunho.resultado || "TODOS"}
-            onValueChange={(v) => setRascunho({ ...rascunho, resultado: v === "TODOS" ? "" : (v as FiltroResultado) })}
-          >
-            <SelectTrigger className="h-9 w-full sm:w-64" aria-label="Resultado">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="TODOS">Todos</SelectItem>
-              {OPCOES_FILTRO_RESULTADO.map((o) => (
-                <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {(["rua", "predio", "nivel", "apto"] as const).map((campo) => (
+            <div key={campo} className="flex flex-col gap-1">
+              <Label htmlFor={`f-${campo}`} className="text-body-sm font-medium">
+                {{ rua: "Rua", predio: "Prédio", nivel: "Nível", apto: "Apto" }[campo]}
+              </Label>
+              <Input
+                id={`f-${campo}`}
+                inputMode="numeric"
+                value={rascunho[campo]}
+                onChange={(e) => setRascunho({ ...rascunho, [campo]: e.target.value.replace(/\D/g, "") })}
+                className="h-9 w-full tabular-nums max-md:h-11 md:w-20"
+              />
+            </div>
+          ))}
+          <div className="col-span-4 flex flex-col gap-1">
+            <Label className="text-body-sm font-medium">Resultado</Label>
+            <Select
+              value={rascunho.resultado || "TODOS"}
+              onValueChange={(v) => setRascunho({ ...rascunho, resultado: v === "TODOS" ? "" : (v as FiltroResultado) })}
+            >
+              <SelectTrigger className="h-9 w-full max-md:h-11 md:w-64" aria-label="Resultado">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="TODOS">Todos</SelectItem>
+                {OPCOES_FILTRO_RESULTADO.map((o) => (
+                  <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button type="submit" size="sm" className="col-span-2 max-md:h-11">Filtrar</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={limparFiltros} className="col-span-2 max-md:h-11">Limpar</Button>
+        </form>
+      )}
+
+      {isMobile && kpisBloco}
+
+      {isMobile && (
+        <div className="flex items-end gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Label className="text-body-sm font-medium">Ordenar por</Label>
+            <Select value={ordenar} onValueChange={(v) => { setOrdenar(v as OrdenacaoItens); setPagina(0); }}>
+              <SelectTrigger className="h-11 w-full" aria-label="Ordenar por"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(Object.entries(ROTULO_ORDENACAO) as [OrdenacaoItens, string][]).map(([v, r]) => (
+                  <SelectItem key={v} value={v}>{r}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button variant="outline" className="h-11" onClick={() => { setDesc((d) => !d); setPagina(0); }}
+            aria-label={desc ? "Ordem decrescente; tocar para crescente" : "Ordem crescente; tocar para decrescente"}>
+            {desc ? <ArrowDown aria-hidden /> : <ArrowUp aria-hidden />}
+            {desc ? "Decrescente" : "Crescente"}
+          </Button>
         </div>
-        <Button type="submit" size="sm" className="col-span-2">Filtrar</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={limparFiltros} className="col-span-2">Limpar</Button>
-      </form>
+      )}
 
       {consulta.isError && (
         <div role="alert" className="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-body-sm text-danger">
@@ -605,13 +683,13 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
             {fmtNumero(pagina * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min((pagina + 1) * TAMANHO_PAGINA, dados.total))} de {fmtNumero(dados.total)}
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => Math.max(0, p - 1))}>
+            <Button variant="ghost" size="sm" className="max-md:h-11" disabled={pagina === 0} onClick={() => setPagina((p) => Math.max(0, p - 1))}>
               Anterior
             </Button>
             <span className="text-body-sm text-muted-foreground tabular-nums">
               {pagina + 1} / {totalPaginas}
             </span>
-            <Button variant="ghost" size="sm" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+            <Button variant="ghost" size="sm" className="max-md:h-11" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
               Próxima
             </Button>
           </div>
@@ -619,7 +697,7 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       )}
 
       <AlertDialog open={!!resolverItem} onOpenChange={(o) => { if (!o && !resolvendo) setResolverItem(null); }}>
-        <AlertDialogContent>
+        <AlertDialogContent className={PAINEL_CELULAR}>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-heading-sm">Resolver divergência</AlertDialogTitle>
             <AlertDialogDescription>
@@ -666,7 +744,7 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
       </AlertDialog>
 
       <AlertDialog open={zerarOpen} onOpenChange={(o) => !zerando && setZerarOpen(o)}>
-        <AlertDialogContent>
+        <AlertDialogContent className={PAINEL_CELULAR}>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-heading-sm">Zerar não contados</AlertDialogTitle>
             <AlertDialogDescription>

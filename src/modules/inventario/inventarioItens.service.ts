@@ -180,8 +180,9 @@ export const OPCOES_FILTRO_RESULTADO: { valor: FiltroResultado; rotulo: string }
 ];
 
 export const STATUS_INVENTARIO: Record<string, { rotulo: string; tom: Tone }> = {
-  CRIADO: { rotulo: "Criado", tom: "neutral" },
-  GERANDO_TAREFAS: { rotulo: "Gerando tarefas", tom: "neutral" },
+  // Cores por etapa (src/AGENTS.md): parado esperando alguém = warning, executando = info
+  CRIADO: { rotulo: "Criado", tom: "warning" },
+  GERANDO_TAREFAS: { rotulo: "Gerando tarefas", tom: "info" },
   EM_CONTAGEM: { rotulo: "Em contagem", tom: "info" },
   AGUARDANDO_RECONTAGEM: { rotulo: "Aguardando recontagem", tom: "warning" },
   EM_ANALISE: { rotulo: "Pausado", tom: "warning" },

@@ -1,9 +1,10 @@
+import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { parseError } from "@/lib/errorMapper";
 import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
-import { fmtNumero } from "@/components/ds";
+import { fmtNumero, PAINEL_CELULAR } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -151,7 +152,7 @@ export function AcaoInventarioDialog({ inventario, acao, onClose, onConcluido, t
 
   return (
     <Dialog open onOpenChange={(o) => !o && !enviando && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={cn("max-w-lg", PAINEL_CELULAR)}>
         <DialogHeader>
           <DialogTitle className="text-heading-sm">
             {cobertura ? "Finalizar com endereços não contados" : texto.titulo} · nº {inventario.numero}

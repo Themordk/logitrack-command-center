@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatDateTime, formatTime } from "@/utils/dateTime";
 import {
   SITUACAO_ENDERECO, STATUS_ITEM, STATUS_RODADA, apuracaoKeys, fetchDetalheEndereco, resolverItem,
@@ -36,6 +37,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
   const [resolvendo, setResolvendo] = useState<ItemDetalhe | null>(null);
   const [resolvendoProduto, setResolvendoProduto] = useState<ProdutoResumo | null>(null);
   const [quantidade, setQuantidade] = useState("");
+  const isMobile = useIsMobile();
 
   const detalhe = useQuery({
     queryKey: apuracaoKeys.endereco(inventarioId, enderecoId ?? ""),
@@ -73,7 +75,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
               {sit && <StatusPill tone={sit.tom}>{sit.rotulo}</StatusPill>}
               {d.rodada_atual != null && <span className="text-body-sm text-muted-foreground">{d.rodada_atual}ª contagem</span>}
               {podeAgir && (
-                <div className="ml-auto flex flex-wrap gap-2">
+                <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto [&>button]:max-sm:h-11 [&>button]:max-sm:flex-1">
                   {d.pode_recontar && <Button size="sm" variant="outline" onClick={() => onAcao("RECONTAR", d.endereco.id, rotulo)}>Pedir recontagem</Button>}
                   {d.pode_aceitar && <Button size="sm" onClick={() => onAcao("ACEITAR", d.endereco.id, rotulo)}>Aceitar contagem</Button>}
                   {d.situacao === "ABERTO" && <Button size="sm" variant="outline" onClick={() => onAcao("FECHAR", d.endereco.id, rotulo)}>Fechar endereço</Button>}
@@ -88,6 +90,10 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                 <p className="text-body-sm text-muted-foreground">
                   Nenhum item ainda. Os itens aparecem quando o endereço é fechado: o que foi lido e o que tinha saldo.
                 </p>
+              ) : isMobile ? (
+                <CartoesItens itens={itensAtuais} produtos={d.produtos} podeAgir={podeAgir}
+                  onResolver={(i) => { setResolvendo(i); setQuantidade(""); }}
+                  onResolverProduto={setResolvendoProduto} />
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <TabelaItens itens={itensAtuais} produtos={d.produtos} podeAgir={podeAgir}
@@ -101,7 +107,9 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                     Contagem substituída ({fmtNumero(itensAntigos.length)} item(ns))
                   </summary>
                   <div className="mt-2 overflow-x-auto">
-                    <TabelaItens itens={itensAntigos} produtos={[]} podeAgir={false} onResolver={() => {}} onResolverProduto={() => {}} />
+                    {isMobile
+                      ? <CartoesItens itens={itensAntigos} produtos={[]} podeAgir={false} onResolver={() => {}} onResolverProduto={() => {}} />
+                      : <TabelaItens itens={itensAntigos} produtos={[]} podeAgir={false} onResolver={() => {}} onResolverProduto={() => {}} />}
                   </div>
                 </details>
               )}
@@ -129,7 +137,22 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                         {r.fechamento_origem === "SUPERVISOR" ? `Pelo supervisor ${r.fechado_por ?? ""}` : ""}{r.motivo ? ` · ${r.motivo}` : ""}
                       </p>
                     )}
-                    {r.partes.length > 0 && (
+                    {r.partes.length > 0 && isMobile && (
+                      <ul className="mt-2 divide-y divide-border text-body-sm">
+                        {r.partes.map((p) => (
+                          <li key={p.parte_id} className={cn("py-2", p.desfeita && "text-muted-foreground line-through")}>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-mono font-medium">{p.sku}</span>
+                              <span className="tabular-nums">{fmtNumero(p.quantidade)} un</span>
+                            </div>
+                            <p className="text-caption text-muted-foreground tabular-nums">
+                              {[`${fmtNumero(p.quantidade_informada)} ${p.embalagem ?? ""}`.trim(), rotuloControle(p), formatTime(p.criado_em)].filter(Boolean).join(" · ")}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {r.partes.length > 0 && !isMobile && (
                       <table className="mt-2 w-full text-body-sm">
                         <thead>
                           <tr className="border-b border-border">
@@ -231,13 +254,7 @@ const COLUNAS = 9;
  * e embaixo uma linha por lote/validade. Produto só por unidade continua numa linha, com Resolver nela.
  */
 function TabelaItens({ itens, produtos, podeAgir, onResolver, onResolverProduto }: TabelaProps) {
-  const porProduto = new Map<string, ItemDetalhe[]>();
-  for (const i of itens) porProduto.set(i.produto_id, [...(porProduto.get(i.produto_id) ?? []), i]);
-  const ordem = [
-    ...produtos.map((p) => p.produto_id).filter((id) => porProduto.has(id)),
-    ...[...porProduto.keys()].filter((id) => !produtos.some((p) => p.produto_id === id)),
-  ];
-  const resumo = new Map(produtos.map((p) => [p.produto_id, p]));
+  const { porProduto, ordem, resumo } = agruparPorProduto(itens, produtos);
 
   return (
     <Table>
@@ -325,5 +342,107 @@ function LinhaItem({ i, titulo, podeResolver, onResolver }: {
         {podeResolver && <Button size="sm" variant="ghost" onClick={() => onResolver(i)}>Resolver</Button>}
       </TableCell>
     </TableRow>
+  );
+}
+
+/** Agrupa os itens por produto na ordem do resumo do banco (mais caro primeiro). */
+function agruparPorProduto(itens: ItemDetalhe[], produtos: ProdutoResumo[]) {
+  const porProduto = new Map<string, ItemDetalhe[]>();
+  for (const i of itens) porProduto.set(i.produto_id, [...(porProduto.get(i.produto_id) ?? []), i]);
+  const ordem = [
+    ...produtos.map((p) => p.produto_id).filter((id) => porProduto.has(id)),
+    ...[...porProduto.keys()].filter((id) => !produtos.some((p) => p.produto_id === id)),
+  ];
+  return { porProduto, ordem, resumo: new Map(produtos.map((p) => [p.produto_id, p])) };
+}
+
+/** Saldo, contagens, final e diferença de uma linha, em 4 colunas (cartão do celular). */
+function NumerosItem({ i }: { i: ItemDetalhe }) {
+  const dif = i.diferenca == null ? null : Number(i.diferenca);
+  const contagens = [i.contagem_1, i.contagem_2, i.contagem_3].filter((c) => c != null);
+  return (
+    <dl className="grid grid-cols-4 gap-2 text-body-sm">
+      <div><dt className="text-caption text-muted-foreground">Saldo</dt><dd className="tabular-nums">{n(i.saldo_sistema)}</dd></div>
+      <div><dt className="text-caption text-muted-foreground">Contagens</dt><dd className="tabular-nums">{contagens.length ? contagens.map((c) => n(c)).join(" / ") : "—"}</dd></div>
+      <div><dt className="text-caption text-muted-foreground">Final</dt><dd className="font-medium tabular-nums">{n(i.valor_final)}</dd></div>
+      <div>
+        <dt className="text-caption text-muted-foreground">Diferença</dt>
+        <dd className={cn("tabular-nums", dif != null && dif !== 0 ? "font-medium text-danger" : "text-muted-foreground")}>
+          {dif == null ? "—" : `${dif > 0 ? "+" : ""}${fmtNumero(dif)}`}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
+ * Celular: os mesmos itens da tabela em cartões. Produto com lote ou validade vira um cartão com o
+ * motivo e "Resolver produto", e uma faixa por lote/validade; produto só por unidade, um cartão com Resolver.
+ */
+function CartoesItens({ itens, produtos, podeAgir, onResolver, onResolverProduto }: TabelaProps) {
+  const { porProduto, ordem, resumo } = agruparPorProduto(itens, produtos);
+  return (
+    <ul className="flex flex-col gap-2" aria-label="Itens do endereço">
+      {ordem.map((produtoId) => {
+        const linhas = porProduto.get(produtoId) ?? [];
+        const p = resumo.get(produtoId);
+        const primeiro = linhas[0];
+        const agrupar = controlaLoteOuValidade(primeiro?.tipo_controle ?? p?.tipo_controle) && produtos.length > 0;
+        if (!agrupar) {
+          return linhas.map((i) => {
+            const st = STATUS_ITEM[i.status] ?? { rotulo: i.status, tom: "neutral" as const };
+            return (
+              <li key={i.tarefa_id} className="space-y-2 rounded-lg border border-border bg-card p-3">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-mono text-body font-medium text-foreground">{i.sku}</span>
+                  <StatusPill tone={st.tom}>{st.rotulo}</StatusPill>
+                </div>
+                <p className="truncate text-body-sm text-muted-foreground">
+                  {[i.descricao ?? "—", rotuloControle(i)].filter(Boolean).join(" · ")}
+                </p>
+                <NumerosItem i={i} />
+                {podeAgir && i.status === "DIVERGENTE" && (
+                  <Button variant="outline" className="h-11 w-full" onClick={() => onResolver(i)}>Resolver</Button>
+                )}
+              </li>
+            );
+          });
+        }
+        return (
+          <li key={`p-${produtoId}`} className="space-y-2 rounded-lg border border-border bg-card p-3">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-body font-medium text-foreground">{primeiro.sku}</span>
+              <span className="min-w-0 flex-1 truncate text-body-sm text-muted-foreground">{primeiro.descricao ?? ""}</span>
+            </div>
+            {p && p.motivos.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {p.motivos.map((m) => <StatusPill key={m} tone={MOTIVO_DIFERENCA[m].tom}>{MOTIVO_DIFERENCA[m].rotulo}</StatusPill>)}
+              </div>
+            )}
+            {p && <p className="text-body-sm text-foreground tabular-nums">{resumoProduto(p)}</p>}
+            <ul className="divide-y divide-border rounded-md border border-border">
+              {linhas.map((i) => {
+                const st = STATUS_ITEM[i.status] ?? { rotulo: i.status, tom: "neutral" as const };
+                return (
+                  <li key={i.tarefa_id} className="space-y-2 p-3">
+                    <div className="flex items-start gap-2">
+                      <span className="min-w-0 flex-1 text-body-sm text-foreground">
+                        {rotuloControle(i) || "Sem lote e validade"}
+                        {i.origem === "SUPERVISOR" && <span className="block text-caption text-muted-foreground">Incluída pelo supervisor</span>}
+                      </span>
+                      <StatusPill tone={st.tom}>{st.rotulo}</StatusPill>
+                    </div>
+                    <NumerosItem i={i} />
+                  </li>
+                );
+              })}
+            </ul>
+            {podeAgir && (p?.linhas_divergentes ?? 0) > 0 && p && (
+              <Button variant="outline" className="h-11 w-full" onClick={() => onResolverProduto(p)}>Resolver produto</Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

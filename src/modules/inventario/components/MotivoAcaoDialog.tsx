@@ -1,3 +1,5 @@
+import { PAINEL_CELULAR } from "@/components/ds";
+import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,7 +54,7 @@ export function MotivoAcaoDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !enviando && onClose()}>
-      <DialogContent className={className ?? "max-w-lg"}>
+      <DialogContent className={cn(className ?? "max-w-lg", PAINEL_CELULAR)}>
         <DialogHeader>
           <DialogTitle className="text-heading-sm">{titulo}</DialogTitle>
           <DialogDescription className="text-body-sm">{descricao}</DialogDescription>

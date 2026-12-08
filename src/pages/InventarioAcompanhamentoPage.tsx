@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { cn } from "@/lib/utils";
 import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
-import { EmptyState, PageHeader, StatusPill } from "@/components/ds";
+import { BarraAcoesCelular, ESPACO_BARRA_CELULAR, EmptyState, PageHeader, StatusPill } from "@/components/ds";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -62,6 +63,7 @@ const horaSegundos = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute:
 export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroInventario }: Props) {
   const { can } = usePermissions();
   const qc = useQueryClient();
+  const isMobile = useIsMobile();
   const { podeEditar: podeEnviarErp } = usePermissaoRetorno();
   const [ordem, setOrdem] = useState<OrdemFila>("VALOR");
   const [situacao, setSituacao] = useState<SituacaoEndereco | "">("");
@@ -177,58 +179,77 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
     </span>
   ) : undefined;
 
+  const menuMais = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {isMobile ? (
+          <Button variant="outline" className="h-11" aria-label="Mais ações do inventário">
+            <MoreHorizontal aria-hidden />
+            Mais ações
+          </Button>
+        ) : (
+          <Button size="icon" variant="ghost" aria-label="Mais ações do inventário">
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </Button>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem className="max-md:min-h-11" onSelect={() => setDetalhes(true)}>Detalhes do inventário</DropdownMenuItem>
+        <DropdownMenuItem className="max-md:min-h-11" onSelect={() => onNavigate(`/atividades/inventario/${inventarioId}/itens?numero=${numero}`)}>Ver itens</DropdownMenuItem>
+        <DropdownMenuItem className="max-md:min-h-11" onSelect={() => onNavigate("/atividades/inventario")}>Voltar à lista</DropdownMenuItem>
+        {fase === "APURACAO" && podeExecutarAcao(can, "RETOMAR") && (
+          <DropdownMenuItem className="max-md:min-h-11" onSelect={() => setAcaoStatus("RETOMAR")}>Retomar contagem</DropdownMenuItem>
+        )}
+        {supervisor && inventarioAberto && (d?.progresso.com_diferenca ?? 0) > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="max-md:min-h-11" onSelect={() => pedirAcao("ACEITAR", null, "todos os endereços com diferença")}>
+              Aceitar todas as diferenças
+            </DropdownMenuItem>
+            {d?.inventario.modalidade_apuracao === "SALDO" && (
+              <DropdownMenuItem className="max-md:min-h-11" onSelect={() => pedirAcao("RECONTAR", null, "todos os endereços com diferença")}>
+                Recontar todas as diferenças
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
+        {supervisor && inventarioAberto && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setAcaoStatus("ENCERRAR")} className="text-danger focus:text-danger max-md:min-h-11">
+              {ROTULO_ACAO.ENCERRAR}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAcaoStatus("CANCELAR")} className="text-danger focus:text-danger max-md:min-h-11">
+              {ROTULO_ACAO.CANCELAR}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
-    <div className={cn("space-y-6", principal && "pb-24 md:pb-0")}>
+    <div className={cn("space-y-6 max-md:space-y-4", principal && ESPACO_BARRA_CELULAR)}>
       <PageHeader
         title={`Inventário nº ${numero}`}
         meta={statusInv ? <StatusPill tone={statusInv.tom}>{statusInv.rotulo}</StatusPill> : undefined}
         description={descricao}
-        actions={
+        actions={!isMobile && (
           <>
             {d && indicador}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label="Mais ações do inventário">
-                  <MoreHorizontal className="h-4 w-4" aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onSelect={() => setDetalhes(true)}>Detalhes do inventário</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onNavigate(`/atividades/inventario/${inventarioId}/itens?numero=${numero}`)}>Ver itens</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onNavigate("/atividades/inventario")}>Voltar à lista</DropdownMenuItem>
-                {fase === "APURACAO" && podeExecutarAcao(can, "RETOMAR") && (
-                  <DropdownMenuItem onSelect={() => setAcaoStatus("RETOMAR")}>Retomar contagem</DropdownMenuItem>
-                )}
-                {supervisor && inventarioAberto && (d?.progresso.com_diferenca ?? 0) > 0 && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => pedirAcao("ACEITAR", null, "todos os endereços com diferença")}>
-                      Aceitar todas as diferenças
-                    </DropdownMenuItem>
-                    {d?.inventario.modalidade_apuracao === "SALDO" && (
-                      <DropdownMenuItem onSelect={() => pedirAcao("RECONTAR", null, "todos os endereços com diferença")}>
-                        Recontar todas as diferenças
-                      </DropdownMenuItem>
-                    )}
-                  </>
-                )}
-                {supervisor && inventarioAberto && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setAcaoStatus("ENCERRAR")} className="text-danger focus:text-danger">
-                      {ROTULO_ACAO.ENCERRAR}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setAcaoStatus("CANCELAR")} className="text-danger focus:text-danger">
-                      {ROTULO_ACAO.CANCELAR}
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {botaoPrincipal("hidden md:inline-flex")}
+            {menuMais}
+            {botaoPrincipal()}
           </>
-        }
+        )}
       />
+
+      {/* Celular: atualização à esquerda e "Mais ações" na mesma linha; a ação principal fica na barra da base */}
+      {isMobile && (
+        <div className="flex items-center justify-between gap-2">
+          {d ? indicador : <span />}
+          {menuMais}
+        </div>
+      )}
 
       {q.isLoading && !d ? (
         <div className="space-y-6">
@@ -297,12 +318,11 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
 
       {/* Celular: a ação principal fica no rodapé, ao alcance do polegar */}
       {principal && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background p-3 md:hidden">
-          {bloqueioFinalizar && <p className="mb-2 text-body-sm text-muted-foreground">{bloqueioFinalizar}</p>}
-          <Button className="h-12 w-full" disabled={!!bloqueioFinalizar} onClick={executarPrincipal}>
+        <BarraAcoesCelular aberta aria-label="Ação principal do inventário" contexto={bloqueioFinalizar}>
+          <Button className="h-11 flex-1" disabled={!!bloqueioFinalizar} onClick={executarPrincipal}>
             {ROTULO_ACAO_PRINCIPAL[principal]}
           </Button>
-        </div>
+        </BarraAcoesCelular>
       )}
 
       <ApuracaoEnderecoSheet

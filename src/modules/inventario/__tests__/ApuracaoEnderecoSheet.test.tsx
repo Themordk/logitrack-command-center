@@ -114,3 +114,40 @@ describe("ApuracaoEnderecoSheet · lote e validade", () => {
     expect(mocks.toast).toHaveBeenCalledWith("Produto 101111 resolvido.");
   });
 });
+
+describe("ApuracaoEnderecoSheet · celular", () => {
+  const larguraOriginal = window.innerWidth;
+  const definirLargura = (w: number) => Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: w });
+
+  beforeEach(async () => {
+    definirLargura(360);
+    mocks.rpc.mockReset();
+    mocks.rpc.mockImplementation(async (nome: string) =>
+      nome === "rpc_inventario_apuracao_endereco" ? { data: detalhe, error: null } : { data: null, error: null });
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    root = createRoot(el);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <ApuracaoEnderecoSheet inventarioId="i1" enderecoId="E1" podeAgir onClose={() => {}} onAcao={() => {}} onAlterou={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    await esperar();
+  });
+  afterEach(() => { act(() => root.unmount()); el.remove(); definirLargura(larguraOriginal); });
+
+  it("mostra os itens em cartões, sem tabela, com as mesmas ações", () => {
+    expect(document.querySelector("table")).toBeNull();
+    const lista = document.querySelector("[aria-label='Itens do endereço']");
+    expect(lista).toBeTruthy();
+    const t = texto();
+    expect(t).toContain("Validade diferente");
+    expect(t).toContain("fab. 01/01/2026 · val. 01/05/2027");
+    expect(t).toContain("Contagens");
+    expect(botao("Resolver produto")).toBeTruthy();
+    expect(botao("Resolver")).toBeTruthy();
+  });
+});

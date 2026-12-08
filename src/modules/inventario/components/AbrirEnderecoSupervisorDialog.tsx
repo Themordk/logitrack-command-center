@@ -1,6 +1,7 @@
+import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { fmtNumero, StatusPill } from "@/components/ds";
+import { fmtNumero, StatusPill, PAINEL_CELULAR } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,7 +88,7 @@ export function AbrirEnderecoSupervisorDialog({ open, inventarioId, onClose, onA
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !carregando && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={cn("max-w-lg", PAINEL_CELULAR)}>
         <DialogHeader>
           <DialogTitle className="text-heading-sm">Abrir endereço</DialogTitle>
           <DialogDescription className="text-body-sm">

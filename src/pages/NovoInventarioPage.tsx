@@ -9,7 +9,8 @@ import { parseError } from "@/lib/errorMapper";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { PageHeader, SectionCard, fmtNumero } from "@/components/ds";
+import { BarraAcoesCelular, ESPACO_BARRA_CELULAR, PageHeader, SectionCard, fmtNumero } from "@/components/ds";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { MODALIDADE_OPCOES, contadoPorEndereco, paramsApuracao, temEscopoDeProduto, textoContagemPorEndereco, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
 import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { formatDate } from "@/utils/dateTime";
@@ -107,6 +108,7 @@ interface Props { onNavigate: (path: string) => void; }
 
 export function NovoInventarioPage({ onNavigate }: Props) {
   const { tenantId, empresaId, armazemId, armazemNome, armazemLoading, armazemErro, usuarioId } = useTenant();
+  const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   // A lista de inventários fica em cache; depois de criar (mesmo se a geração falhar), ela busca de novo
   const atualizarLista = () => queryClient.invalidateQueries({ queryKey: ["inventarios-list"] });
@@ -497,7 +499,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
   // --- estilos (design system: tokens, campos h-9, rótulo acima)
   const inputClass =
-    "h-9 w-full rounded-md border border-input bg-background px-3 text-body text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+    "h-9 w-full rounded-md border border-input bg-background px-3 text-body text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:h-11";
   const labelClass = "mb-1 block text-body-sm font-medium text-foreground";
   const ajudaClass = "mt-1 text-caption text-muted-foreground";
 
@@ -654,8 +656,23 @@ export function NovoInventarioPage({ onNavigate }: Props) {
     </>
   );
 
+  const desativarCriar = saving || !isValid || !contextoPronto || criacaoBloqueadaPeloResumo;
+  const botaoCriar = (className?: string) => (
+    <Button type="button" onClick={handleSave} title={motivoBloqueio} disabled={desativarCriar} className={className}>
+      {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+      {buttonText}
+    </Button>
+  );
+  /** Linha acima do botão no celular: por que não cria ou o tamanho do que vai ser contado. */
+  const contextoBarra = !isValid
+    ? "Preencha o tipo de inventário, a execução e o escopo."
+    : motivoBloqueio
+      ?? (tipo && resumo.calculado && !resumo.erro
+        ? `${numeroResumo(resumo.enderecos)} endereços · ${numeroResumo(resumo.skus)} SKUs`
+        : undefined);
+
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", isMobile && ESPACO_BARRA_CELULAR)}>
       <PageHeader
         title="Novo inventário"
         description={armazemNome ?? undefined}
@@ -902,23 +919,21 @@ export function NovoInventarioPage({ onNavigate }: Props) {
         </aside>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+      <div className="hidden flex-col gap-2 border-t border-border pt-4 md:flex md:flex-row md:items-center md:justify-end">
         {motivoBloqueio && isValid && <p className="text-body-sm text-muted-foreground sm:mr-auto">{motivoBloqueio}</p>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button variant="outline" onClick={() => onNavigate("/atividades/inventario")} disabled={saving}>
             Cancelar
           </Button>
-          <Button
-            type="button"
-            onClick={handleSave}
-            title={motivoBloqueio}
-            disabled={saving || !isValid || !contextoPronto || criacaoBloqueadaPeloResumo}
-          >
-            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {buttonText}
-          </Button>
+          {botaoCriar()}
         </div>
       </div>
+
+      {/* Celular: criar fica preso à base, com o motivo quando ainda não dá para criar */}
+      <BarraAcoesCelular aberta={isMobile} aria-label="Criar inventário"
+        contexto={contextoBarra && <span className="tabular-nums">{contextoBarra}</span>}>
+        {botaoCriar("h-11 flex-1")}
+      </BarraAcoesCelular>
     </div>
   );
 }
