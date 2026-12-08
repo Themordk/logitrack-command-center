@@ -10985,6 +10985,10 @@ export type Database = {
         Args: { p_motivo: string; p_quantidade: number; p_tarefa_id: string }
         Returns: Json
       }
+      rpc_inventario_resolver_produto: {
+        Args: { p_endereco_id: string; p_inventario_id: string; p_linhas: Json; p_motivo: string; p_produto_id: string }
+        Returns: Json
+      }
       rpc_coletor_assumir_etapa: {
         Args: { p_empresa_id: string; p_etapa: string; p_movimento_saida_id: string; p_tenant_id: string; p_usuario_id: string }
         Returns: Json

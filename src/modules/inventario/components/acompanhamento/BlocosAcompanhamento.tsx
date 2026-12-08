@@ -193,7 +193,7 @@ function LinhaDecisao({ e, podeAgir, marcado, mostrarCaixa, onMarcar, onDecidir,
         {e.itens_lista.map((i) => (
           <p key={i.sku} className="break-words text-body-sm text-muted-foreground tabular-nums md:truncate" title={linhaItem(i)}>{linhaItem(i)}</p>
         ))}
-        {extras > 0 && <p className="text-body-sm text-muted-foreground">e mais {fmtInt(extras)} {extras === 1 ? "item" : "itens"}</p>}
+        {extras > 0 && <p className="text-body-sm text-muted-foreground">e mais {fmtInt(extras)} {extras === 1 ? "produto" : "produtos"}</p>}
         <p className={cn("text-body-sm tabular-nums", e.valor !== 0 ? toneText.danger : "text-muted-foreground")}>{linhaDecisao(e)}</p>
         {podeAgir && (
           <div className="mt-1 flex gap-2 md:hidden">

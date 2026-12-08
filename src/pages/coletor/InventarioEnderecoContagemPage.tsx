@@ -281,6 +281,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
 
   const pedeLote = produto?.controle === "LOTE" || produto?.controle === "LOTE_SERIE";
   const pedeValidade = pedeLote || produto?.controle === "VALIDADE";
+  // Produto por validade também pode ter lote na etiqueta: o campo aparece, sem ser obrigatório
+  const mostraLote = pedeLote || produto?.controle === "VALIDADE";
   const qtd = Number(quantidade.replace(",", "."));
   const qtdValida = quantidade !== "" && Number.isFinite(qtd) && qtd > 0;
   const podeRegistrar = !!produto && qtdValida && (!pedeLote || !!lote.trim()) && (!pedeValidade || (!!validade && !!fabricacao));
@@ -454,9 +456,9 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 </span>
               )}
             </label>
-            {pedeLote && (
+            {mostraLote && (
               <label className="flex flex-col gap-1">
-                <span className="text-body font-medium text-foreground">Lote</span>
+                <span className="text-body font-medium text-foreground">{pedeLote ? "Lote" : "Lote (se tiver)"}</span>
                 <input value={lote} onChange={(e) => setLote(e.target.value)}
                   className="h-12 w-full rounded-md border border-input bg-background px-3 font-mono text-body text-foreground outline-none focus:ring-2 focus:ring-ring" />
               </label>

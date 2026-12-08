@@ -13,7 +13,12 @@ import {
   SITUACAO_ENDERECO, STATUS_ITEM, STATUS_RODADA, apuracaoKeys, fetchDetalheEndereco, resolverItem,
   rotuloEnderecoApuracao, textoTolerancia, type AcaoEndereco, type ItemDetalhe,
 } from "@/modules/inventario/inventarioApuracao.service";
+import {
+  MOTIVO_DIFERENCA, controlaLoteOuValidade, resumoProduto, rotuloControle, type ProdutoResumo,
+} from "@/modules/inventario/inventarioControle";
 import { MotivoAcaoDialog } from "./MotivoAcaoDialog";
+import { ResolverProdutoDialog } from "./ResolverProdutoDialog";
+import { toast } from "sonner";
 
 interface Props {
   inventarioId: string;
@@ -29,6 +34,7 @@ const n = (v: number | null | undefined) => (v == null ? "—" : fmtNumero(Numbe
 /** Detalhe do endereço na apuração: saldo × contagens por item, rodadas e leituras. */
 export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onClose, onAcao, onAlterou }: Props) {
   const [resolvendo, setResolvendo] = useState<ItemDetalhe | null>(null);
+  const [resolvendoProduto, setResolvendoProduto] = useState<ProdutoResumo | null>(null);
   const [quantidade, setQuantidade] = useState("");
 
   const detalhe = useQuery({
@@ -84,7 +90,9 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                 </p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
-                  <TabelaItens itens={itensAtuais} podeAgir={podeAgir} onResolver={(i) => { setResolvendo(i); setQuantidade(""); }} />
+                  <TabelaItens itens={itensAtuais} produtos={d.produtos} podeAgir={podeAgir}
+                    onResolver={(i) => { setResolvendo(i); setQuantidade(""); }}
+                    onResolverProduto={setResolvendoProduto} />
                 </div>
               )}
               {itensAntigos.length > 0 && (
@@ -93,7 +101,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                     Contagem substituída ({fmtNumero(itensAntigos.length)} item(ns))
                   </summary>
                   <div className="mt-2 overflow-x-auto">
-                    <TabelaItens itens={itensAntigos} podeAgir={false} onResolver={() => {}} />
+                    <TabelaItens itens={itensAntigos} produtos={[]} podeAgir={false} onResolver={() => {}} onResolverProduto={() => {}} />
                   </div>
                 </details>
               )}
@@ -134,7 +142,10 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                         <tbody>
                           {r.partes.map((p) => (
                             <tr key={p.parte_id} className={cn("border-b border-border last:border-0", p.desfeita && "text-muted-foreground line-through")}>
-                              <td className="py-1 pr-3 font-mono">{p.sku}{p.lote ? ` · lote ${p.lote}` : ""}</td>
+                              <td className="py-1 pr-3">
+                                <span className="font-mono">{p.sku}</span>
+                                {rotuloControle(p) && <span className="block text-caption text-muted-foreground">{rotuloControle(p)}</span>}
+                              </td>
                               <td className="py-1 pr-3">{fmtNumero(p.quantidade_informada)} {p.embalagem ?? ""}</td>
                               <td className="py-1 pr-3 text-right tabular-nums">{fmtNumero(p.quantidade)}</td>
                               <td className="py-1 text-right tabular-nums">{formatTime(p.criado_em)}</td>
@@ -150,6 +161,22 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
           </div>
         ) : null}
 
+        {resolvendoProduto && d && (
+          <ResolverProdutoDialog
+            key={resolvendoProduto.produto_id}
+            inventarioId={inventarioId}
+            enderecoId={d.endereco.id}
+            produto={resolvendoProduto}
+            itens={itensAtuais.filter((i) => i.produto_id === resolvendoProduto.produto_id)}
+            onClose={() => setResolvendoProduto(null)}
+            onResolvido={(msg) => {
+              toast.success(msg);
+              onAlterou();
+              void detalhe.refetch();
+            }}
+          />
+        )}
+
         <MotivoAcaoDialog
           open={!!resolvendo}
           titulo={`Resolver ${resolvendo?.sku ?? ""}`}
@@ -161,6 +188,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
             if (!Number.isFinite(qtdResolver) || qtdResolver < 0 || quantidade === "") return "Informe uma quantidade igual ou maior que zero.";
             const r = await resolverItem(resolvendo.tarefa_id, qtdResolver, motivo);
             if (!r.sucesso) return r.mensagem || "Não foi possível resolver o item.";
+            if (r.mensagem) toast.success(r.mensagem);
             onAlterou();
             void detalhe.refetch();
             return null;
@@ -186,7 +214,31 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
   );
 }
 
-function TabelaItens({ itens, podeAgir, onResolver }: { itens: ItemDetalhe[]; podeAgir: boolean; onResolver: (i: ItemDetalhe) => void }) {
+interface TabelaProps {
+  itens: ItemDetalhe[];
+  /** Resumo por produto do banco (ordem e motivo); vazio = lista simples (contagem substituída). */
+  produtos: ProdutoResumo[];
+  podeAgir: boolean;
+  onResolver: (i: ItemDetalhe) => void;
+  onResolverProduto: (p: ProdutoResumo) => void;
+}
+
+const COLUNAS = 9;
+
+/**
+ * Itens do endereço. Produto que controla lote ou validade vira um grupo: uma linha de resumo com o
+ * motivo da diferença ("Mesma quantidade; validade 01/01/2027 → 01/05/2027") e o Resolver do produto,
+ * e embaixo uma linha por lote/validade. Produto só por unidade continua numa linha, com Resolver nela.
+ */
+function TabelaItens({ itens, produtos, podeAgir, onResolver, onResolverProduto }: TabelaProps) {
+  const porProduto = new Map<string, ItemDetalhe[]>();
+  for (const i of itens) porProduto.set(i.produto_id, [...(porProduto.get(i.produto_id) ?? []), i]);
+  const ordem = [
+    ...produtos.map((p) => p.produto_id).filter((id) => porProduto.has(id)),
+    ...[...porProduto.keys()].filter((id) => !produtos.some((p) => p.produto_id === id)),
+  ];
+  const resumo = new Map(produtos.map((p) => [p.produto_id, p]));
+
   return (
     <Table>
       <TableHeader>
@@ -203,35 +255,75 @@ function TabelaItens({ itens, podeAgir, onResolver }: { itens: ItemDetalhe[]; po
         </TableRow>
       </TableHeader>
       <TableBody>
-        {itens.map((i) => {
-          const st = STATUS_ITEM[i.status] ?? { rotulo: i.status, tom: "neutral" as const };
-          const dif = i.diferenca == null ? null : Number(i.diferenca);
-          return (
-            <TableRow key={i.tarefa_id} className="text-body-sm">
-              <TableCell>
-                <span className="font-mono font-medium">{i.sku}</span>
-                <span className="block max-w-[180px] truncate text-caption text-muted-foreground">
-                  {i.descricao ?? "—"}{i.lote ? ` · lote ${i.lote}` : ""}{i.hu ? ` · HU ${i.hu}` : ""}
-                </span>
+        {ordem.map((produtoId) => {
+          const linhas = porProduto.get(produtoId) ?? [];
+          const p = resumo.get(produtoId);
+          const agrupar = controlaLoteOuValidade(linhas[0]?.tipo_controle ?? p?.tipo_controle) && produtos.length > 0;
+          if (!agrupar) {
+            return linhas.map((i) => (
+              <LinhaItem key={i.tarefa_id} i={i} podeResolver={podeAgir && i.status === "DIVERGENTE"} onResolver={onResolver}
+                titulo={<>
+                  <span className="font-mono font-medium">{i.sku}</span>
+                  <span className="block max-w-[220px] truncate text-caption text-muted-foreground">
+                    {[i.descricao ?? "—", rotuloControle(i)].filter(Boolean).join(" · ")}
+                  </span>
+                </>} />
+            ));
+          }
+          const primeiro = linhas[0];
+          return [
+            <TableRow key={`p-${produtoId}`} className="bg-muted/30 hover:bg-muted/30">
+              <TableCell colSpan={COLUNAS} className="py-2">
+                {/* No celular a tabela rola para o lado: o resumo fica preso à esquerda, na largura da tela */}
+                <div className="sticky left-0 max-w-[calc(100vw-5rem)] sm:max-w-none">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-body-sm font-medium text-foreground">{primeiro.sku}</span>
+                  <span className="min-w-0 max-w-[260px] truncate text-body-sm text-muted-foreground">{primeiro.descricao ?? ""}</span>
+                  {p?.motivos.map((m) => (
+                    <StatusPill key={m} tone={MOTIVO_DIFERENCA[m].tom}>{MOTIVO_DIFERENCA[m].rotulo}</StatusPill>
+                  ))}
+                  {podeAgir && (p?.linhas_divergentes ?? 0) > 0 && p && (
+                    <Button size="sm" variant="outline" className="ml-auto" onClick={() => onResolverProduto(p)}>Resolver produto</Button>
+                  )}
+                </div>
+                {p && <p className="mt-1 text-body-sm text-foreground tabular-nums">{resumoProduto(p)}</p>}
+                </div>
               </TableCell>
-              <TableCell className="text-right tabular-nums">{n(i.saldo_sistema)}</TableCell>
-              <TableCell className="text-right tabular-nums">{n(i.contagem_1)}</TableCell>
-              <TableCell className="text-right tabular-nums">{n(i.contagem_2)}</TableCell>
-              <TableCell className="text-right tabular-nums">{n(i.contagem_3)}</TableCell>
-              <TableCell className="text-right font-medium tabular-nums">{n(i.valor_final)}</TableCell>
-              <TableCell className={cn("text-right tabular-nums", dif != null && dif !== 0 ? "font-medium text-danger" : "text-muted-foreground")}>
-                {dif == null ? "—" : `${dif > 0 ? "+" : ""}${fmtNumero(dif)}`}
-              </TableCell>
-              <TableCell><StatusPill tone={st.tom}>{st.rotulo}</StatusPill></TableCell>
-              <TableCell className="text-right">
-                {podeAgir && i.status === "DIVERGENTE" && (
-                  <Button size="sm" variant="ghost" onClick={() => onResolver(i)}>Resolver</Button>
-                )}
-              </TableCell>
-            </TableRow>
-          );
+            </TableRow>,
+            ...linhas.map((i) => (
+              <LinhaItem key={i.tarefa_id} i={i} podeResolver={false} onResolver={onResolver}
+                titulo={<span className="block pl-3 text-body-sm text-foreground">
+                  {rotuloControle(i) || "Sem lote e validade"}
+                  {i.origem === "SUPERVISOR" && <span className="block text-caption text-muted-foreground">Incluída pelo supervisor</span>}
+                </span>} />
+            )),
+          ];
         })}
       </TableBody>
     </Table>
+  );
+}
+
+function LinhaItem({ i, titulo, podeResolver, onResolver }: {
+  i: ItemDetalhe; titulo: React.ReactNode; podeResolver: boolean; onResolver: (i: ItemDetalhe) => void;
+}) {
+  const st = STATUS_ITEM[i.status] ?? { rotulo: i.status, tom: "neutral" as const };
+  const dif = i.diferenca == null ? null : Number(i.diferenca);
+  return (
+    <TableRow className="text-body-sm">
+      <TableCell>{titulo}</TableCell>
+      <TableCell className="text-right tabular-nums">{n(i.saldo_sistema)}</TableCell>
+      <TableCell className="text-right tabular-nums">{n(i.contagem_1)}</TableCell>
+      <TableCell className="text-right tabular-nums">{n(i.contagem_2)}</TableCell>
+      <TableCell className="text-right tabular-nums">{n(i.contagem_3)}</TableCell>
+      <TableCell className="text-right font-medium tabular-nums">{n(i.valor_final)}</TableCell>
+      <TableCell className={cn("text-right tabular-nums", dif != null && dif !== 0 ? "font-medium text-danger" : "text-muted-foreground")}>
+        {dif == null ? "—" : `${dif > 0 ? "+" : ""}${fmtNumero(dif)}`}
+      </TableCell>
+      <TableCell><StatusPill tone={st.tom}>{st.rotulo}</StatusPill></TableCell>
+      <TableCell className="text-right">
+        {podeResolver && <Button size="sm" variant="ghost" onClick={() => onResolver(i)}>Resolver</Button>}
+      </TableCell>
+    </TableRow>
   );
 }

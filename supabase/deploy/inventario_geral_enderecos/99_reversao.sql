@@ -1,4 +1,4 @@
--- Reversão do inventário por endereço (migrations 20261130090000 … 20261207090100).
+-- Reversão do inventário por endereço (migrations 20261130090000 … 20261208090000).
 -- Uma transação. Recusa se houver inventário por endereço ainda aberto: finalize,
 -- encerre com pendências ou cancele antes (o código antigo não conhece "Em apuração").
 -- Devolve as treze funções à definição guardada em integracao.bkp_funcao_definicao
@@ -6,7 +6,7 @@
 -- Ficam, sem uso: os valores EM_APURACAO e SUBGRUPO_PRODUTO dos enums (Postgres não
 -- remove valor de enum), as colunas novas de inventario (inclusive subgrupo_produto_id e
 -- os checks de modalidade/subgrupo), as tabelas inventario_endereco_rodada,
--- inventario_contagem_parte e inventario_endereco_item (histórico das contagens),
+-- inventario_contagem_parte e inventario_endereco_item (histórico das contagens, com a coluna origem),
 -- os eventos/origens novos aceitos nos checks e a permissão "Inventário · Encerrar
 -- contagem". Ajustes de estoque feitos nesse período continuam no estoque e no ledger.
 
@@ -26,6 +26,10 @@ END
 $do$;
 
 -- 1) Funções novas
+DROP FUNCTION IF EXISTS public.rpc_inventario_resolver_produto(uuid, uuid, uuid, jsonb, text);
+DROP FUNCTION IF EXISTS public._fn_inv_end_resumo_produtos(uuid, uuid, uuid, boolean);
+DROP FUNCTION IF EXISTS public._fn_inv_ctrl_rotulo(text, date, date);
+DROP FUNCTION IF EXISTS public._fn_inv_fmt_qtd(numeric);
 DROP FUNCTION IF EXISTS public._fn_inv_finalizar_se_pronto(uuid);
 DROP FUNCTION IF EXISTS public.rpc_inventario_acompanhamento(uuid, text);
 DROP FUNCTION IF EXISTS public._fn_inv_acomp_faltando(uuid, uuid);

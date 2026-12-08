@@ -102,10 +102,11 @@ contagem livre, contagem por tarefa e zerar em lote recusam inventário por ende
 12. `migrations/20261130090830_inv_finalizar_sem_diferenca.sql` (encerrar sem diferença e sem saldo do escopo por contar já finaliza; "saldo não contado" vale para todo inventário por endereço)
 13. `migrations/20261207090000_inv_acompanhamento.sql` (tela de acompanhamento: `rpc_inventario_acompanhamento`, situação FALTA_CONTAR na lista da apuração, mensagens do lote e Realtime em `inventario_endereco_rodada`)
 14. `migrations/20261207090100_inv_finalizar_ao_decidir.sql` (a última decisão do supervisor — Aceitar ou Resolver item — finaliza o inventário quando nada mais está pendente e não há saldo do escopo sem contar; mensagem do ajuste em formato brasileiro)
+15. `migrations/20261208090000_inv_controle_lote_validade.sql` (lote, validade e fabricação na apuração: motivo da diferença por produto, fila por produto, `rpc_inventario_resolver_produto` com linha nova de lote/validade, coletor recusa leitura sem os campos que o tipo de controle exige; coluna `inventario_endereco_item.origem`)
 
 Depende das Ondas 1 e 2 do inventário. No QA foram aplicadas mais duas correções pequenas
 (`inv_enderecos_fix_status_tarefa`, `inv_enderecos_fix_search_path`), já incorporadas aos arquivos
-acima: em produção basta aplicar os catorze arquivos, na ordem. O 13º depende do pacote `inventario_erp` (usa `inventario_integracao` e `_fn_inventario_erp_elegivel`): aplique aquele pacote antes.
+acima: em produção basta aplicar os quinze arquivos, na ordem. O 13º depende do pacote `inventario_erp` (usa `inventario_integracao` e `_fn_inventario_erp_elegivel`): aplique aquele pacote antes.
 
 ## Teste (só QA)
 
@@ -140,6 +141,15 @@ Finalizar ao decidir (07/12/2026): casos 11 (aceitar a última diferença finali
 inventário finalizado já no aceite; as baterias das Ondas 1 e 2 também tiram do armazém, durante o
 teste, inventários abertos "Em apuração". Regressão: geral 45/45, escopo 14/14, escopo por endereço
 12/12, Onda 1 20/20, Onda 2 23/23, retorno ao ERP 9/9.
+
+`qa_teste_inventario_controle.sql` cria `qa.fn_teste_inventario_controle()` (usa os ajudantes `qa._ie_*`):
+12 casos de lote, validade e fabricação — campos obrigatórios no coletor (validade, lote, datas trocadas),
+produto só por unidade ignora lote e datas, motivo VALIDADE / LOTE / QUANTIDADE com "de → para", fila por
+produto, recusas do Resolver do produto (motivo, linha faltando, campos da linha nova, validade repetida,
+linha de outro endereço, operador sem supervisão, outro cliente), resolver movendo o estoque entre
+validades com linha nova do supervisor, resolver o último produto finaliza, acesso. Resultado em 08/12/2026:
+**12/12**; regressão sem falhas (acompanhamento 12, geral 45, escopo 14, escopo por endereço 12, Ondas 1 e 2,
+retorno ao ERP 9).
 
 ## Reversão
 

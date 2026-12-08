@@ -11,6 +11,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tone } from "@/components/ds";
 import type { EscopoInventario, ModalidadeApuracao, SituacaoEndereco } from "./inventarioEndereco.service";
+import { normalizarProduto, type ProdutoResumo, type TipoControle } from "./inventarioControle";
 
 export { MODALIDADE_ROTULO, MODALIDADE_DICA } from "./inventarioEndereco.service";
 export type { ModalidadeApuracao, SituacaoEndereco };
@@ -88,6 +89,7 @@ export interface ParteDetalhe {
   quantidade: number;
   lote: string | null;
   validade: string | null;
+  fabricacao?: string | null;
   criado_em: string;
   desfeita: boolean;
 }
@@ -113,7 +115,11 @@ export interface ItemDetalhe {
   descricao: string | null;
   lote: string | null;
   validade: string | null;
+  fabricacao?: string | null;
   hu: string | null;
+  tipo_controle?: TipoControle | null;
+  /** CONTAGEM = da contagem ou do saldo; SUPERVISOR = incluída ao resolver o produto. */
+  origem?: "CONTAGEM" | "SUPERVISOR";
   ciclo: number;
   substituido: boolean;
   saldo_sistema: number;
@@ -139,6 +145,8 @@ export interface DetalheEndereco {
   pode_recontar: boolean;
   rodadas: RodadaDetalhe[];
   itens: ItemDetalhe[];
+  /** Resumo por produto com o motivo da diferença (quantidade, lote, validade…), decidido no banco. */
+  produtos: ProdutoResumo[];
 }
 
 export interface FiltroApuracao {
@@ -248,7 +256,7 @@ export async function fetchApuracao(inventarioId: string, f: FiltroApuracao): Pr
 export async function fetchDetalheEndereco(inventarioId: string, enderecoId: string): Promise<DetalheEndereco> {
   const r = await chamar<DetalheEndereco>("rpc_inventario_apuracao_endereco", { p_inventario_id: inventarioId, p_endereco_id: enderecoId });
   if (!r.sucesso || !r.dados) throw Object.assign(new Error(r.mensagem || "Não foi possível carregar o endereço."), { codigo: r.codigo });
-  return r.dados;
+  return { ...r.dados, produtos: (r.dados.produtos ?? []).map(normalizarProduto) };
 }
 
 /** ACEITAR / RECONTAR (lista de endereços ou todos os que estão com o supervisor) e ações do endereço. */

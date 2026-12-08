@@ -12,6 +12,8 @@ interface Props {
   descricao: string;
   botao: string;
   destrutiva?: boolean;
+  /** Largura do diálogo (padrão max-w-lg). */
+  className?: string;
   /** Motivo obrigatório (padrão: sim, mínimo de 5 caracteres). */
   exigeMotivo?: boolean;
   /** Conteúdo extra entre a descrição e o motivo (resumo do que será afetado). */
@@ -23,7 +25,7 @@ interface Props {
 
 /** Confirmação com motivo das ações do supervisor no inventário (fica no histórico). */
 export function MotivoAcaoDialog({
-  open, titulo, descricao, botao, destrutiva, exigeMotivo = true, children, onConfirmar, onClose,
+  open, titulo, descricao, botao, destrutiva, className, exigeMotivo = true, children, onConfirmar, onClose,
 }: Props) {
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export function MotivoAcaoDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !enviando && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={className ?? "max-w-lg"}>
         <DialogHeader>
           <DialogTitle className="text-heading-sm">{titulo}</DialogTitle>
           <DialogDescription className="text-body-sm">{descricao}</DialogDescription>

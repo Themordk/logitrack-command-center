@@ -10,9 +10,11 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tone } from "@/components/ds/tones";
 import type { EscopoInventario } from "./inventarioEndereco.service";
 import type { ModalidadeApuracao } from "./inventarioApuracao.service";
+import { textoMudanca, type MotivoDiferenca, type MudancaControle, type TipoControle } from "./inventarioControle";
 
 export type OrdemFila = "VALOR" | "RUA";
 
+/** Um produto do endereço na fila (o banco já soma as linhas de lote/validade e diz o motivo). */
 export interface ItemDiferenca {
   sku: string;
   descricao: string | null;
@@ -20,6 +22,9 @@ export interface ItemDiferenca {
   contado: number;
   diferenca: number;
   valor: number;
+  tipo_controle?: TipoControle | null;
+  motivos?: MotivoDiferenca[];
+  mudancas?: MudancaControle[];
 }
 
 export interface EnderecoDecisao {
@@ -239,8 +244,18 @@ export function haQuantoTempo(desde: string, agora: string): string {
   return `há ${h} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
+/**
+ * "4800094 Parafuso · sistema 40 · contado 34 · −6"
+ * "101111 Parabrisa · mesma quantidade (1.000) · validade 01/01/2027 → 01/05/2027"
+ */
 export function linhaItem(i: ItemDiferenca): string {
-  return `${i.sku} ${i.descricao ?? ""}`.trim() + ` · sistema ${fmtQtd(i.saldo_sistema)} · contado ${fmtQtd(i.contado)} · ${fmtDif(i.diferenca)}`;
+  const nome = `${i.sku} ${i.descricao ?? ""}`.trim();
+  const mud = (i.mudancas ?? []).map(textoMudanca);
+  const soControle = mud.length > 0 && !(i.motivos ?? []).includes("QUANTIDADE");
+  const base = soControle
+    ? `mesma quantidade (${fmtQtd(i.contado)})`
+    : `sistema ${fmtQtd(i.saldo_sistema)} · contado ${fmtQtd(i.contado)} · ${fmtDif(i.diferenca)}`;
+  return [nome, base, ...mud].join(" · ");
 }
 
 export function linhaDecisao(e: EnderecoDecisao): string {
