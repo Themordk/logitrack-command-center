@@ -174,7 +174,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
     for (const p of resumo?.produtos ?? []) m.set(p.produto_id, (m.get(p.produto_id) ?? 0) + Number(p.quantidade ?? 0));
     return m;
   }, [resumo]);
-  const esperados = resumo?.esperados ?? [];
+  const esperados = useMemo(() => resumo?.esperados ?? [], [resumo]);
   const totalLeituras = (resumo?.total_partes ?? 0) + fila.length;
 
   // Lista única do endereço: esperados (escopo) + o que foi lido (inclusive sobra), um produto por linha

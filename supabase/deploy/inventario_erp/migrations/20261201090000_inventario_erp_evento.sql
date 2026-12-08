@@ -195,7 +195,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
 $function$;
 
 CREATE OR REPLACE FUNCTION public._fn_inventario_erp_motivo_texto(p_motivo text)
-RETURNS text LANGUAGE sql IMMUTABLE AS $function$
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO 'public' AS $function$
   SELECT CASE p_motivo
     WHEN 'NAO_CONTADO' THEN 'Produto do inventário com saldo no armazém que não foi contado.'
     WHEN 'PENDENCIA_NA_APURACAO' THEN 'Ficou pendência na apuração (recontagem ou diferença sem decisão).'

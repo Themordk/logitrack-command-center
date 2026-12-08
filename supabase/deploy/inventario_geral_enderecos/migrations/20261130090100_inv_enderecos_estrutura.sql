@@ -192,7 +192,7 @@ ALTER TABLE public.inventario_operacao ADD CONSTRAINT inventario_operacao_origem
 
 -- 7. Transições de status com "Em apuração"
 CREATE OR REPLACE FUNCTION public._fn_inventario_transicao_permitida(p_de text, p_para text)
-RETURNS boolean LANGUAGE sql IMMUTABLE AS $function$
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path TO 'public' AS $function$
   SELECT p_de = p_para OR (p_de, p_para) IN (
     ('CRIADO', 'GERANDO_TAREFAS'), ('CRIADO', 'EM_CONTAGEM'), ('CRIADO', 'CANCELADO'),
     ('GERANDO_TAREFAS', 'EM_CONTAGEM'), ('GERANDO_TAREFAS', 'CRIADO'), ('GERANDO_TAREFAS', 'CANCELADO'),
