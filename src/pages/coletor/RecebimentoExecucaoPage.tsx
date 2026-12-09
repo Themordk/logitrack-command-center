@@ -5,7 +5,12 @@ import { ScanField } from "@/components/coletor/ScanField";
 import { InfoCard } from "@/components/coletor/InfoCard";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
-import { HUActiveBar } from "@/components/coletor/HUActiveBar";
+import { DestinoItensHU, FaixaHUEmUso, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
+import { ConfirmacaoSheet } from "@/components/coletor/ConfirmacaoSheet";
+import {
+  armazemDoMovimento, buscarHUParaConferencia, conteudoHU, criarHURecebimento, fecharHU, rotuloHU, useHUConferencia,
+} from "@/modules/recebimento/huConferencia";
+import { pareceCodigoHU } from "@/lib/huService";
 import { toast } from "sonner";
 import { Loader2, Trash2, AlertTriangle, Printer } from "lucide-react";
 import { markTarefaIniciadaByTarefa } from "@/lib/lmsTimestamp";
@@ -97,10 +102,15 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState<ConferenciaItem | null>(null);
+  // HU em uso neste recebimento (cada recebimento começa sem HU) e os painéis de HU
+  const huConf = useHUConferencia(movimentoId);
+  const [painelHU, setPainelHU] = useState<"usar" | "criar" | "fechar" | null>(null);
+  const [criandoHU, setCriandoHU] = useState(false);
+  const [fechandoHU, setFechandoHU] = useState(false);
   const [documentoEntradaId, setDocumentoEntradaId] = useState<string | null>(null);
   const [docCanceladoInline, setDocCanceladoInline] = useState(false);
   const { cancelamento } = useCancelamentoListener(documentoEntradaId, tenantId);
-  const { error: feedbackError } = useFeedback();
+  const { error: feedbackError, success: feedbackSuccess } = useFeedback();
 
   // Resolve o documento de entrada vinculado ao movimento em conferência
   useEffect(() => {
@@ -257,6 +267,12 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
 
 
 
+    // Etiqueta de HU lida no campo do produto: passa a ser a HU em uso (decisão de 09/12/2026)
+    if (pareceCodigoHU(code)) {
+      await usarHUPelaLeitura(code);
+      return;
+    }
+
     if (!isOnline) {
       const cached = (await getCachedData<Record<string, any>>(barcodeCacheKey)) || {};
       const prod = cached[code];
@@ -300,6 +316,75 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     }
   };
 
+  const usarHUPelaLeitura = async (code: string) => {
+    if (!tenantId) return;
+    if (!isOnline) {
+      feedbackError();
+      result.showWarning("Sem conexão para ler a HU", { instruction: "Conecte-se à rede e leia a etiqueta de novo." });
+      return;
+    }
+    try {
+      const r = await buscarHUParaConferencia(tenantId, code);
+      if (r.ok === false) {
+        feedbackError();
+        result.showWarning("HU não pode receber itens", { details: r.mensagem });
+        return;
+      }
+      huConf.usar(r.hu);
+      showOverlayMsg("success", `${rotuloHU(r.hu.codigo)} em uso`);
+    } catch (err) {
+      result.showError(err, { context: "hu-selector" });
+    }
+  };
+
+  const criarHU = async (p: { tipo: "PALLET" | "CAIXA" | "VOLUME" | "OUTRO"; tamanho: "P" | "M" | "G" | "GG" | "EG"; sscc: string }) => {
+    if (!tenantId) return;
+    setCriandoHU(true);
+    try {
+      const armazemId = localStorage.getItem("core_armazem_id") || (await armazemDoMovimento(movimentoId));
+      const r = await criarHURecebimento({
+        tenantId, empresaId, armazemId, usuarioId, movimentoEntradaId: movimentoId, ...p,
+      });
+      // Etiqueta nova só quando o pallet não veio com SSCC do fornecedor
+      if (!r.ssccFornecedor) {
+        solicitar({
+          tipoEtiqueta: "HU",
+          dados: { codigo_hu: r.hu.codigo, tipo_hu: r.hu.tipo || "", tamanho: r.hu.tamanho || "" },
+          origem: "RECEBIMENTO_CRIAR_HU",
+          documentoOrigemId: r.hu.id,
+          tipoDocumentoOrigem: "hu",
+          prioridade: 3,
+        });
+      }
+      huConf.usar(r.hu);
+      setPainelHU(null);
+      feedbackSuccess();
+      toast.success(r.ssccFornecedor ? `${rotuloHU(r.hu.codigo)} criada com o SSCC e em uso.` : `${rotuloHU(r.hu.codigo)} criada e em uso. A etiqueta foi para a impressora.`);
+    } catch (err) {
+      feedbackError();
+      result.showError(err, { context: "hu-selector" });
+    } finally {
+      setCriandoHU(false);
+    }
+  };
+
+  const confirmarFecharHU = async () => {
+    if (!huConf.hu) return;
+    setFechandoHU(true);
+    try {
+      const msg = await fecharHU(huConf.hu.id);
+      huConf.soltar();
+      setPainelHU(null);
+      feedbackSuccess();
+      toast.success(`${msg} Os próximos itens vão sem HU.`);
+    } catch (err) {
+      feedbackError();
+      result.showWarning("Não foi possível fechar a HU", { details: err instanceof Error ? err.message : undefined });
+    } finally {
+      setFechandoHU(false);
+    }
+  };
+
   const showOverlayMsg = (type: OverlayType, msg: string) => {
     setOverlay(type);
     setOverlayMsg(msg);
@@ -334,7 +419,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       const fator = currentProduct.fator || 1;
       const qtdFinal = Number(quantidade) * fator;
 
-      const huId = sessionStorage.getItem("coletor_hu_id") || null;
+      const huId = huConf.hu?.id ?? null;
 
       const offlineResult = await executeOffline("finalizar_conferencia_entrada_item", {
         p_tarefa_id: currentProduct.tarefa_id,
@@ -398,7 +483,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
             sku: produtoConfirmado.sku,
             descricao: produtoConfirmado.descricao,
             operador: "",
-            codigo_hu: huId,
+            codigo_hu: huConf.hu?.codigo ?? null,
             quantidade_executada: qtdFinal,
             concluido_em: new Date().toISOString(),
             lote: lote || "",
@@ -537,11 +622,23 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       )}
 
 
-      {/* HU opcional */}
-      <HUActiveBar onHUChange={() => {}} movimentoEntradaId={movimentoId || null} />
+      {/* Para onde vão os itens: sem HU, HU existente ou HU nova (a HU é opcional) */}
+      {!currentProduct && (
+        <DestinoItensHU
+          hu={huConf.hu}
+          conteudo={huConf.hu ? conteudoHU(huConf.hu.codigo, items) : { produtos: 0, unidades: 0 }}
+          onUsar={() => setPainelHU("usar")}
+          onCriar={() => setPainelHU("criar")}
+          onTrocar={() => setPainelHU("usar")}
+          onSoltar={() => { huConf.soltar(); toast.info("Os próximos itens vão sem HU."); }}
+          onFechar={() => setPainelHU("fechar")}
+        />
+      )}
+      {currentProduct && huConf.hu && <FaixaHUEmUso hu={huConf.hu} onTrocar={() => setPainelHU("usar")} />}
 
-      {/* Scanner */}
-      <ScanField label="Escanear EAN do produto" lastScanned={lastScanned} onScan={handleScan} />
+      {/* Leitura: EAN do produto ou etiqueta da HU */}
+      <ScanField label="Ler produto ou HU" placeholder="EAN do produto ou etiqueta da HU" lastScanned={lastScanned}
+        onScan={handleScan} disabled={painelHU !== null} />
 
       {/* Current product info */}
       {currentProduct && (
@@ -598,8 +695,11 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
               autoFocus
             />
           </div>
-          <ActionButton onClick={handleConfirmQty} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="success">
-            CONFIRMAR
+          <p className="text-center text-body text-foreground">
+            {huConf.hu ? <>Vai para <span className="font-mono font-medium">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
+          </p>
+          <ActionButton onClick={handleConfirmQty} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="primary">
+            Confirmar quantidade
           </ActionButton>
         </div>
       )}
@@ -632,7 +732,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                       <p className="text-xs text-[hsl(213,31%,55%)] truncate">{item.descricao}</p>
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
                         {item.operador && <span className="text-[10px] text-[hsl(213,31%,45%)]">Op: {item.operador}</span>}
-                        {item.codigo_hu && <span className="text-[10px] text-[hsl(213,31%,45%)]">HU: {item.codigo_hu}</span>}
+                        <span className="text-body text-muted-foreground">{item.codigo_hu ? <span className="font-mono">{rotuloHU(item.codigo_hu)}</span> : "Sem HU"}</span>
                         {item.lote && <span className="text-[10px] text-[hsl(213,31%,45%)]">Lote: {item.lote}</span>}
                         {item.concluido_em && <span className="text-[10px] text-[hsl(213,31%,45%)]">{formatDateTimeShort(item.concluido_em)}</span>}
                       </div>
@@ -761,6 +861,24 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         </div>
         );
       })()}
+      <UsarHUSheet
+        open={painelHU === "usar"}
+        onBuscar={(c) => buscarHUParaConferencia(tenantId || "", c)}
+        onUsar={(hu) => { huConf.usar(hu); setPainelHU(null); showOverlayMsg("success", `${rotuloHU(hu.codigo)} em uso`); }}
+        onFechar={() => setPainelHU(null)}
+      />
+      <CriarHUSheet open={painelHU === "criar"} criando={criandoHU} onCriar={(p) => void criarHU(p)} onFechar={() => setPainelHU(null)} />
+      <ConfirmacaoSheet
+        open={painelHU === "fechar" && !!huConf.hu}
+        titulo={`Fechar ${rotuloHU(huConf.hu?.codigo ?? "")}?`}
+        confirmar="Fechar HU"
+        voltar="Continuar conferindo nela"
+        carregando={fechandoHU}
+        onConfirmar={() => void confirmarFecharHU()}
+        onFechar={() => setPainelHU(null)}
+      >
+        <p>Depois de fechada, a HU não recebe mais itens. Os próximos itens vão sem HU, até você escolher outra.</p>
+      </ConfirmacaoSheet>
     </ColetorLayout>
   );
 }
