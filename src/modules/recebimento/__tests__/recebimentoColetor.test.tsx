@@ -4,12 +4,19 @@ import { createRoot, type Root } from "react-dom/client";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 import {
-  gravarContextoMovimento, lerContextoMovimento, linhaParceiroNF, textoTotais, totaisResumo,
+  gravarContextoMovimento, lerContextoMovimento, linhaParceiroNF, textoEncerrarHUs, textoTotais, totaisResumo,
 } from "@/modules/recebimento/recebimentoColetor";
 import { MovimentoEntradaCard, seloPrioridade } from "@/components/coletor/MovimentoEntradaCard";
 
 describe("contexto e totais do recebimento no coletor", () => {
   beforeEach(() => sessionStorage.clear());
+
+  it("descreve o encerramento das HUs antes e depois de finalizar", () => {
+    expect(textoEncerrarHUs(0, 0)).toBe("");
+    expect(textoEncerrarHUs(2, 0)).toBe("2 HUs abertas serão fechadas.");
+    expect(textoEncerrarHUs(0, 1)).toBe("1 HU vazia será descartada.");
+    expect(textoEncerrarHUs(1, 3, true)).toBe("1 HU foi fechada e 3 HUs vazias foram descartadas.");
+  });
 
   it("lê o contexto só do mesmo movimento", () => {
     gravarContextoMovimento({ id: "m1", numero: 152, parceiro: "Distribuidora Norte", notas: "171717" });

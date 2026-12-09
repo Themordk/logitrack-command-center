@@ -22,12 +22,13 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.f
 import { RecebimentoConferenciaPage } from "@/pages/coletor/RecebimentoConferenciaPage";
 import { RecebimentoConcluidoPage } from "@/pages/coletor/RecebimentoConcluidoPage";
 
-const resumo = (divergentes: number) => ({
+const resumo = (divergentes: number, husAbertas = { com_itens: 0, vazias: 0 }) => ({
   sucesso: true, codigo: "OK",
   dados: {
     numero: 331, itens: [],
     grupos: [{ codigo_hu: null, produtos: [{ produto_id: "p1", sku: "6033994", descricao: "PARAF ROSCA", quantidade: 35, lotes: [], operadores: ["Izaias"] }] }],
     totais: { produtos: 1, unidades: 35, hus: 0, divergentes },
+    hus_abertas: husAbertas,
   },
 });
 
@@ -48,7 +49,7 @@ describe("Fim da conferência com itens não lidos", () => {
     mocks.navegar.mockReset();
     // antes de finalizar nenhum item está divergente; depois, os dois que ninguém leu
     mocks.rpc.mockReset()
-      .mockResolvedValueOnce({ data: resumo(0), error: null })
+      .mockResolvedValueOnce({ data: resumo(0, { com_itens: 1, vazias: 1 }), error: null })
       .mockResolvedValueOnce({ data: resumo(2), error: null });
     mocks.executar.mockReset().mockResolvedValue({
       success: true, offline: false,
@@ -68,15 +69,20 @@ describe("Fim da conferência com itens não lidos", () => {
 
   it("relê o resumo depois de finalizar e mostra só quantos produtos divergiram", async () => {
     await montar(<RecebimentoConferenciaPage onNavigate={mocks.navegar} />);
+    // antes de finalizar, avisa o que acontece com as HUs abertas
+    expect(container.textContent).toMatch(/Ao finalizar: 1 HU aberta será fechada e 1 HU vazia será descartada\./);
+    sessionStorage.setItem("coletor_hu_conferencia:m331", JSON.stringify({ id: "h1", codigo: "HU-000000112" }));
     const finalizar = Array.from(container.querySelectorAll("button")).find((b) => /Finalizar conferência/.test(b.textContent || ""));
     await act(async () => { finalizar?.click(); });
 
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.navegar).toHaveBeenCalledWith("/coletor/recebimento/concluido");
+    expect(sessionStorage.getItem("coletor_hu_conferencia:m331")).toBeNull();
     act(() => raiz?.unmount()); container.remove();
 
     await montar(<RecebimentoConcluidoPage onNavigate={mocks.navegar} />);
     expect(container.textContent).toMatch(/2 produtos ficaram diferentes da NF/);
     expect(container.textContent).not.toMatch(/9001672|9008325|Esperado|conferido 0/);
+    expect(container.textContent).toMatch(/1 HU foi fechada e 1 HU vazia foi descartada\./);
   });
 });

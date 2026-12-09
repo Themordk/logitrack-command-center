@@ -49,6 +49,9 @@ export interface ResultadoFinalizacao {
   divergentes: number;
   /** O banco finalizou com divergência (vale mesmo sem o número). */
   divergencia?: boolean;
+  /** HUs que a finalização fechou (com itens) e descartou (vazias), lidas do resumo antes de finalizar. */
+  husFechadas?: number;
+  husDescartadas?: number;
   armazenagemAutomatica: boolean;
   offline: boolean;
 }
@@ -71,6 +74,27 @@ export function lerResultadoFinalizacao(): ResultadoFinalizacao | null {
 export function textoDivergencia(qtd: number): string {
   if (!qtd) return "Há produtos diferentes da NF.";
   return qtd === 1 ? "1 produto ficou diferente da NF." : `${n(qtd)} produtos ficaram diferentes da NF.`;
+}
+
+/**
+ * Aviso antes de finalizar e confirmação depois: "1 HU aberta será fechada e 1 HU vazia será descartada."
+ * Vazio quando não há HU aberta.
+ */
+export function textoEncerrarHUs(comItens: number, vazias: number, feito = false): string {
+  const partes: string[] = [];
+  if (comItens > 0) {
+    partes.push(feito
+      ? `${n(comItens)} ${comItens === 1 ? "HU foi fechada" : "HUs foram fechadas"}`
+      : `${n(comItens)} ${comItens === 1 ? "HU aberta será fechada" : "HUs abertas serão fechadas"}`);
+  }
+  if (vazias > 0) {
+    partes.push(feito
+      ? `${n(vazias)} ${vazias === 1 ? "HU vazia foi descartada" : "HUs vazias foram descartadas"}`
+      : `${n(vazias)} ${vazias === 1 ? "HU vazia será descartada" : "HUs vazias serão descartadas"}`);
+  }
+  if (!partes.length) return "";
+  const frase = partes.join(" e ");
+  return `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.`;
 }
 
 /** "3 produtos · 100 un. · 1 HU" */

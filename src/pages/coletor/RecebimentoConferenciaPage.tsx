@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import { Package } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ds";
-import { rotuloHU } from "@/modules/recebimento/huConferencia";
+import { gravarHUEmUso, rotuloHU } from "@/modules/recebimento/huConferencia";
 import {
-  gravarResultadoFinalizacao, lerContextoMovimento, linhaParceiroNF, totaisResumo,
+  gravarResultadoFinalizacao, lerContextoMovimento, linhaParceiroNF, textoEncerrarHUs, totaisResumo,
 } from "@/modules/recebimento/recebimentoColetor";
 import { buscarResumoConferencia, type ResumoConferencia } from "@/modules/recebimento/recebimentoService";
 import { useOfflineAction } from "@/hooks/useOfflineAction";
@@ -45,6 +45,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
   const tenantId = localStorage.getItem("core_tenant_id");
   const [itens, setItens] = useState<ItemResumo[]>([]);
   const [totaisServidor, setTotaisServidor] = useState<ResumoConferencia["totais"] | null>(null);
+  const [husAbertas, setHusAbertas] = useState<ResumoConferencia["husAbertas"]>({ comItens: 0, vazias: 0 });
   const [loading, setLoading] = useState(true);
   const [finalizing, setFinalizing] = useState(false);
   const { execute: executeOffline } = useOfflineAction();
@@ -102,6 +103,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         produto_id: p.produto_id,
       }))));
       setTotaisServidor(resumo.totais);
+      setHusAbertas(resumo.husAbertas);
     } catch (err: unknown) {
       result.showError(err, { context: "recebimento-conferencia" });
     } finally {
@@ -111,6 +113,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
 
   const contexto = lerContextoMovimento(movimentoId);
   const totais = totaisServidor ?? totaisResumo(itens);
+  const avisoHUs = textoEncerrarHUs(husAbertas.comItens, husAbertas.vazias);
 
   const abrirProduto = (item: ItemResumo) => {
     if (!item.produto_id) return;
@@ -134,6 +137,8 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         // sem o resumo novo, a tela final mostra o aviso sem o número
       }
     }
+    // A HU em uso foi fechada pelo banco na finalização: a próxima conferência deste movimento começa sem HU
+    if (!p.offline) gravarHUEmUso(movimentoId, null);
     gravarResultadoFinalizacao({
       movimentoId,
       numero: contexto?.numero ?? null,
@@ -142,6 +147,9 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
       hus: totais.hus,
       divergentes,
       divergencia: p.divergente,
+      // o banco encerra as HUs no mesmo instante da finalização (trg_mov_entrada_encerrar_hus)
+      husFechadas: p.offline ? 0 : husAbertas.comItens,
+      husDescartadas: p.offline ? 0 : husAbertas.vazias,
       armazenagemAutomatica: p.armazenagemAutomatica,
       offline: p.offline,
     });
@@ -280,6 +288,11 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         </div>
 
         <div className="flex shrink-0 flex-col gap-2">
+          {avisoHUs && (
+            <p className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-body text-foreground">
+              Ao finalizar: {avisoHUs.charAt(0).toLowerCase()}{avisoHUs.slice(1)}
+            </p>
+          )}
           <ActionButton onClick={() => onNavigate("/coletor/recebimento/execucao")} variant="secondary">
             Voltar à conferência
           </ActionButton>

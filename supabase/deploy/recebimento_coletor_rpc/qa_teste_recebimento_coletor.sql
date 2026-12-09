@@ -1,5 +1,5 @@
 -- Bateria do pacote recebimento_coletor_rpc. SÓ QA (nunca vai para produção).
--- Usa o tenant corelogitrack do QA: o movimento EM_CONFERENCIA mais recente, um ARMAZENADO e
+-- Usa o tenant corelogitrack do QA: um movimento já iniciado (posto EM_CONFERENCIA no arranjo), um ARMAZENADO e
 -- operadores com coletor.recebimento. Chama as RPCs como role authenticated (qa._ie_sql) e desfaz tudo.
 --   SELECT qa.fn_teste_recebimento_coletor();
 CREATE SCHEMA IF NOT EXISTS qa;
@@ -20,8 +20,11 @@ DECLARE
 BEGIN
   BEGIN
     SELECT id INTO v_tenant FROM public.tenant WHERE slug = 'corelogitrack';
+    -- movimento já conferido por alguém (o mais recente fora de armazenado/cancelado); o arranjo o põe EM_CONFERENCIA
     SELECT me.id, me.conferencia_iniciada_por INTO v_mov, v_conf_id FROM public.movimento_entrada me
-     WHERE me.tenant_id = v_tenant AND me.status = 'EM_CONFERENCIA' ORDER BY me.numero_movimento DESC LIMIT 1;
+     WHERE me.tenant_id = v_tenant AND me.conferencia_iniciada_por IS NOT NULL
+       AND me.status::text NOT IN ('ARMAZENADO', 'EXPORTADO', 'CANCELADO')
+     ORDER BY (me.status::text = 'EM_CONFERENCIA') DESC, me.numero_movimento DESC LIMIT 1;
     SELECT me.id INTO v_arm FROM public.movimento_entrada me
      WHERE me.tenant_id = v_tenant AND me.status = 'ARMAZENADO' ORDER BY me.numero_movimento DESC LIMIT 1;
     -- conferente: quem iniciou o movimento (já está convocado/atribuído)
@@ -39,7 +42,7 @@ BEGIN
 
     -- Arranjo: movimento com confirmação de volume, 3 volumes na NF, sem volume informado
     UPDATE public.movimento_entrada
-       SET confirma_volume = true, total_volume = 3, total_volume_conferido = NULL,
+       SET status = 'EM_CONFERENCIA', confirma_volume = true, total_volume = 3, total_volume_conferido = NULL,
            total_volume_conferido_por = NULL, total_volume_conferido_em = NULL, total_volume_operacao_id = NULL
      WHERE id = v_mov;
     SELECT conferencia_iniciada_em, conferencia_iniciada_por INTO v_ini_em, v_ini_por FROM public.movimento_entrada WHERE id = v_mov;

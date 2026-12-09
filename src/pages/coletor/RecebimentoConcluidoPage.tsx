@@ -3,7 +3,7 @@ import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusPill } from "@/components/ds";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
-import { lerResultadoFinalizacao, textoDivergencia, textoTotais } from "@/modules/recebimento/recebimentoColetor";
+import { lerResultadoFinalizacao, textoDivergencia, textoEncerrarHUs, textoTotais } from "@/modules/recebimento/recebimentoColetor";
 
 interface Props { onNavigate: (path: string) => void; }
 
@@ -35,6 +35,9 @@ export function RecebimentoConcluidoPage({ onNavigate }: Props) {
           {r && <p className="text-body text-foreground tabular-nums">{textoTotais(r)}</p>}
           {r?.offline && (
             <p className="text-body text-muted-foreground">A finalização foi salva no aparelho e será enviada quando a conexão voltar.</p>
+          )}
+          {r && textoEncerrarHUs(r.husFechadas ?? 0, r.husDescartadas ?? 0, true) && (
+            <p className="text-body text-muted-foreground">{textoEncerrarHUs(r.husFechadas ?? 0, r.husDescartadas ?? 0, true)}</p>
           )}
           {r?.armazenagemAutomatica && (
             <p className="text-body text-muted-foreground">A armazenagem automática começou.</p>

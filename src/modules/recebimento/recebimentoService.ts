@@ -139,11 +139,13 @@ export interface ResumoConferencia {
   grupos: GrupoResumo[];
   /** divergentes = quantos produtos do movimento ficaram diferentes da NF (só o número: conferência cega). */
   totais: { produtos: number; unidades: number; hus: number; divergentes: number };
+  /** HUs Abertas do recebimento que a finalização vai encerrar: com itens = fechadas, vazias = descartadas. */
+  husAbertas: { comItens: number; vazias: number };
 }
 
 /** Itens conferidos, grupos por HU (Sem HU por último) e totais. Nunca traz esperado nem quais itens divergiram. */
 export async function buscarResumoConferencia(movimentoId: string): Promise<ResumoConferencia> {
-  const r = await chamar<ResumoConferencia>(
+  const r = await chamar<Omit<ResumoConferencia, "husAbertas"> & { hus_abertas?: { com_itens?: number; vazias?: number } }>(
     "rpc_coletor_recebimento_resumo",
     { p_movimento_entrada_id: movimentoId },
     "Não foi possível carregar o resumo. Atualize a tela.",
@@ -159,5 +161,6 @@ export async function buscarResumoConferencia(movimentoId: string): Promise<Resu
       hus: Number(d.totais?.hus ?? 0),
       divergentes: Number(d.totais?.divergentes ?? 0),
     },
+    husAbertas: { comItens: Number(d.hus_abertas?.com_itens ?? 0), vazias: Number(d.hus_abertas?.vazias ?? 0) },
   };
 }

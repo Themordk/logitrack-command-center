@@ -244,7 +244,12 @@ BEGIN
                                 ORDER BY (g.codigo_hu IS NULL), g.primeiro NULLS LAST, g.codigo_hu), '[]'::jsonb) FROM grupos g),
     'totais', (SELECT jsonb_build_object('produtos', count(DISTINCT produto_id), 'unidades', coalesce(sum(quantidade), 0),
                                          'hus', count(DISTINCT codigo_hu),
-                                         'divergentes', (SELECT count(*) FROM div)) FROM ex))
+                                         'divergentes', (SELECT count(*) FROM div)) FROM ex),
+    -- O que a finalização vai fazer com as HUs Abertas (_fn_recebimento_encerrar_hus, migration 20261209160000)
+    'hus_abertas', (SELECT jsonb_build_object(
+                       'com_itens', count(*) FILTER (WHERE a.qtd_itens > 0),
+                       'vazias', count(*) FILTER (WHERE a.qtd_itens = 0 AND a.criada_no_movimento))
+                     FROM public._fn_recebimento_hus_abertas(v_tenant, v_mov.id) a))
     INTO v_dados;
 
   RETURN jsonb_build_object('sucesso', true, 'codigo', 'OK', 'dados', v_dados);
