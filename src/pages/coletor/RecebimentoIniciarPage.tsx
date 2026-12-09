@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
-import { Loader2, Database } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { RefreshListButton } from "@/components/coletor/RefreshListButton";
 import { FilterListButton } from "@/components/coletor/FilterListButton";
@@ -14,6 +15,7 @@ import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
 import { MovimentoEntradaCard } from "@/components/coletor/MovimentoEntradaCard";
+import { gravarContextoMovimento } from "@/modules/recebimento/recebimentoColetor";
 import { armazenagemEmParalelo } from "@/lib/recebimentoStatus";
 import { useOffline } from "@/contexts/OfflineContext";
 import { buscarAtribuicoesEntrada, type AtribuicaoEntrada } from "@/lib/entradaAtribuicoes";
@@ -169,6 +171,9 @@ export function RecebimentoIniciarPage({ onNavigate }: Props) {
         : [];
 
       sessionStorage.setItem("coletor_movimento_id", selectedId);
+      // Contexto mostrado nas telas seguintes (volumes, resumo e tela final)
+      const mov = movimentos.find((m) => m.id === selectedId);
+      if (mov) gravarContextoMovimento({ id: selectedId, numero: mov.numero_movimento, parceiro: mov.parceiro ?? null, notas: mov.notas ?? null });
       sessionStorage.setItem("coletor_recebimento_tarefas", JSON.stringify(tarefas));
 
       const selectedMov = movimentos.find((m) => m.id === selectedId);
@@ -189,43 +194,41 @@ export function RecebimentoIniciarPage({ onNavigate }: Props) {
   };
 
   return (
-    <ColetorLayout title="Selecionar Movimento" onNavigate={onNavigate} showBack backPath="/coletor/recebimento">
+    <ColetorLayout title="Recebimento" onNavigate={onNavigate} showBack backPath="/coletor/home">
       <ResultDialog {...result.dialogProps} />
       <div className="flex flex-col flex-1 min-h-0 gap-3">
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <p className="text-xs text-[hsl(213,31%,55%)] truncate">Selecione um movimento para iniciar a conferência</p>
-            {isFromCache && (
-              <span className="shrink-0 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-400 border border-yellow-500/30">
-                <Database size={10} /> Cache
-              </span>
-            )}
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body text-foreground tabular-nums">
+              {movimentosFiltrados.length} {movimentosFiltrados.length === 1 ? "movimento" : "movimentos"}
+            </span>
+            {isFromCache && <span className="text-body text-warning">Dados salvos no aparelho</span>}
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <FilterListButton onClick={() => setFiltroOpen(true)} activeCount={activeCount} />
-            <RefreshListButton onRefresh={loadMovimentos} />
-          </div>
+          <FilterListButton onClick={() => setFiltroOpen(true)} activeCount={activeCount} />
+          <RefreshListButton onRefresh={loadMovimentos} />
         </div>
         {loading ? (
-          <div className="flex-1 flex items-center justify-center"><Loader2 size={32} className="animate-spin text-[hsl(217,91%,60%)]" /></div>
+          <div className="flex flex-col gap-2">
+            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[100px] w-full rounded-lg" />)}
+          </div>
         ) : movimentos.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center">
-            <span className="text-lg text-[hsl(213,31%,55%)]">Nenhum movimento disponível</span>
+          <div className="flex flex-1 flex-col justify-center gap-1 px-2 text-center">
+            <span className="text-heading-sm text-foreground">Nenhum movimento para conferir</span>
+            <span className="text-body text-muted-foreground">Os movimentos aparecem aqui quando o gestor libera a conferência.</span>
           </div>
         ) : movimentosFiltrados.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3">
-            <p className="text-sm text-[hsl(213,31%,55%)]">Nenhum movimento corresponde aos filtros.</p>
-            <button
-              type="button"
-              onClick={clear}
-              className="h-9 px-4 rounded-xl border border-amber-500/40 text-xs font-medium text-amber-400 active:scale-95 transition-all"
-            >
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <p className="text-body text-muted-foreground">Nenhum movimento com esses filtros.</p>
+            <Button variant="outline" className="h-12 px-4 text-body hover:bg-background hover:text-foreground" onClick={clear}>
               Limpar filtros
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
-            {movimentosFiltrados.map((m) => {
+            {/* Os movimentos que já estão com o operador aparecem primeiro (só a ordem da tela muda) */}
+            {[...movimentosFiltrados]
+              .sort((a, b) => Number(atribuicoes[b.id]?.atribuido_ao_usuario === true) - Number(atribuicoes[a.id]?.atribuido_ao_usuario === true))
+              .map((m) => {
               const at = atribuicoes[m.id];
               return (
                 <MovimentoEntradaCard
@@ -249,7 +252,7 @@ export function RecebimentoIniciarPage({ onNavigate }: Props) {
                   selecionado={selectedId === m.id}
                   onClick={() => setSelectedId(m.id === selectedId ? null : m.id)}
                   rodape={armazenagemEmParalelo(m.status) ? (
-                    <p className="text-xs text-violet-300">Armazenagem em andamento — conferência dos itens pendentes liberada</p>
+                    <p className="text-body text-info">Armazenagem em andamento; os itens pendentes podem ser conferidos.</p>
                   ) : undefined}
                 />
               );

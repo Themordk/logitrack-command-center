@@ -68,15 +68,15 @@ describe("Selecionar Movimento com armazenagem em paralelo", () => {
       mov({ id: "c", numero_movimento: 3, status: "EM_CONFERENCIA" }),
     ];
     await montar();
-    expect(container.textContent).toMatch(/LIB\. ARMAZ\./);
-    expect(container.textContent).toMatch(/ARMAZ\. PARCIAL/);
+    expect(container.textContent).toMatch(/Liberado p\/ armazenagem/);
+    expect(container.textContent).toMatch(/Armazenagem parcial/);
     expect(container.textContent?.match(/Armazenagem em andamento/g)).toHaveLength(2);
   });
 
   it("segundo conferente não sobrescreve quem iniciou a conferência", async () => {
     mocks.movimentos = [mov({ status: "ARMAZENAGEM_PARCIAL", conferencia_iniciada_em: "2026-10-23T13:00:00Z" })];
     await montar();
-    await act(async () => { botao(/#374/)?.click(); });
+    await act(async () => { botao(/Movimento 374/)?.click(); });
     await act(async () => { botao(/iniciar conferência/i)?.click(); });
 
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ conferencia_iniciada_por: "u2" }));

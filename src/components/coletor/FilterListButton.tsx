@@ -1,30 +1,26 @@
 import { SlidersHorizontal } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface Props {
   onClick: () => void;
   activeCount?: number;
 }
 
+/** Botão "Filtros (N)" das listas do coletor: 48 px, com o número de filtros aplicados no próprio rótulo. */
 export function FilterListButton({ onClick, activeCount = 0 }: Props) {
   const active = activeCount > 0;
-
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Filtrar lista"
-      className={`relative shrink-0 w-10 h-10 rounded-full border flex items-center justify-center transition-all active:scale-95 ${
-        active
-          ? "border-amber-500 bg-amber-500/15 text-amber-400"
-          : "border-[hsl(217,91%,60%)] bg-[hsl(217,91%,50%)]/10 text-[hsl(217,91%,60%)]"
-      }`}
-    >
-      <SlidersHorizontal size={18} />
-      {active && (
-        <span className="absolute -bottom-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-500 border border-amber-400 text-[9px] font-bold text-black flex items-center justify-center">
-          {activeCount}
-        </span>
+      aria-label={active ? `Filtros, ${activeCount} aplicados` : "Filtros"}
+      className={cn(
+        "flex h-12 shrink-0 items-center gap-2 rounded-md border px-3 text-body font-medium transition-colors",
+        active ? "border-warning/50 bg-warning/10 text-warning" : "border-border bg-card text-foreground",
       )}
+    >
+      <SlidersHorizontal className="h-5 w-5" aria-hidden />
+      Filtros{active && ` (${activeCount})`}
     </button>
   );
 }

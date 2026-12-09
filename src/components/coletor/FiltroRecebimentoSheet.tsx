@@ -13,7 +13,7 @@ interface Props {
 }
 
 const inputClass =
-  "w-full h-11 px-3 rounded-xl bg-[hsl(222,40%,10%)] border border-[hsl(222,35%,22%)] text-sm text-white placeholder:text-[hsl(213,31%,40%)] outline-none focus:border-[hsl(217,91%,60%)]";
+  "h-12 w-full rounded-md border border-input bg-background px-3 text-body text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring";
 
 export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, onApply, onClear }: Props) {
   const [local, setLocal] = useState<RecebimentoFilters>(filters);
@@ -30,19 +30,20 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end">
-      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
-      <div className="relative w-full rounded-t-3xl bg-[hsl(222,40%,12%)] border-t border-[hsl(222,35%,22%)] p-4 flex flex-col gap-3">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Filtros">
+      <div className="absolute inset-0 bg-background/80" onClick={onClose} />
+      <div className="relative flex max-h-[92vh] w-full flex-col gap-4 overflow-y-auto rounded-t-lg border-t border-border bg-card p-4 shadow-overlay">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Filtrar lista</h2>
-          <button type="button" onClick={onClose} aria-label="Fechar" className="w-8 h-8 rounded-full flex items-center justify-center text-[hsl(213,31%,55%)]">
-            <X size={18} />
+          <h2 className="text-heading-sm text-foreground">Filtros</h2>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 flex h-12 w-12 items-center justify-center rounded-md text-muted-foreground">
+            <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-[hsl(213,31%,55%)]">Tipo de entrada</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filtro-tipo" className="text-body font-medium text-foreground">Tipo de entrada</label>
           <select
+            id="filtro-tipo"
             className={inputClass}
             value={local.tipoEntrada}
             onChange={(e) => setLocal({ ...local, tipoEntrada: e.target.value })}
@@ -56,9 +57,10 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-[hsl(213,31%,55%)]">Nº do movimento</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filtro-numero" className="text-body font-medium text-foreground">Nº do movimento</label>
           <input
+            id="filtro-numero"
             className={`${inputClass} font-mono`}
             inputMode="numeric"
             placeholder="Ex.: 152"
@@ -68,9 +70,10 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-[hsl(213,31%,55%)]">Nº do documento (NF)</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filtro-nf" className="text-body font-medium text-foreground">Nº do documento (NF)</label>
           <input
+            id="filtro-nf"
             className={`${inputClass} font-mono`}
             placeholder="Ex.: 171717"
             value={local.numeroDocumento}
@@ -79,9 +82,10 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-[hsl(213,31%,55%)]">Fornecedor / parceiro</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filtro-parceiro" className="text-body font-medium text-foreground">Fornecedor / parceiro</label>
           <input
+            id="filtro-parceiro"
             className={inputClass}
             placeholder="Nome ou razão social"
             autoCapitalize="characters"
@@ -91,7 +95,7 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
           />
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-col gap-2 pt-1">
           <button
             type="button"
             onClick={() => {
@@ -99,16 +103,16 @@ export function FiltroRecebimentoSheet({ open, onClose, filters, tiposEntrada, o
               onClear();
               onClose();
             }}
-            className="flex-1 h-12 rounded-xl border border-[hsl(222,35%,28%)] text-sm font-medium text-[hsl(213,31%,70%)] active:scale-95 transition-all"
+            className="order-2 h-12 w-full rounded-md border border-border bg-background text-body font-medium text-foreground transition-colors"
           >
             Limpar filtros
           </button>
           <button
             type="button"
             onClick={aplicar}
-            className="flex-1 h-12 rounded-xl bg-[hsl(217,91%,50%)] text-sm font-bold text-white active:scale-95 transition-all"
+            className="order-1 h-14 w-full rounded-md bg-primary text-body font-medium text-primary-foreground transition-colors"
           >
-            Aplicar
+            Aplicar filtros
           </button>
         </div>
       </div>

@@ -104,7 +104,6 @@ import { PickingNaoCadastradoReportPage } from "./modules/reports/picking-nao-ca
 // Coletor pages
 import { ColetorLoginPage } from "./pages/coletor/ColetorLoginPage";
 import { ColetorHomePage } from "./pages/coletor/ColetorHomePage";
-import { RecebimentoMenuPage } from "./pages/coletor/RecebimentoMenuPage";
 import { RecebimentoIniciarPage } from "./pages/coletor/RecebimentoIniciarPage";
 import { RecebimentoExecucaoPage } from "./pages/coletor/RecebimentoExecucaoPage";
 import { RecebimentoConferenciaPage } from "./pages/coletor/RecebimentoConferenciaPage";
@@ -541,7 +540,8 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
   switch (path) {
     case "/coletor/login": return <ColetorLoginPage onNavigate={onNavigate} />;
     case "/coletor/home": return <ColetorHomePage onNavigate={onNavigate} />;
-    case "/coletor/recebimento": return <RecebimentoMenuPage onNavigate={onNavigate} />;
+    // Sem tela de menu (09/12/2026): o recebimento abre direto a lista de movimentos
+    case "/coletor/recebimento": return <RecebimentoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/iniciar": return <RecebimentoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/volumes": return <RecebimentoVolumesPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/execucao": return <RecebimentoExecucaoPage onNavigate={onNavigate} />;

@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
-import { InfoCard } from "@/components/coletor/InfoCard";
+import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
 import { DestinoItensHU, FaixaHUEmUso, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
@@ -12,7 +12,9 @@ import {
 } from "@/modules/recebimento/huConferencia";
 import { pareceCodigoHU } from "@/lib/huService";
 import { toast } from "sonner";
-import { Loader2, Trash2, AlertTriangle, Printer } from "lucide-react";
+import { Loader2, Trash2, Printer } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ds";
 import { markTarefaIniciadaByTarefa } from "@/lib/lmsTimestamp";
 import { formatDateTimeShort } from "@/utils/dateTime";
 import { useSolicitarImpressao } from "@/hooks/useSolicitarImpressao";
@@ -65,6 +67,22 @@ interface TarefaPlanejada {
   quantidade_requerida: number;
   conferido: number;
   status: string;
+}
+
+const ROTULO_CONTROLE: Record<string, string> = {
+  UNIDADE: "controle por unidade", LOTE: "controle por lote", VALIDADE: "controle por validade",
+  LOTE_SERIE: "controle por lote e série", SERIE: "controle por série", METROS: "controle por metros",
+};
+
+/** "Ref. P8-Z · EAN 789… · lastro 10 · camada 5 · controle por unidade" */
+function detalhesProduto(p: ProdutoInfo): string {
+  return [
+    p.referencia ? `Ref. ${p.referencia}` : null,
+    p.ean ? `EAN ${p.ean}` : null,
+    p.lastro ? `lastro ${p.lastro}` : null,
+    p.camada ? `camada ${p.camada}` : null,
+    p.tipo_controle ? ROTULO_CONTROLE[p.tipo_controle] ?? p.tipo_controle.toLowerCase() : null,
+  ].filter(Boolean).join(" · ");
 }
 
 export function RecebimentoExecucaoPage({ onNavigate }: Props) {
@@ -598,29 +616,12 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       )}
 
       {docCanceladoInline && !cancelamento && (
-        <div
-          className="space-y-2"
-          style={{
-            backgroundColor: "rgba(239, 83, 80, 0.12)",
-            border: "1px solid rgba(239, 83, 80, 0.3)",
-            borderRadius: 6,
-            padding: 12,
-          }}
-        >
-          <p className="text-[14px] font-bold" style={{ color: "#ef5350" }}>✕ DOCUMENTO CANCELADO</p>
-          <p className="text-[12px]" style={{ color: "#7a8899" }}>
-            Esta NF foi cancelada. Não é possível continuar a conferência.
-          </p>
-          <button
-            onClick={() => onNavigate("/coletor/home")}
-            className="w-full font-bold uppercase text-[13px]"
-            style={{ minHeight: 48, borderRadius: 8, border: "1px solid #ef5350", color: "#ef5350" }}
-          >
-            Voltar ao início
-          </button>
-        </div>
+        <section role="alert" className="flex flex-col gap-3 rounded-lg border border-danger/40 bg-danger/10 p-4">
+          <h2 className="text-heading-sm text-foreground">Documento cancelado</h2>
+          <p className="text-body text-foreground">Esta NF foi cancelada. Não é possível continuar a conferência.</p>
+          <ActionButton onClick={() => onNavigate("/coletor/home")} variant="secondary">Voltar ao início</ActionButton>
+        </section>
       )}
-
 
       {/* Para onde vão os itens: sem HU, HU existente ou HU nova (a HU é opcional) */}
       {!currentProduct && (
@@ -640,60 +641,64 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       <ScanField label="Ler produto ou HU" placeholder="EAN do produto ou etiqueta da HU" lastScanned={lastScanned}
         onScan={handleScan} disabled={painelHU !== null} />
 
-      {/* Current product info */}
+      {/* Produto lido */}
       {currentProduct && (
-        <div className="relative">
-          <InfoCard
-            sku={currentProduct.sku}
-            descricao={currentProduct.descricao}
-            lastro={currentProduct.lastro ?? undefined}
-            camada={currentProduct.camada ?? undefined}
-            fatorCaixa={currentProduct.fator}
-          >
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[hsl(213,31%,55%)]">
-              <span>Ref: <b className="text-[hsl(213,31%,80%)]">{currentProduct.referencia}</b></span>
-              <span>EAN: <b className="text-[hsl(213,31%,80%)]">{currentProduct.ean}</b></span>
-              <span>Controle: <b className="text-[hsl(213,31%,80%)]">{currentProduct.tipo_controle}</b></span>
+        <section aria-label="Produto lido" className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+          <div className="flex items-start gap-2">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="break-all font-mono text-heading text-foreground">{currentProduct.sku}</span>
+              <span className="text-body text-foreground">{currentProduct.descricao}</span>
             </div>
-          </InfoCard>
-          <button
-            onClick={() => {
-              solicitar({
-                tipoEtiqueta: "PRODUTO",
-                dados: {
-                  sku: currentProduct.sku,
-                  descricao: currentProduct.descricao,
-                  ean: currentProduct.ean || "",
-                  referencia: currentProduct.referencia || "",
-                },
-                origem: "CONFERENCIA_ENTRADA",
-                documentoOrigemId: movimentoId || undefined,
-                tipoDocumentoOrigem: "movimento_entrada",
-                prioridade: 3,
-              });
-            }}
-            className="absolute top-2 right-2 w-9 h-9 rounded-lg bg-[hsl(217,91%,50%)]/10 border border-[hsl(217,91%,50%)]/30 flex items-center justify-center"
-            title="Imprimir etiqueta"
-          >
-            <Printer size={16} className="text-[hsl(217,91%,60%)]" />
-          </button>
-        </div>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Imprimir etiqueta do produto"
+              className="h-12 w-12 shrink-0 hover:bg-background hover:text-foreground"
+              onClick={() => {
+                solicitar({
+                  tipoEtiqueta: "PRODUTO",
+                  dados: {
+                    sku: currentProduct.sku,
+                    descricao: currentProduct.descricao,
+                    ean: currentProduct.ean || "",
+                    referencia: currentProduct.referencia || "",
+                  },
+                  origem: "CONFERENCIA_ENTRADA",
+                  documentoOrigemId: movimentoId || undefined,
+                  tipoDocumentoOrigem: "movimento_entrada",
+                  prioridade: 3,
+                });
+              }}
+            >
+              <Printer className="h-5 w-5" aria-hidden />
+            </Button>
+          </div>
+          <p className="text-body text-muted-foreground">{detalhesProduto(currentProduct)}</p>
+        </section>
       )}
 
-      {/* Quantity input */}
+      {/* Quantidade */}
       {currentProduct && !showLoteModal && (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm font-semibold text-[hsl(213,31%,65%)] mb-1 uppercase">Quantidade</label>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="conf-quantidade" className="text-body font-medium text-foreground">
+              {currentProduct.fator > 1 ? `Quantidade (embalagens com ${currentProduct.fator})` : "Quantidade"}
+            </label>
             <input
+              id="conf-quantidade"
               type="number"
               inputMode="numeric"
               value={quantidade}
               onChange={(e) => setQuantidade(e.target.value)}
               placeholder="0"
-              className="w-full h-16 px-4 rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] text-3xl font-bold text-white text-center outline-none focus:border-[hsl(217,91%,50%)] transition-colors"
+              className="h-[72px] w-full rounded-lg border-2 border-input bg-card px-4 text-center text-metric text-foreground outline-none tabular-nums transition-colors focus:border-primary"
               autoFocus
             />
+            {currentProduct.fator > 1 && Number(quantidade) > 0 && (
+              <span className="text-center text-body text-muted-foreground tabular-nums">
+                {`${Number(quantidade).toLocaleString("pt-BR")} × ${currentProduct.fator} = ${(Number(quantidade) * currentProduct.fator).toLocaleString("pt-BR")} un.`}
+              </span>
+            )}
           </div>
           <p className="text-center text-body text-foreground">
             {huConf.hu ? <>Vai para <span className="font-mono font-medium">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
@@ -704,163 +709,153 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         </div>
       )}
 
-      {/* Lista: Itens Conferidos (conferência cega) */}
+      {/* Itens conferidos (conferência cega: só o que já foi lido) */}
       {!currentProduct && (
-        <div className="flex flex-col gap-3 flex-1 min-h-0">
-          <div className="flex flex-col gap-1 flex-1 min-h-0">
-            <span className="text-sm font-semibold text-[hsl(213,31%,55%)] uppercase shrink-0">Itens conferidos</span>
-            {loading ? (
-              <div className="flex justify-center py-4"><Loader2 size={24} className="animate-spin text-[hsl(217,91%,60%)]" /></div>
-            ) : items.length === 0 ? (
-              <p className="text-sm text-[hsl(213,31%,45%)] text-center py-4">Nenhum item conferido ainda</p>
-            ) : (
-              <div className="space-y-2 flex-1 min-h-0 overflow-y-auto">
-                {items.map((item) => (
-                  <div key={item.tarefa_execucao_id} className="p-2 rounded-lg bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,20%)] flex items-center gap-2 shrink-0">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex justify-between items-baseline gap-2">
-                        <span className="font-mono text-sm font-bold text-white flex items-center gap-1">
-                          {item.sku}
-                          {item.status === "DIVERGENTE" && (
-                            <span title="Item divergente">
-                              <AlertTriangle size={14} className="text-[#F59E0B]" />
-                            </span>
-                          )}
-                        </span>
-                        <span className="text-sm font-bold text-[#22C55E]">{item.quantidade_executada}</span>
-                      </div>
-                      <p className="text-xs text-[hsl(213,31%,55%)] truncate">{item.descricao}</p>
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
-                        {item.operador && <span className="text-[10px] text-[hsl(213,31%,45%)]">Op: {item.operador}</span>}
-                        <span className="text-body text-muted-foreground">{item.codigo_hu ? <span className="font-mono">{rotuloHU(item.codigo_hu)}</span> : "Sem HU"}</span>
-                        {item.lote && <span className="text-[10px] text-[hsl(213,31%,45%)]">Lote: {item.lote}</span>}
-                        {item.concluido_em && <span className="text-[10px] text-[hsl(213,31%,45%)]">{formatDateTimeShort(item.concluido_em)}</span>}
-                      </div>
+        <section aria-label="Itens conferidos" className="flex min-h-0 flex-1 flex-col gap-2">
+          <h2 className="shrink-0 text-body font-medium text-foreground tabular-nums">
+            Itens conferidos{items.length > 0 ? ` · ${items.length}` : ""}
+          </h2>
+          {loading ? (
+            <div className="flex flex-col gap-2">
+              {[0, 1].map((k) => <Skeleton key={k} className="h-[88px] w-full rounded-lg" />)}
+            </div>
+          ) : items.length === 0 ? (
+            <p className="py-4 text-center text-body text-muted-foreground">
+              Os itens aparecem aqui conforme você lê e confirma cada produto.
+            </p>
+          ) : (
+            <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+              {items.map((item) => (
+                <li key={item.tarefa_execucao_id} className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-4 py-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
+                      {item.status === "DIVERGENTE" && <StatusPill tone="danger">Divergente</StatusPill>}
+                      <span className="flex-1" />
+                      <span className="text-body font-medium text-foreground tabular-nums">
+                        {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.
+                      </span>
                     </div>
-                    <button
-                      onClick={() => handleDeleteExecucao(item)}
-                      disabled={deleting === item.tarefa_execucao_id}
-                      className="shrink-0 w-9 h-9 rounded-lg bg-[#E02424]/15 flex items-center justify-center text-[#E02424] active:bg-[#E02424]/30 disabled:opacity-40"
-                    >
-                      {deleting === item.tarefa_execucao_id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                    </button>
+                    <span className="truncate text-body text-muted-foreground">{item.descricao}</span>
+                    <span className="text-body text-muted-foreground">
+                      {[
+                        item.codigo_hu ? rotuloHU(item.codigo_hu) : "Sem HU",
+                        item.lote ? `Lote ${item.lote}` : null,
+                        item.operador || null,
+                        item.concluido_em ? formatDateTimeShort(item.concluido_em) : null,
+                      ].filter(Boolean).join(" · ")}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={`Cancelar conferência do item ${item.sku}`}
+                    onClick={() => handleDeleteExecucao(item)}
+                    disabled={deleting === item.tarefa_execucao_id}
+                    className="h-12 w-12 shrink-0 text-danger hover:bg-background hover:text-danger"
+                  >
+                    {deleting === item.tarefa_execucao_id
+                      ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                      : <Trash2 className="h-5 w-5" aria-hidden />}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
-      {/* Footer action */}
       {!currentProduct && items.length > 0 && (
         <div className="shrink-0 pt-1">
-          <ActionButton onClick={() => onNavigate("/coletor/recebimento/conferencia")} variant="primary">
-            VER RESUMO / FINALIZAR
-          </ActionButton>
+          <ActionButton onClick={() => onNavigate("/coletor/recebimento/conferencia")}>Ver resumo e finalizar</ActionButton>
         </div>
       )}
 
-      {/* Cancel Confirm Dialog */}
-      {cancelConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[hsl(222,40%,10%)] border border-[hsl(222,35%,22%)] rounded-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto">
-            <div className="flex flex-col items-center gap-3">
-              <AlertTriangle size={48} className="text-[hsl(45,93%,47%)]" />
-              <h3 className="text-base font-bold text-white text-center">Cancelar Conferência</h3>
-              <p className="text-sm text-[hsl(213,31%,75%)] text-center">
-                Deseja cancelar a conferência de <b>{cancelConfirm.sku}</b> ({cancelConfirm.quantidade_executada} un.)?
-              </p>
-            </div>
-            <ActionButton
-              onClick={confirmCancelExecucao}
-              loading={!!deleting}
-              variant="primary"
-            >
-              CONFIRMAR CANCELAMENTO
-            </ActionButton>
-            <ActionButton onClick={() => setCancelConfirm(null)} variant="secondary">
-              VOLTAR
-            </ActionButton>
-          </div>
-        </div>
-      )}
+      <ConfirmacaoSheet
+        open={!!cancelConfirm}
+        titulo="Cancelar item conferido"
+        confirmar="Cancelar conferência do item"
+        voltar="Manter item"
+        variante="danger"
+        carregando={!!deleting}
+        onConfirmar={() => void confirmCancelExecucao()}
+        onFechar={() => setCancelConfirm(null)}
+      >
+        {cancelConfirm && (
+          <>
+            <p className="text-body text-foreground">
+              Cancelar a conferência de{" "}
+              <strong className="tabular-nums">{Number(cancelConfirm.quantidade_executada).toLocaleString("pt-BR")} un.</strong> do produto{" "}
+              <span className="font-mono">{cancelConfirm.sku}</span> · {cancelConfirm.descricao}?
+            </p>
+            <p>
+              A quantidade volta a ficar pendente
+              {cancelConfirm.codigo_hu ? <> e sai da <span className="font-mono">{rotuloHU(cancelConfirm.codigo_hu)}</span></> : null}.
+            </p>
+          </>
+        )}
+      </ConfirmacaoSheet>
 
-      {/* Lote/Validade Modal */}
+      {/* Lote e validade: painel preso à base */}
       {showLoteModal && currentProduct && (() => {
         const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" });
         let dateError = "";
         if (fabricacao && validade) {
-          if (validade < fabricacao) dateError = "Validade não pode ser anterior à fabricação.";
-          else if (validade < hoje) dateError = "Produto vencido — validade anterior à data atual.";
+          if (validade < fabricacao) dateError = "A validade está antes da fabricação. Confira as duas datas na embalagem.";
+          else if (validade < hoje) dateError = "O produto está vencido: a validade é anterior a hoje. Confira a data ou separe o produto.";
         }
         const needsDates = currentProduct.tipo_controle === "VALIDADE" || currentProduct.tipo_controle === "LOTE" || currentProduct.tipo_controle === "LOTE_SERIE";
         const needsLote = currentProduct.tipo_controle === "LOTE" || currentProduct.tipo_controle === "LOTE_SERIE";
+        const campo = "h-12 w-full rounded-md border border-input bg-background px-3 text-body text-foreground outline-none focus:ring-2 focus:ring-ring";
+        const qtdUn = Number(quantidade || 0) * (currentProduct.fator || 1);
         return (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center p-4">
-          <div className="w-full max-w-sm bg-[hsl(222,40%,10%)] rounded-2xl border border-[hsl(222,35%,22%)] p-4 space-y-3 animate-in slide-in-from-bottom duration-200">
-            <h3 className="text-lg font-bold text-white">
-              {currentProduct.tipo_controle === "VALIDADE" ? "Informações de Validade" : "Informações do Lote"}
-            </h3>
-
-            <div className="rounded-lg bg-[hsl(222,40%,14%)] p-2 text-center">
-              <span className="text-xs text-[hsl(213,31%,55%)] uppercase">Quantidade</span>
-              <p className="text-2xl font-bold text-white">{quantidade}</p>
-            </div>
-
-            {needsLote && (
-              <div>
-                <label className="block text-xs font-semibold text-[hsl(213,31%,55%)] mb-1 uppercase">Lote *</label>
-                <input value={lote} onChange={(e) => setLote(e.target.value)} className="w-full h-12 px-3 rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,14%)] text-lg text-white outline-none focus:border-[hsl(217,91%,50%)]" autoFocus />
+          <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={needsLote ? "Lote e validade" : "Validade"}>
+            <div className="absolute inset-0 bg-background/80" onClick={() => !saving && setShowLoteModal(false)} />
+            <div className="relative flex max-h-[92vh] w-full flex-col gap-4 overflow-y-auto rounded-t-lg border-t border-border bg-card p-4 shadow-overlay">
+              <h2 className="text-heading-sm text-foreground">{needsLote ? "Lote e validade" : "Validade"}</h2>
+              <div className="flex items-baseline justify-between gap-2 rounded-lg border border-border bg-background px-4 py-3">
+                <span className="min-w-0 truncate text-body text-foreground">
+                  <span className="font-mono font-medium">{currentProduct.sku}</span> · {currentProduct.descricao}
+                </span>
+                <span className="shrink-0 text-heading-sm text-foreground tabular-nums">{qtdUn.toLocaleString("pt-BR")} un.</span>
               </div>
-            )}
-
-            {needsDates && (
-              <>
-                <div>
-                  <label className="block text-xs font-semibold text-[hsl(213,31%,55%)] mb-1 uppercase">Fabricação *</label>
-                  <input
-                    type="date"
-                    value={fabricacao}
-                    onChange={(e) => setFabricacao(e.target.value)}
-                    className="w-full h-12 px-3 rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,14%)] text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
-                  />
+              {needsLote && (
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="conf-lote" className="text-body font-medium text-foreground">Lote</label>
+                  <input id="conf-lote" value={lote} onChange={(e) => setLote(e.target.value)} className={campo} autoFocus />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[hsl(213,31%,55%)] mb-1 uppercase">Validade *</label>
-                  <input
-                    type="date"
-                    value={validade}
-                    onChange={(e) => setValidade(e.target.value)}
-                    className="w-full h-12 px-3 rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,14%)] text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
-                  />
-                </div>
-                {dateError && (
-                  <div className="rounded-lg bg-[#E02424]/15 border border-[#E02424]/40 px-3 py-2 flex items-start gap-2">
-                    <AlertTriangle size={16} className="text-[#E02424] shrink-0 mt-0.5" />
-                    <span className="text-xs text-[#E02424] font-semibold">{dateError}</span>
+              )}
+              {needsDates && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="conf-fab" className="text-body font-medium text-foreground">Fabricação</label>
+                    <input id="conf-fab" type="date" value={fabricacao} onChange={(e) => setFabricacao(e.target.value)} className={campo} />
                   </div>
-                )}
-              </>
-            )}
-
-            <ActionButton
-              onClick={doConfirm}
-              loading={saving}
-              variant="success"
-              disabled={
-                (needsLote && !lote) ||
-                (needsDates && (!fabricacao || !validade)) ||
-                !!dateError
-              }
-            >
-              CONFIRMAR
-            </ActionButton>
-            <ActionButton onClick={() => setShowLoteModal(false)} variant="secondary">CANCELAR</ActionButton>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="conf-val" className="text-body font-medium text-foreground">Validade</label>
+                    <input id="conf-val" type="date" value={validade} onChange={(e) => setValidade(e.target.value)} className={campo} />
+                  </div>
+                </div>
+              )}
+              {dateError && <p role="alert" className="text-body text-danger">{dateError}</p>}
+              <p className="text-body text-muted-foreground">
+                {huConf.hu ? <>Vai para <span className="font-mono text-foreground">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
+              </p>
+              <div className="flex flex-col gap-2">
+                <ActionButton
+                  onClick={doConfirm}
+                  loading={saving}
+                  disabled={(needsLote && !lote) || (needsDates && (!fabricacao || !validade)) || !!dateError}
+                >
+                  Confirmar quantidade
+                </ActionButton>
+                <ActionButton onClick={() => setShowLoteModal(false)} variant="secondary" disabled={saving}>Voltar</ActionButton>
+              </div>
+            </div>
           </div>
-        </div>
         );
       })()}
+
       <UsarHUSheet
         open={painelHU === "usar"}
         onBuscar={(c) => buscarHUParaConferencia(tenantId || "", c)}

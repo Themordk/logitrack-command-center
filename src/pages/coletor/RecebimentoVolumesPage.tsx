@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
-import { ScanField } from "@/components/coletor/ScanField";
-import { Loader2, PackageCheck, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ds";
+import { lerContextoMovimento, linhaParceiroNF } from "@/modules/recebimento/recebimentoColetor";
 import { toast } from "sonner";
 import { parseError } from "@/lib/errorMapper";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
@@ -30,7 +32,7 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
   useEffect(() => {
     if (!movimentoId) {
       result.showWarning("Movimento não encontrado.");
-      onNavigate("/coletor/recebimento/iniciar");
+      onNavigate("/coletor/recebimento");
       return;
     }
     loadVolume();
@@ -73,7 +75,7 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
 
       // Compare volumes
       if (qtdConferida === (totalVolume ?? 0)) {
-        toast.success("Volumes conferidos com sucesso!");
+        toast.success("Volumes conferidos. Siga para os itens.");
         onNavigate("/coletor/recebimento/execucao");
       } else {
         // Mark as ERRO_TRANSPORTADOR
@@ -93,12 +95,21 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
     }
   };
 
+  const contexto = lerContextoMovimento(movimentoId);
+  const cabecalhoMovimento = contexto && (
+    <section className="flex flex-col gap-0.5 rounded-lg border border-border bg-card px-4 py-3">
+      <span className="font-mono text-heading-sm text-foreground">Movimento {contexto.numero}</span>
+      {linhaParceiroNF(contexto) && <span className="text-body text-muted-foreground">{linhaParceiroNF(contexto)}</span>}
+    </section>
+  );
+
   if (loading) {
     return (
-      <ColetorLayout title="Conferência de Volumes" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/iniciar">
+      <ColetorLayout title="Confirmar volumes" onNavigate={onNavigate} showBack backPath="/coletor/recebimento">
         <ResultDialog {...result.dialogProps} />
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[hsl(217,91%,60%)]" />
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-16 w-full rounded-lg" />
+          <Skeleton className="h-[72px] w-full rounded-lg" />
         </div>
       </ColetorLayout>
     );
@@ -106,73 +117,65 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
 
   if (erroTransporte) {
     return (
-      <ColetorLayout title="Erro no Transporte" onNavigate={onNavigate} showBack backPath="/coletor/recebimento">
-        <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4 px-4">
-          <div className="w-16 h-16 rounded-full bg-[hsl(38,92%,50%)]/20 flex items-center justify-center">
-            <AlertTriangle size={32} className="text-[hsl(38,92%,50%)]" />
+      <ColetorLayout title="Volumes divergentes" onNavigate={onNavigate} showBack={false}>
+        <div className="flex flex-1 flex-col gap-4">
+          {cabecalhoMovimento}
+          <section className="flex flex-col gap-3 rounded-lg border border-danger/40 bg-danger/10 p-4">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="h-6 w-6 shrink-0 text-danger" aria-hidden />
+              <h2 className="text-heading-sm text-foreground">Os volumes não batem com a NF</h2>
+            </div>
+            <dl className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-border bg-card p-3">
+                <dt className="text-body text-muted-foreground">Esperados</dt>
+                <dd className="font-mono text-metric text-foreground tabular-nums">{totalVolume ?? 0}</dd>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-3">
+                <dt className="text-body text-muted-foreground">Contados</dt>
+                <dd className="font-mono text-metric text-danger tabular-nums">{volumeInput}</dd>
+              </div>
+            </dl>
+            <p className="text-body text-foreground">
+              O movimento ficou como <StatusPill tone="danger">Erro no transporte</StatusPill>. Um supervisor precisa
+              liberar para a conferência continuar.
+            </p>
+          </section>
+          <div className="mt-auto">
+            <ActionButton onClick={() => onNavigate("/coletor/recebimento")} variant="secondary">
+              Voltar ao recebimento
+            </ActionButton>
           </div>
-          <h2 className="text-lg font-bold text-white">Divergência de Volumes</h2>
-          <p className="text-sm text-[hsl(213,31%,60%)]">
-            Volumes esperados: <span className="font-bold text-white">{totalVolume ?? 0}</span>
-          </p>
-          <p className="text-sm text-[hsl(213,31%,60%)]">
-            Volumes conferidos: <span className="font-bold text-[hsl(38,92%,50%)]">{volumeInput}</span>
-          </p>
-          <p className="text-sm text-[hsl(38,92%,50%)]">
-            O movimento foi marcado como <strong>ERRO NO TRANSPORTADOR</strong>.
-          </p>
-          <p className="text-xs text-[hsl(213,31%,50%)]">
-            Solicite a liberação com um supervisor para continuar o recebimento.
-          </p>
-          <ActionButton onClick={() => onNavigate("/coletor/recebimento")} variant="secondary">
-            VOLTAR AO MENU
-          </ActionButton>
         </div>
       </ColetorLayout>
     );
   }
 
   return (
-    <ColetorLayout title="Conferência de Volumes" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/iniciar">
-      <div className="flex-1 flex flex-col space-y-4">
-        {/* Info card */}
-        <div className="rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] p-4">
-          <div className="flex items-center gap-3 mb-3">
-            <PackageCheck size={24} className="text-[hsl(217,91%,60%)]" />
-            <h3 className="text-sm font-bold text-white">Conferência de Volumes</h3>
-          </div>
-          <p className="text-xs text-[hsl(213,31%,55%)] text-center py-4">
-            Informe abaixo a quantidade de volumes recebidos fisicamente
-          </p>
-        </div>
-
-        {/* Input */}
-        <div>
-          <label className="block text-xs font-medium text-[hsl(213,31%,55%)] mb-1.5 uppercase">
-            Quantidade de Volumes Recebidos *
-          </label>
+    <ColetorLayout title="Confirmar volumes" onNavigate={onNavigate} showBack backPath="/coletor/recebimento">
+      <ResultDialog {...result.dialogProps} />
+      <div className="flex flex-1 flex-col gap-4">
+        {cabecalhoMovimento}
+        <p className="text-body text-foreground">
+          Conte os volumes que chegaram no veículo e informe o total antes de conferir os itens.
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="volumes-recebidos" className="text-body font-medium text-foreground">Volumes recebidos</label>
           <input
+            id="volumes-recebidos"
             type="number"
             inputMode="numeric"
             value={volumeInput}
             onChange={(e) => setVolumeInput(e.target.value)}
             placeholder="0"
             autoFocus
-            className="w-full h-14 px-4 rounded-xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] text-2xl font-mono font-bold text-white text-center outline-none focus:border-[hsl(217,91%,60%)]"
+            className="h-[72px] w-full rounded-lg border-2 border-input bg-card px-4 text-center font-mono text-metric text-foreground outline-none tabular-nums focus:border-primary"
           />
         </div>
-
-        <div className="flex-1" />
-
-        {/* Action */}
-        <ActionButton
-          onClick={handleConfirm}
-          loading={submitting}
-          disabled={!volumeInput || Number(volumeInput) <= 0}
-          variant="success"
-        >
-          CONFIRMAR VOLUMES
-        </ActionButton>
+        <div className="mt-auto">
+          <ActionButton onClick={handleConfirm} loading={submitting} disabled={!volumeInput || Number(volumeInput) <= 0}>
+            Confirmar volumes
+          </ActionButton>
+        </div>
       </div>
     </ColetorLayout>
   );

@@ -62,16 +62,16 @@ describe("Recebimento no padrão da separação: Com você e Sair com um toque",
   it("card mostra prioridade, 'Com você' e o botão de continuar", async () => {
     await montar();
     expect(chamadas("rpc_coletor_entrada_atribuicoes")[0][1]).toEqual(expect.objectContaining({ p_movimento_ids: ["m1"], p_tipo_codigo: "ENTR-CONF" }));
-    expect(container.textContent).toMatch(/Movimento #327/);
-    expect(container.textContent).toMatch(/URGENTE/);
+    expect(container.textContent).toMatch(/Movimento 327/);
+    expect(container.textContent).toMatch(/Urgente/);
     expect(container.textContent).toMatch(/Com você: Izaias/);
-    await act(async () => { botao(/Movimento #327/)?.click(); });
+    await act(async () => { botao(/Movimento 327/)?.click(); });
     expect(botao(/Continuar conferência/)).toBeTruthy();
   });
 
   it("sem tarefa em execução, Sair devolve direto, sem abrir folha", async () => {
     await montar();
-    await act(async () => { botao(/Movimento #327/)?.click(); });
+    await act(async () => { botao(/Movimento 327/)?.click(); });
     await act(async () => { botao(/Sair da etapa/)?.click(); });
     const sair = chamadas("rpc_coletor_sair_etapa");
     expect(sair).toHaveLength(2);

@@ -1,0 +1,88 @@
+/**
+ * Textos e contexto do fluxo de conferência de entrada no coletor (redesenho de 09/12/2026).
+ * Só exibição: as regras continuam nas RPCs do recebimento.
+ */
+
+export interface ContextoMovimento {
+  id: string;
+  numero: number;
+  parceiro: string | null;
+  notas: string | null;
+}
+
+const CHAVE = "coletor_movimento_contexto";
+
+/** Guarda número, parceiro e NF do movimento escolhido, para as telas seguintes mostrarem. */
+export function gravarContextoMovimento(c: ContextoMovimento) {
+  sessionStorage.setItem(CHAVE, JSON.stringify(c));
+}
+
+/** Contexto do movimento em conferência (só se for o mesmo movimento). */
+export function lerContextoMovimento(movimentoId: string): ContextoMovimento | null {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CHAVE) || "null") as ContextoMovimento | null;
+    return c && c.id === movimentoId ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Distribuidora Norte · NF 171717" */
+export function linhaParceiroNF(c: Pick<ContextoMovimento, "parceiro" | "notas">): string {
+  return [c.parceiro, c.notas ? `NF ${c.notas}` : null].filter(Boolean).join(" · ");
+}
+
+const n = (v: number) => Number(v || 0).toLocaleString("pt-BR");
+
+/** Resultado da finalização, levado para a tela final. */
+export interface ResultadoFinalizacao {
+  movimentoId: string;
+  numero: number | null;
+  produtos: number;
+  unidades: number;
+  hus: number;
+  divergentes: number;
+  armazenagemAutomatica: boolean;
+  offline: boolean;
+}
+
+const CHAVE_FIM = "coletor_recebimento_resultado";
+
+export function gravarResultadoFinalizacao(r: ResultadoFinalizacao) {
+  sessionStorage.setItem(CHAVE_FIM, JSON.stringify(r));
+}
+
+export function lerResultadoFinalizacao(): ResultadoFinalizacao | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAVE_FIM) || "null");
+  } catch {
+    return null;
+  }
+}
+
+/** "3 produtos · 100 un. · 1 HU" */
+export function textoTotais(t: { produtos: number; unidades: number; hus: number }): string {
+  const partes = [
+    `${n(t.produtos)} ${t.produtos === 1 ? "produto" : "produtos"}`,
+    `${n(t.unidades)} un.`,
+  ];
+  if (t.hus > 0) partes.push(`${n(t.hus)} ${t.hus === 1 ? "HU" : "HUs"}`);
+  return partes.join(" · ");
+}
+
+export interface ItemResumoConferencia {
+  sku: string;
+  codigo_hu: string | null;
+  quantidade_executada: number;
+  divergente?: boolean;
+}
+
+/** Totais do resumo: produtos distintos, unidades, HUs e itens com divergência. */
+export function totaisResumo(itens: ItemResumoConferencia[]) {
+  return {
+    produtos: new Set(itens.map((i) => i.sku)).size,
+    unidades: itens.reduce((s, i) => s + Number(i.quantidade_executada || 0), 0),
+    hus: new Set(itens.map((i) => i.codigo_hu).filter(Boolean)).size,
+    divergentes: itens.filter((i) => i.divergente).length,
+  };
+}

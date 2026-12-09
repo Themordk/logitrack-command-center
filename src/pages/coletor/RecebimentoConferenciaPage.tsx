@@ -3,7 +3,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { toast } from "sonner";
-import { Loader2, AlertTriangle, Archive } from "lucide-react";
+import { Package } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ds";
+import { rotuloHU } from "@/modules/recebimento/huConferencia";
+import {
+  gravarResultadoFinalizacao, lerContextoMovimento, linhaParceiroNF, totaisResumo,
+} from "@/modules/recebimento/recebimentoColetor";
 import { useOfflineAction } from "@/hooks/useOfflineAction";
 import { parseRpcResult } from "@/lib/errorMapper";
 import { useOffline } from "@/contexts/OfflineContext";
@@ -112,6 +118,36 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
     }
   };
 
+  const contexto = lerContextoMovimento(movimentoId);
+  const totais = totaisResumo(itens);
+
+  const abrirProduto = (sku: string) => {
+    sessionStorage.setItem("coletor_consulta_produto_sku", sku);
+    sessionStorage.setItem("coletor_consulta_produto_back", "/coletor/recebimento/conferencia");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- leitura antiga; sai com rpc_coletor_recebimento_resumo (plano das RPCs)
+    (supabase as any).from("produto").select("id").eq("sku", sku).limit(1).then(({ data }: { data: { id: string }[] | null }) => {
+      if (data && data.length > 0) {
+        sessionStorage.setItem("coletor_consulta_produto_id", data[0].id);
+        onNavigate("/coletor/consulta/produto/detalhe");
+      }
+    });
+  };
+
+  /** Vai para a tela final levando o que foi conferido e o que o banco respondeu. */
+  const irParaFim = (p: { divergente: boolean; armazenagemAutomatica: boolean; offline: boolean }) => {
+    gravarResultadoFinalizacao({
+      movimentoId,
+      numero: contexto?.numero ?? null,
+      produtos: totais.produtos,
+      unidades: totais.unidades,
+      hus: totais.hus,
+      divergentes: p.divergente ? Math.max(totais.divergentes, 1) : totais.divergentes,
+      armazenagemAutomatica: p.armazenagemAutomatica,
+      offline: p.offline,
+    });
+    onNavigate("/coletor/recebimento/concluido");
+  };
+
   const handleFinalizar = async () => {
     if (!movimentoId || !usuarioId) return;
     setFinalizing(true);
@@ -124,11 +160,8 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
       if (!offlineResult.success) throw offlineResult.data;
 
       if (offlineResult.offline) {
-        toast.info("Ação salva. Será enviada quando a conexão retornar.");
-        result.showSuccess("Recebimento finalizado!", {
-          details: "Os dados serão sincronizados quando a conexão retornar.",
-          onClose: () => onNavigate("/coletor/recebimento/concluido"),
-        });
+        toast.info("Ação salva. Será enviada quando a conexão voltar.");
+        irParaFim({ divergente: false, armazenagemAutomatica: false, offline: true });
         return;
       }
 
@@ -137,130 +170,117 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         result.showError(rpcResult, { context: "recebimento-finalizar" });
         return;
       }
-
-      if (rpcResult.codigo === "CONFERENCIA_FINALIZADA_COM_DIVERGENCIA") {
-        result.showWarning("Finalizado com divergências!", {
-          instruction: "Revise as quantidades no relatório de recebimento.",
-          onClose: () => onNavigate("/coletor/recebimento/concluido"),
-        });
-      } else if (rpcResult.codigo === "CONFERENCIA_FINALIZADA_ARMAZENAGEM_AUTOMATICA") {
-        result.showSuccess("Conferência finalizada! Armazenagem automática iniciada.", {
-          onClose: () => onNavigate("/coletor/recebimento/concluido"),
-        });
-      } else {
-        result.showSuccess("Recebimento finalizado!", {
-          onClose: () => onNavigate("/coletor/recebimento/concluido"),
-        });
-      }
-    } catch (err: any) {
+      irParaFim({
+        divergente: rpcResult.codigo === "CONFERENCIA_FINALIZADA_COM_DIVERGENCIA",
+        armazenagemAutomatica: rpcResult.codigo === "CONFERENCIA_FINALIZADA_ARMAZENAGEM_AUTOMATICA",
+        offline: false,
+      });
+    } catch (err) {
       result.showError(err, { context: "recebimento-finalizar" });
     } finally {
       setFinalizing(false);
     }
   };
 
+  const cabecalho = contexto && (
+    <section className="flex shrink-0 flex-col gap-0.5">
+      <span className="font-mono text-heading-sm text-foreground">Movimento {contexto.numero}</span>
+      {linhaParceiroNF(contexto) && <span className="text-body text-muted-foreground">{linhaParceiroNF(contexto)}</span>}
+    </section>
+  );
+
   if (loading) return (
-    <ColetorLayout title="Resumo" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
-      <div className="flex-1 flex items-center justify-center"><Loader2 size={32} className="animate-spin text-[hsl(217,91%,60%)]" /></div>
+    <ColetorLayout title="Resumo da conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-16 w-full rounded-lg" />
+        {[0, 1, 2].map((k) => <Skeleton key={k} className="h-[88px] w-full rounded-lg" />)}
+      </div>
     </ColetorLayout>
   );
 
   if (itens.length === 0) return (
-    <ColetorLayout title="Resumo" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
-      <div className="flex-1 flex flex-col items-center justify-center text-center gap-3">
-        <AlertTriangle size={40} className="text-[#F59E0B]" />
-        <span className="text-[hsl(213,31%,55%)]">Resumo não encontrado para este movimento.</span>
+    <ColetorLayout title="Resumo da conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
+      <div className="flex flex-1 flex-col justify-center gap-3 text-center">
+        <p className="text-heading-sm text-foreground">Nenhum item conferido neste movimento</p>
+        <p className="text-body text-muted-foreground">Leia e confirme os produtos na conferência para ver o resumo.</p>
         <ActionButton onClick={() => onNavigate("/coletor/recebimento/execucao")} variant="secondary">
-          VOLTAR À CONFERÊNCIA
+          Voltar à conferência
         </ActionButton>
       </div>
     </ColetorLayout>
   );
 
+  const grupos = itens.reduce((acc, item) => {
+    const key = item.codigo_hu || "__SEM_HU__";
+    (acc[key] ||= []).push(item);
+    return acc;
+  }, {} as Record<string, ItemResumo[]>);
+  // HUs primeiro, na ordem em que aparecem; "Sem HU" no fim
+  const chaves = [...Object.keys(grupos).filter((k) => k !== "__SEM_HU__"), ...(grupos.__SEM_HU__ ? ["__SEM_HU__"] : [])];
+  const nProdutos = (lista: ItemResumo[]) => {
+    const q = new Set(lista.map((i) => i.sku)).size;
+    return `${q} ${q === 1 ? "produto" : "produtos"}`;
+  };
+
   return (
-    <ColetorLayout title="Resumo da Conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
+    <ColetorLayout title="Resumo da conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/execucao">
       <ResultDialog {...result.dialogProps} />
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        {cabecalho}
+        <dl className="grid shrink-0 grid-cols-3 gap-2">
+          {[["Produtos", totais.produtos], ["Unidades", totais.unidades], ["HUs", totais.hus]].map(([r, v]) => (
+            <div key={r} className="rounded-lg border border-border bg-card px-3 py-2">
+              <dt className="text-body text-muted-foreground">{r}</dt>
+              <dd className="text-heading text-foreground tabular-nums">{Number(v).toLocaleString("pt-BR")}</dd>
+            </div>
+          ))}
+        </dl>
 
-      <div className="flex flex-col gap-4 flex-1 min-h-0">
-        {/* Item list */}
-        <div className="space-y-2 flex-1 min-h-0 overflow-y-auto">
-          {(() => {
-            const grupos = itens.reduce((acc, item) => {
-              const key = item.codigo_hu || "__SEM_HU__";
-              if (!acc[key]) acc[key] = [];
-              acc[key].push(item);
-              return acc;
-            }, {} as Record<string, ItemResumo[]>);
-            const groupKeys = Object.keys(grupos);
-            const showHeaders = groupKeys.length > 1;
-
-            const renderItem = (item: ItemResumo, idx: number) => (
-              <div key={item.tarefa_execucao_id || item.sku || idx} className="rounded-xl bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] p-3 shrink-0">
-                <div className="flex justify-between items-start mb-1 gap-2">
-                  <span className="text-sm font-bold text-white truncate flex-1">{item.descricao}</span>
-                  {item.divergente && (
-                    <span title="Item divergente" className="shrink-0">
-                      <AlertTriangle size={16} className="text-[#F59E0B]" />
-                    </span>
-                  )}
-                </div>
-                <button
-                  onClick={() => {
-                    sessionStorage.setItem("coletor_consulta_produto_sku", item.sku);
-                    sessionStorage.setItem("coletor_consulta_produto_back", "/coletor/recebimento/conferencia");
-                    (supabase as any).from("produto").select("id").eq("sku", item.sku).limit(1).then(({ data }: any) => {
-                      if (data && data.length > 0) {
-                        sessionStorage.setItem("coletor_consulta_produto_id", data[0].id);
-                        onNavigate("/coletor/consulta/produto/detalhe");
-                      }
-                    });
-                  }}
-                  className="text-xs text-[hsl(217,91%,60%)] mb-1 underline cursor-pointer"
-                >
-                  SKU: {item.sku}
-                </button>
-                <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-                  <span className="text-[#22C55E]">Qtd: <strong>{item.quantidade_executada}</strong></span>
-                  {item.operador && <span className="text-[hsl(213,31%,55%)]">Op: {item.operador}</span>}
-                  {item.codigo_hu && <span className="text-[hsl(213,31%,55%)]">HU: {item.codigo_hu}</span>}
-                  {item.lote && <span className="text-[hsl(213,31%,55%)]">Lote: {item.lote}</span>}
-                </div>
-              </div>
-            );
-
-            return groupKeys.map((huCode) => {
-              const groupItems = grupos[huCode];
-              const isSemHU = huCode === "__SEM_HU__";
-              return (
-                <div key={huCode} className="space-y-2">
-                  {showHeaders && (
-                    <div className="flex items-center gap-2 px-1 pt-2">
-                      <Archive size={14} className={isSemHU ? "text-[hsl(213,31%,45%)]" : "text-[hsl(142,71%,45%)]"} />
-                      <span
-                        className="text-xs font-bold uppercase tracking-wide"
-                        style={{ color: isSemHU ? "hsl(213,31%,55%)" : "hsl(142,71%,45%)" }}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {chaves.map((k) => {
+            const lista = grupos[k];
+            const semHU = k === "__SEM_HU__";
+            return (
+              <section key={k} aria-label={semHU ? "Sem HU" : rotuloHU(k)} className="flex flex-col gap-2">
+                <h2 className="mt-1 flex items-center gap-2 text-body font-medium text-foreground">
+                  <Package className="h-5 w-5 text-muted-foreground" aria-hidden />
+                  {semHU ? "Sem HU" : <span className="font-mono">{rotuloHU(k)}</span>}
+                  <span className="text-muted-foreground">· {nProdutos(lista)}</span>
+                </h2>
+                {lista.map((item, idx) => (
+                  <article key={item.tarefa_execucao_id || item.sku || idx} className="flex flex-col gap-0.5 rounded-lg border border-border bg-card px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="min-h-[44px] font-mono text-body font-medium text-primary underline"
+                        onClick={() => abrirProduto(item.sku)}
                       >
-                        {isSemHU ? "Sem HU" : huCode}
-                      </span>
-                      <span className="text-[10px] text-[hsl(213,31%,45%)]">
-                        ({groupItems.length} {groupItems.length === 1 ? "item" : "itens"})
+                        {item.sku}
+                      </button>
+                      {item.divergente && <StatusPill tone="danger">Divergente</StatusPill>}
+                      <span className="flex-1" />
+                      <span className="text-body font-medium text-foreground tabular-nums">
+                        {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.
                       </span>
                     </div>
-                  )}
-                  {groupItems.map((it, i) => renderItem(it, i))}
-                </div>
-              );
-            });
-          })()}
+                    <span className="truncate text-body text-muted-foreground">{item.descricao}</span>
+                    {(item.lote || item.operador) && (
+                      <span className="text-body text-muted-foreground">
+                        {[item.lote ? `Lote ${item.lote}` : null, item.operador || null].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </article>
+                ))}
+              </section>
+            );
+          })}
         </div>
 
-        <div className="shrink-0 space-y-2">
-          <ActionButton onClick={handleFinalizar} loading={finalizing} variant="success">
-            FINALIZAR CONFERÊNCIA
-          </ActionButton>
+        <div className="flex shrink-0 flex-col gap-2">
           <ActionButton onClick={() => onNavigate("/coletor/recebimento/execucao")} variant="secondary">
-            VOLTAR À CONFERÊNCIA
+            Voltar à conferência
           </ActionButton>
+          <ActionButton onClick={handleFinalizar} loading={finalizing}>Finalizar conferência</ActionButton>
         </div>
       </div>
     </ColetorLayout>

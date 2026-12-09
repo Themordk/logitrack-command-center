@@ -1,29 +1,23 @@
 import type { ReactNode } from "react";
-import { Building2, FileText, Truck, UserRound } from "lucide-react";
-import { recebimentoStatusLabel } from "@/lib/recebimentoStatus";
+import { Check } from "lucide-react";
+import { StatusPill } from "@/components/ds";
+import { seloStatusMovimento } from "@/lib/movimentoEntradaExibicao";
+import { cn } from "@/lib/utils";
 
 /**
- * Card de movimento de entrada no coletor (recebimento e armazenagem), no mesmo
- * padrão do card de onda da separação: número em mono, selos de prioridade e
- * status no topo, "Com você / Com / Disponível para assumir" e as linhas com ícone.
+ * Card de movimento de entrada no coletor (recebimento e armazenagem), no padrão do card de onda
+ * da separação e do design de 09/12/2026: três linhas de informação — número em mono com status
+ * (e prioridade, devolução e crossdocking quando houver); parceiro e NF; quem está com o movimento,
+ * itens pendentes e box. Status pelas cores por etapa (seloStatusMovimento, o mesmo da web).
  */
 
-export function corPrioridade(p: string | null | undefined): string {
+/** Prioridade só aparece fora do normal: Urgente/Alta = danger, Média = warning. */
+export function seloPrioridade(p: string | null | undefined): { rotulo: string; tom: "danger" | "warning" } | null {
   const u = (p || "NORMAL").toUpperCase();
-  if (u === "URGENTE" || u === "ALTA") return "text-red-400 bg-red-500/15 border-red-500/30";
-  if (u === "MEDIA") return "text-yellow-400 bg-yellow-500/15 border-yellow-500/30";
-  if (u === "BAIXA") return "text-slate-300 bg-slate-500/15 border-slate-500/30";
-  return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-}
-
-export function corStatusEntrada(status: string | null | undefined): string {
-  switch (status) {
-    case "LIBERADO": return "text-emerald-400 bg-emerald-500/15 border-emerald-500/30";
-    case "DIVERGENCIA": return "text-amber-400 bg-amber-500/15 border-amber-500/30";
-    case "LIB_ARMAZENAGEM":
-    case "ARMAZENAGEM_PARCIAL": return "text-violet-300 bg-violet-500/15 border-violet-500/30";
-    default: return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-  }
+  if (u === "URGENTE") return { rotulo: "Urgente", tom: "danger" };
+  if (u === "ALTA") return { rotulo: "Alta", tom: "danger" };
+  if (u === "MEDIA") return { rotulo: "Média", tom: "warning" };
+  return null;
 }
 
 interface Props {
@@ -50,91 +44,55 @@ interface Props {
   rodape?: ReactNode;
 }
 
+const n = (v: number) => Number(v || 0).toLocaleString("pt-BR");
+
 export function MovimentoEntradaCard(p: Props) {
+  const status = seloStatusMovimento(p.status);
+  const prioridade = seloPrioridade(p.prioridade);
+  const pendentes = Number(p.itensPendentes || 0);
+  const total = Number(p.itensTotal || 0);
+  const itens = pendentes > 0 && pendentes < total
+    ? `${n(pendentes)} de ${n(total)} itens pendentes`
+    : `${n(total)} ${total === 1 ? "item" : "itens"}`;
+  const nf = p.notas ? `NF ${p.notas}${p.qtdDocumentos > 1 ? ` (+${p.qtdDocumentos - 1})` : ""}` : null;
+
   return (
     <button
       type="button"
       onClick={p.onClick}
       aria-pressed={p.selecionado}
-      className={`w-full flex flex-col gap-1.5 p-4 rounded-2xl border transition-all text-left shrink-0 ${
-        p.selecionado
-          ? "bg-[hsl(217,91%,50%)]/10 border-[hsl(217,91%,50%)]"
-          : p.atribuidoAoUsuario
-          ? "bg-[hsl(222,40%,12%)] border-emerald-500/40"
-          : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"
-      }`}
+      className={cn(
+        "relative flex w-full shrink-0 flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-left transition-colors",
+        p.selecionado ? "border-2 border-primary" : "border-border",
+      )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-base font-bold text-white font-mono">Movimento #{p.numero}</span>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`text-[10px] px-2 py-0.5 rounded-full border uppercase ${corPrioridade(p.prioridade)}`}>
-            {(p.prioridade || "NORMAL").toUpperCase()}
-          </span>
-          <span className={`text-[10px] px-2 py-0.5 rounded-full border uppercase ${corStatusEntrada(p.status)}`}>
-            {recebimentoStatusLabel(p.status)}
-          </span>
-        </div>
-      </div>
-
-      <div className="text-xs text-[hsl(213,31%,55%)]">
-        Itens: <span className="font-bold text-[hsl(213,31%,91%)]">{p.itensPendentes}/{p.itensTotal} pendente(s)</span>
-        {p.volume != null && <> · Vol: <span className="font-bold text-[hsl(213,31%,91%)]">{p.volume}</span></>}
-      </div>
-
-      {p.operadorNome ? (
-        <div className={`flex items-center gap-1.5 text-xs min-w-0 ${p.atribuidoAoUsuario ? "text-emerald-400" : "text-[hsl(213,31%,55%)]"}`}>
-          <UserRound size={12} className="shrink-0" />
-          <span className="truncate" title={p.operadorNome}>
+      {p.selecionado && (
+        <span className="absolute -right-px -top-px flex h-7 w-7 items-center justify-center rounded-bl-lg rounded-tr-lg bg-primary text-primary-foreground">
+          <Check className="h-4 w-4" aria-hidden />
+        </span>
+      )}
+      <span className="flex flex-wrap items-center gap-2 pr-6">
+        <span className="font-mono text-heading-sm text-foreground">Movimento {p.numero}</span>
+        <StatusPill tone={status.tom}>{status.rotulo}</StatusPill>
+        {prioridade && <StatusPill tone={prioridade.tom}>{prioridade.rotulo}</StatusPill>}
+        {p.devolucao && <StatusPill tone="neutral">Devolução</StatusPill>}
+        {p.crossdocking && <StatusPill tone="neutral">Crossdocking</StatusPill>}
+      </span>
+      <span className="w-full truncate text-body text-foreground">
+        {[p.parceiro || "Sem parceiro", nf].filter(Boolean).join(" · ")}
+      </span>
+      <span className="text-body text-muted-foreground tabular-nums">
+        {p.operadorNome ? (
+          <span className={p.atribuidoAoUsuario ? "text-success" : undefined}>
             {p.atribuidoAoUsuario ? "Com você: " : "Com: "}
-            <span className={`font-bold ${p.atribuidoAoUsuario ? "" : "text-[hsl(213,31%,91%)]"}`}>{p.operadorNome}</span>
+            <span className="font-medium">{p.operadorNome}</span>
           </span>
-        </div>
-      ) : (
-        <div className="flex items-center gap-1.5 text-xs text-blue-400 min-w-0">
-          <UserRound size={12} className="shrink-0" />
-          <span>Disponível para assumir</span>
-        </div>
-      )}
-
-      {p.parceiro && (
-        <div className="flex items-center gap-1.5 text-xs text-[hsl(213,31%,55%)] min-w-0">
-          <Building2 size={12} className="shrink-0" />
-          <span className="truncate" title={p.parceiro}>
-            Parceiro: <span className="font-bold text-[hsl(213,31%,91%)]">{p.parceiro}</span>
-          </span>
-        </div>
-      )}
-
-      {p.notas && (
-        <div className="flex items-center gap-1.5 text-xs text-[hsl(213,31%,55%)] min-w-0">
-          <FileText size={12} className="shrink-0" />
-          <span className="truncate">
-            NF: <span className="font-bold text-[hsl(213,31%,91%)]">{p.notas}</span>
-            {p.qtdDocumentos > 1 && <span> (+{p.qtdDocumentos} docs)</span>}
-          </span>
-        </div>
-      )}
-
-      {(p.box || p.placa) && (
-        <div className="flex items-center gap-1.5 text-xs text-[hsl(213,31%,55%)] min-w-0">
-          <Truck size={12} className="shrink-0" />
-          <span className="truncate">
-            Box: <span className="font-bold text-[hsl(213,31%,91%)]">{p.box || "—"}</span>
-            {p.placa && <> · Placa: <span className="font-bold text-[hsl(213,31%,91%)]">{p.placa}</span></>}
-          </span>
-        </div>
-      )}
-
-      <div className="flex items-center gap-1.5 flex-wrap text-xs text-[hsl(213,31%,45%)]">
-        <span>Tipo: <span className="font-medium text-[hsl(213,31%,70%)]">{p.tipoEntrada || "—"}</span></span>
-        {p.devolucao && (
-          <span className="text-[10px] uppercase rounded-full px-2 py-0.5 bg-violet-500/15 text-violet-300 border border-violet-500/30">Devolução</span>
+        ) : (
+          <span className="text-info">Disponível para assumir</span>
         )}
-        {p.crossdocking && (
-          <span className="text-[10px] uppercase rounded-full px-2 py-0.5 bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Crossdocking</span>
-        )}
-      </div>
-
+        {` · ${itens}`}
+        {p.box ? ` · Box ${p.box}` : ""}
+      </span>
       {p.rodape}
     </button>
   );
