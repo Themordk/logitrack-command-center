@@ -43,6 +43,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const variosPickings = sessionStorage.getItem("coletor_armazenagem_varios_pickings") === "S";
   const huCodigo = sessionStorage.getItem("coletor_armazenagem_hu_codigo") || "";
   const destinoTipo = sessionStorage.getItem("coletor_armazenagem_destino_tipo") === "PICKING" ? "PICKING" : "PULMAO";
+  const pulmaoIndicado = destinoTipo === "PULMAO" ? sessionStorage.getItem("coletor_armazenagem_pulmao_indicado") || "" : "";
   const destinoEndId = sessionStorage.getItem("coletor_armazenagem_destino_endereco_id") || "";
   const destinoEndDesc = sessionStorage.getItem("coletor_armazenagem_destino_endereco_desc") || "";
   const qtdSugerida = Number(sessionStorage.getItem("coletor_armazenagem_qtd_sugerida") || qtdRestante || 0);
@@ -612,7 +613,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
             </>
           ) : (
             <span className={`font-mono font-bold leading-tight ${destinoTipo === "PICKING" && destinoEndDesc ? "text-[19px] text-[hsl(280,70%,70%)]" : "text-[14px] text-white"}`}>
-              {destinoTipo === "PICKING" ? (destinoEndDesc || "Bipe o endereço de picking") : "Bipe um endereço de pulmão"}
+              {destinoTipo === "PICKING" ? (destinoEndDesc || "Bipe o endereço de picking") : pulmaoIndicado ? `Pulmão indicado: ${pulmaoIndicado}` : "Bipe um endereço de pulmão"}
             </span>
           )}
           {avisoTipo && (

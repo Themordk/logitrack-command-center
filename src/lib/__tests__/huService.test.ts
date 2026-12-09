@@ -1,3 +1,4 @@
+import { parseError } from "@/lib/errorMapper";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { huService, HuRpcError, acoesHU, pareceCodigoHU, normalizarCodigoHU } from "../huService";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,6 +60,16 @@ describe("armazenagem da HU (H2)", () => {
     expect(rpcMock).toHaveBeenLastCalledWith("rpc_coletor_hu_armazenagem", { p_codigo_hu: "HU-000000012" });
     await huService.armazenar("h1", "e1");
     expect(rpcMock).toHaveBeenLastCalledWith("rpc_coletor_armazenar_hu", { p_hu_id: "h1", p_endereco_destino_id: "e1" });
+  });
+
+  it("confere o endereço lido sem gravar e mostra a recusa pelo errorMapper", async () => {
+    rpcMock.mockResolvedValueOnce({ data: { sucesso: true, codigo: "ENDERECO_ACEITO", endereco: { id: "e1", descricao: "PUL-01", tipo: "PULMAO" }, sugerido: false, mensagem: "ok" }, error: null });
+    const r = await huService.conferirEnderecoArmazenagem("h1", " 1234 ");
+    expect(rpcMock).toHaveBeenLastCalledWith("rpc_coletor_armz_hu_conferir_endereco", { p_hu_id: "h1", p_codigo: "1234" });
+    expect(r.endereco.tipo).toBe("PULMAO");
+    rpcMock.mockResolvedValueOnce({ data: { sucesso: false, codigo: "ENDERECO_OCUPADO", mensagem: "PUL-02 já tem a HU-000000097." }, error: null });
+    const erro = await huService.conferirEnderecoArmazenagem("h1", "99").catch((e: unknown) => e);
+    expect(parseError(erro)).toMatchObject({ errorCode: "ENDERECO_OCUPADO", details: "PUL-02 já tem a HU-000000097." });
   });
 
   it("reconhece código de HU", () => {

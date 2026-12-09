@@ -574,6 +574,31 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Esta HU já foi armazenada.",
     instruction: "Confira a etiqueta da HU.",
   },
+  // Armazenagem da HU (rpc_coletor_armz_hu_conferir_endereco / rpc_coletor_armazenar_hu): a mensagem do banco diz o endereço
+  HU_DESTINO_PULMAO: {
+    title: "Este picking não recebe a HU.",
+    instruction: "Leve a HU para o pulmão sugerido.",
+  },
+  HU_NAO_CABE: {
+    title: "A HU não cabe neste endereço.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão maior.",
+  },
+  ESTRUTURA_INCOMPATIVEL: {
+    title: "Estrutura do endereço não recebe este tipo de HU.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão compatível.",
+  },
+  ENDERECO_NAO_PULMAO: {
+    title: "Endereço não é de pulmão.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
+  },
+  SETOR_NAO_PULMAO: {
+    title: "O setor deste endereço não é de pulmão.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
+  },
+  ENDERECO_INATIVO: {
+    title: "Endereço inativo.",
+    instruction: "Leia o pulmão sugerido ou outro endereço ativo.",
+  },
   HU_OUTRA_EMPRESA: {
     title: "HU de outra empresa.",
     instruction: "Use uma HU da empresa deste recebimento.",
@@ -645,7 +670,7 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   },
   ENDERECO_OUTRO_ARMAZEM: {
     title: "Endereço de outro armazém.",
-    instruction: "Escolha um endereço do armazém desta separação.",
+    instruction: "Leia um endereço do armazém desta operação.",
   },
   ENDERECO_TIPO_NAO_PERMITIDO: {
     title: "Este endereço não pode ser usado para esta separação.",

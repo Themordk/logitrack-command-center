@@ -115,6 +115,7 @@ import { ArmazenagemIniciarPage } from "./pages/coletor/ArmazenagemIniciarPage";
 import { ArmazenagemExecucaoPage } from "./pages/coletor/ArmazenagemExecucaoPage";
 import { ArmazenagemConcluidoPage } from "./pages/coletor/ArmazenagemConcluidoPage";
 import { ArmazenagemHUPage } from "./pages/coletor/ArmazenagemHUPage";
+import { ArmazenagemMovimentoPage } from "./pages/coletor/ArmazenagemMovimentoPage";
 import { ConsultaMenuPage } from "./pages/coletor/ConsultaMenuPage";
 import { ConsultaProdutoPage } from "./pages/coletor/ConsultaProdutoPage";
 import { ConsultaProdutoBuscaPage } from "./pages/coletor/ConsultaProdutoBuscaPage";
@@ -550,7 +551,7 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/armazenagem": return <ArmazenagemDashboardPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/movimentos": return <ArmazenagemMovimentosPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/cancelamentos/itens": return <ArmazenagemItensPage onNavigate={onNavigate} origem="CANCELAMENTO" />;
-    case "/coletor/armazenagem/itens": return <ArmazenagemItensPage onNavigate={onNavigate} />;
+    case "/coletor/armazenagem/itens": return <ArmazenagemMovimentoPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/iniciar": return <ArmazenagemIniciarPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/execucao": return <ArmazenagemExecucaoPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/concluido": return <ArmazenagemConcluidoPage onNavigate={onNavigate} />;

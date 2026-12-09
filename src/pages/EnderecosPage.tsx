@@ -168,6 +168,7 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
     { name: "tipo_estrutura", label: "Tipo Estrutura", type: "enum", enumValues: ["PORTA PALLET", "BLOCADO", "PRATELEIRA", "FLOW RACK", "DRIVE IN", "MEZANINO", "DOCA"] },
     { name: "situacao", label: "Situação", type: "enum", required: true, enumValues: ["LIVRE", "OCUPADO", "BLOQUEADO", "BLOQUEADO_INVENTARIO"] },
     { name: "total_pallet", label: "Total Pallets", type: "number", placeholder: "2", visibleWhen: (form) => form.tipo_endereco === "PULMAO", requiredWhen: (form) => form.tipo_endereco === "PULMAO" },
+    { name: "tamanho_max_hu", label: "Maior HU aceita", type: "enum", enumValues: ["P", "M", "G", "GG", "EG"], visibleWhen: (form) => form.tipo_endereco === "PULMAO" },
     { name: "curva_acesso", label: "Curva de Acesso", type: "enum", enumValues: ["A", "B", "C", "D"] },
     { name: "altura", label: "Altura (cm)", type: "number" },
     { name: "largura", label: "Largura (cm)", type: "number" },

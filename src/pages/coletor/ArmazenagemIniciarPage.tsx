@@ -289,6 +289,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     sessionStorage.setItem("coletor_armazenagem_qtd_sugerida", String(qtdSugerida || 0));
     sessionStorage.setItem("coletor_armazenagem_recomendacao_destino", recom?.destino || "");
     sessionStorage.setItem("coletor_armazenagem_recomendacao_endereco_id", recom?.endereco_id || "");
+    // Pulmão livre indicado pelo banco (só sugestão: o operador pode ler outro pulmão)
+    sessionStorage.setItem("coletor_armazenagem_pulmao_indicado", escolha === "PULMAO" ? (destino?.pulmao.sugerido?.endereco || recom?.pulmao_endereco || "") : "");
     onNavigate("/coletor/armazenagem/execucao");
   };
 
@@ -466,6 +468,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
                 <span>
                   {rec.destino === "SEM_PICKING" && !pulmaoHabilitado ? "Bipe um endereço de picking para cadastrá-lo" : rec.motivo}
                   {rec.destino === "DIVIDIR" && ` Picking recebe ${rec.quantidade_picking}; ${rec.quantidade_pulmao} vão para o pulmão.`}
+                  {rec.quantidade_pulmao > 0 && rec.pulmao_endereco && <> Pulmão indicado: <span className="font-mono">{rec.pulmao_endereco}</span>.</>}
                 </span>
               </div>
             ) : null}

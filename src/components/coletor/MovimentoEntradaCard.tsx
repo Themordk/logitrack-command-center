@@ -40,6 +40,8 @@ interface Props {
   atribuidoAoUsuario: boolean;
   selecionado: boolean;
   onClick: () => void;
+  /** Troca o texto "N itens" pelo resumo da etapa (ex.: armazenagem "2 HUs · 1 item solto"). */
+  resumo?: string | null;
   /** Linha extra no fim do card (ex.: armazenagem em paralelo, barra de progresso). */
   rodape?: ReactNode;
 }
@@ -51,9 +53,11 @@ export function MovimentoEntradaCard(p: Props) {
   const prioridade = seloPrioridade(p.prioridade);
   const pendentes = Number(p.itensPendentes || 0);
   const total = Number(p.itensTotal || 0);
-  const itens = pendentes > 0 && pendentes < total
-    ? `${n(pendentes)} de ${n(total)} itens pendentes`
-    : `${n(total)} ${total === 1 ? "item" : "itens"}`;
+  const itens = p.resumo
+    ? p.resumo
+    : pendentes > 0 && pendentes < total
+      ? `${n(pendentes)} de ${n(total)} itens pendentes`
+      : `${n(total)} ${total === 1 ? "item" : "itens"}`;
   const outrasNotas = p.qtdDocumentos > 1 ? ` (+${p.qtdDocumentos - 1})` : "";
 
   return (

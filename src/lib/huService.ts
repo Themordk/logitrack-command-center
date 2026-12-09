@@ -31,11 +31,61 @@ export interface ItemHUArmazenagem {
   liberado: boolean;
 }
 
+/** Pulmão indicado pelo banco (_fn_armz_sugerir_pulmao); o motivo já vem escrito. */
+export interface PulmaoSugerido {
+  endereco_id: string;
+  endereco: string;
+  codigo_endereco: number | null;
+  motivo: string;
+  falta_medida: boolean;
+}
+
+export interface DestinoHUArmazenagem {
+  sugerido: PulmaoSugerido | null;
+  alternativas: PulmaoSugerido[];
+  /** Até quando o 1º sugerido fica reservado para este operador. */
+  reservado_ate: string | null;
+  sem_pulmao: boolean;
+  falta_medida: boolean;
+  peso_estimado: boolean;
+  peso: number | null;
+}
+
 export interface ResumoHUArmazenagem {
-  hu: { hu_id: string; codigo_hu: string; tipo_hu: string | null; tamanho: string | null; status: StatusHU; endereco: string | null };
+  hu: {
+    hu_id: string; codigo_hu: string; tipo_hu: string | null; tamanho: string | null; status: StatusHU; endereco: string | null;
+    altura?: number | null; produtos?: number; unidades?: number;
+  };
   itens: ItemHUArmazenagem[];
   pode_armazenar: boolean;
+  /** Só vem quando a HU pode ser armazenada. */
+  destino?: DestinoHUArmazenagem | null;
   motivo: string | null;
+}
+
+/** Resposta de rpc_coletor_armz_hu_conferir_endereco (endereço aceito; recusa vem como erro com código). */
+export interface EnderecoConferidoHU {
+  endereco: { id: string; descricao: string; tipo: "PULMAO" | "PICKING" };
+  sugerido: boolean;
+  falta_medida?: boolean;
+  /** Picking: o que vai para o endereço e o que fica solto. */
+  picking?: {
+    para_picking: number;
+    fica_solto: number;
+    resultado: "DESCARTADA" | "DESMONTADA";
+    itens: { sku: string; quantidade: number; para_picking: number }[];
+  };
+  mensagem: string;
+}
+
+export interface ResultadoArmazenarHU {
+  status: StatusHU;
+  endereco: string;
+  itens: number;
+  destino_trocado: boolean;
+  sugerido: string | null;
+  fica_solto: number;
+  mensagem: string;
 }
 
 /**
@@ -147,9 +197,12 @@ export interface ConsultaHUColetor {
 }
 
 export class HuRpcError extends Error {
+  /** A mensagem do banco (endereço, HU) vira o detalhe do erro no errorMapper. */
+  mensagem: string;
   constructor(public codigo: string, message: string) {
     super(message);
     this.name = "HuRpcError";
+    this.mensagem = message;
   }
 }
 
@@ -224,9 +277,15 @@ export const huService = {
       p_hu_origem_id: huOrigemId, p_codigo_destino: normalizarCodigoHU(codigoDestino), p_observacao: motivo.trim(),
     });
   },
-  /** H2: armazena a HU inteira num endereço (picking desmonta a HU; regra no banco). */
+  /** Confere o endereço lido para a HU sem gravar (pulmão: posição, estrutura e tamanho; picking: o que cabe). */
+  conferirEnderecoArmazenagem(huId: string, codigoEndereco: string) {
+    return chamar<Retorno & EnderecoConferidoHU>("rpc_coletor_armz_hu_conferir_endereco", {
+      p_hu_id: huId, p_codigo: String(codigoEndereco ?? "").trim(),
+    });
+  },
+  /** Armazena a HU: pulmão inteira; picking leva só o que é do picking (tudo = HU descartada, parte = desmontada). */
   armazenar(huId: string, enderecoId: string) {
-    return chamar<Retorno & { status: StatusHU; endereco: string; itens: number }>("rpc_coletor_armazenar_hu", {
+    return chamar<Retorno & ResultadoArmazenarHU>("rpc_coletor_armazenar_hu", {
       p_hu_id: huId, p_endereco_destino_id: enderecoId,
     });
   },
