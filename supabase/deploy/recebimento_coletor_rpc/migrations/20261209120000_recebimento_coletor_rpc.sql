@@ -176,7 +176,11 @@ BEGIN
     'dados', jsonb_build_object('esperados', v_esperados, 'contados', p_volumes));
 END $function$;
 
--- 3. Resumo da conferência: itens conferidos, grupos por HU (Sem HU no fim) e totais
+-- 3. Resumo da conferência: itens conferidos, grupos por HU (Sem HU no fim) e totais.
+--    Conferência cega: o coletor nunca recebe quantidade esperada nem quais itens divergiram. Só o número de
+--    produtos divergentes (status_item_movimento DIVERGENTE, o mesmo da tela Movimento de Entrada, inclusive os
+--    que ninguém leu), que a tela final mostra depois de finalizar. Por isso o status da tarefa vai só como
+--    tarefa_concluida (DIVERGENTE não sai daqui).
 CREATE OR REPLACE FUNCTION public.rpc_coletor_recebimento_resumo(p_movimento_entrada_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -197,10 +201,9 @@ BEGIN
   END IF;
 
   WITH ex AS (
-    SELECT te.id AS tarefa_execucao_id, t.id AS tarefa_id, t.status::text AS tarefa_status, p.id AS produto_id,
+    SELECT te.id AS tarefa_execucao_id, t.id AS tarefa_id, t.status::text = 'CONCLUIDA' AS tarefa_concluida, p.id AS produto_id,
            p.sku, p.descricao, u.nome AS operador, h.codigo_hu, coalesce(te.quantidade_executada, 0) AS quantidade,
-           te.concluido_em, nullif(te.lote, '') AS lote, te.status::text AS status,
-           t.status::text = 'DIVERGENTE' AS divergente
+           te.concluido_em, nullif(te.lote, '') AS lote, te.status::text AS status
       FROM public.tarefa t
       JOIN public.tipo_tarefa tt ON tt.id = t.tipo_tarefa_id AND tt.descricao = 'CONFERENCIA_ENTRADA'
       JOIN public.tarefa_execucao te ON te.tarefa_id = t.id AND te.status <> 'CANCELADA'
@@ -213,29 +216,35 @@ BEGIN
     SELECT e.codigo_hu, e.produto_id, e.sku, e.descricao, sum(e.quantidade) AS quantidade,
            coalesce(jsonb_agg(DISTINCT e.lote) FILTER (WHERE e.lote IS NOT NULL), '[]'::jsonb) AS lotes,
            coalesce(jsonb_agg(DISTINCT e.operador) FILTER (WHERE e.operador IS NOT NULL), '[]'::jsonb) AS operadores,
-           bool_or(e.divergente) AS divergente, min(e.concluido_em) AS primeiro
+           min(e.concluido_em) AS primeiro
       FROM ex e
      GROUP BY e.codigo_hu, e.produto_id, e.sku, e.descricao
   ), grupos AS (
     SELECT x.codigo_hu, min(x.primeiro) AS primeiro,
            jsonb_agg(jsonb_build_object('produto_id', x.produto_id, 'sku', x.sku, 'descricao', x.descricao,
-                                        'quantidade', x.quantidade, 'lotes', x.lotes, 'operadores', x.operadores,
-                                        'divergente', x.divergente) ORDER BY x.primeiro NULLS LAST, x.sku) AS produtos
+                                        'quantidade', x.quantidade, 'lotes', x.lotes, 'operadores', x.operadores)
+                                        ORDER BY x.primeiro NULLS LAST, x.sku) AS produtos
       FROM por_produto x
      GROUP BY x.codigo_hu
+  )
+  , div AS (
+    SELECT DISTINCT mei.produto_id
+      FROM public.movimento_entrada_item mei
+     WHERE mei.movimento_entrada_id = v_mov.id AND mei.tenant_id = v_tenant
+       AND mei.status_item_movimento::text = 'DIVERGENTE'
   )
   SELECT jsonb_build_object(
     'movimento_id', v_mov.id, 'numero', v_mov.numero_movimento,
     'itens', (SELECT coalesce(jsonb_agg(jsonb_build_object(
-                'tarefa_execucao_id', tarefa_execucao_id, 'tarefa_id', tarefa_id, 'tarefa_status', tarefa_status,
+                'tarefa_execucao_id', tarefa_execucao_id, 'tarefa_id', tarefa_id, 'tarefa_concluida', tarefa_concluida,
                 'produto_id', produto_id, 'sku', sku, 'descricao', descricao, 'operador', operador, 'codigo_hu', codigo_hu,
-                'quantidade_executada', quantidade, 'concluido_em', concluido_em, 'lote', lote, 'status', status,
-                'divergente', divergente) ORDER BY concluido_em DESC NULLS FIRST, sku), '[]'::jsonb) FROM ex),
+                'quantidade_executada', quantidade, 'concluido_em', concluido_em, 'lote', lote, 'status', status)
+                ORDER BY concluido_em DESC NULLS FIRST, sku), '[]'::jsonb) FROM ex),
     'grupos', (SELECT coalesce(jsonb_agg(jsonb_build_object('codigo_hu', g.codigo_hu, 'produtos', g.produtos)
                                 ORDER BY (g.codigo_hu IS NULL), g.primeiro NULLS LAST, g.codigo_hu), '[]'::jsonb) FROM grupos g),
     'totais', (SELECT jsonb_build_object('produtos', count(DISTINCT produto_id), 'unidades', coalesce(sum(quantidade), 0),
                                          'hus', count(DISTINCT codigo_hu),
-                                         'divergentes', count(DISTINCT produto_id) FILTER (WHERE divergente)) FROM ex))
+                                         'divergentes', (SELECT count(*) FROM div)) FROM ex))
     INTO v_dados;
 
   RETURN jsonb_build_object('sucesso', true, 'codigo', 'OK', 'dados', v_dados);

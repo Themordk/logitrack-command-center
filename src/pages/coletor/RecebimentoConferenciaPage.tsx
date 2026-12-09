@@ -29,7 +29,6 @@ interface ItemResumo {
   quantidade_executada: number;
   concluido_em: string | null;
   lote: string;
-  divergente?: boolean;
   /** Produto, para abrir a consulta sem buscar pelo SKU. */
   produto_id?: string;
 }
@@ -77,7 +76,6 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
             quantidade_executada: Number(t.conferido || 0),
             concluido_em: null,
             lote: "",
-            divergente: false,
           }));
         setItens(resumo);
       } catch {
@@ -101,7 +99,6 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         quantidade_executada: p.quantidade,
         concluido_em: null,
         lote: p.lotes.join(", "),
-        divergente: p.divergente,
         produto_id: p.produto_id,
       }))));
       setTotaisServidor(resumo.totais);
@@ -123,15 +120,28 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
     onNavigate("/coletor/consulta/produto/detalhe");
   };
 
-  /** Vai para a tela final levando o que foi conferido e o que o banco respondeu. */
-  const irParaFim = (p: { divergente: boolean; armazenagemAutomatica: boolean; offline: boolean }) => {
+  /**
+   * Vai para a tela final levando o que foi conferido e o que o banco respondeu.
+   * Com divergência, relê o resumo depois de finalizar para saber quantos produtos ficaram diferentes da NF
+   * (inclusive os que ninguém leu): só o número, a conferência é cega.
+   */
+  const irParaFim = async (p: { divergente: boolean; armazenagemAutomatica: boolean; offline: boolean }) => {
+    let divergentes = 0;
+    if (p.divergente) {
+      try {
+        divergentes = (await buscarResumoConferencia(movimentoId)).totais.divergentes;
+      } catch {
+        // sem o resumo novo, a tela final mostra o aviso sem o número
+      }
+    }
     gravarResultadoFinalizacao({
       movimentoId,
       numero: contexto?.numero ?? null,
       produtos: totais.produtos,
       unidades: totais.unidades,
       hus: totais.hus,
-      divergentes: p.divergente ? Math.max(totais.divergentes, 1) : totais.divergentes,
+      divergentes,
+      divergencia: p.divergente,
       armazenagemAutomatica: p.armazenagemAutomatica,
       offline: p.offline,
     });
@@ -151,7 +161,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
 
       if (offlineResult.offline) {
         toast.info("Ação salva. Será enviada quando a conexão voltar.");
-        irParaFim({ divergente: false, armazenagemAutomatica: false, offline: true });
+        await irParaFim({ divergente: false, armazenagemAutomatica: false, offline: true });
         return;
       }
 
@@ -160,7 +170,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         result.showError(rpcResult, { context: "recebimento-finalizar" });
         return;
       }
-      irParaFim({
+      await irParaFim({
         divergente: rpcResult.codigo === "CONFERENCIA_FINALIZADA_COM_DIVERGENCIA",
         armazenagemAutomatica: rpcResult.codigo === "CONFERENCIA_FINALIZADA_ARMAZENAGEM_AUTOMATICA",
         offline: false,
@@ -251,7 +261,6 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
                       ) : (
                         <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
                       )}
-                      {item.divergente && <StatusPill tone="danger">Divergente</StatusPill>}
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">
                         {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.

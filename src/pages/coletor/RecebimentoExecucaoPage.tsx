@@ -49,7 +49,8 @@ interface ProdutoInfo {
 interface ConferenciaItem {
   tarefa_execucao_id: string;
   tarefa_id: string;
-  tarefa_status: string;
+  /** Tarefa já concluída: a leitura não pode ser cancelada. */
+  tarefa_concluida: boolean;
   sku: string;
   descricao: string;
   operador: string;
@@ -58,8 +59,6 @@ interface ConferenciaItem {
   concluido_em: string | null;
   lote: string;
   status: string;
-  /** Tarefa marcada DIVERGENTE no banco (rpc_coletor_recebimento_resumo). */
-  divergente: boolean;
 }
 
 interface TarefaPlanejada {
@@ -196,7 +195,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       const mapped: ConferenciaItem[] = resumo.itens.map((e) => ({
         tarefa_execucao_id: e.tarefa_execucao_id,
         tarefa_id: e.tarefa_id,
-        tarefa_status: e.tarefa_status,
+        tarefa_concluida: e.tarefa_concluida,
         sku: e.sku || "",
         descricao: e.descricao || "",
         operador: e.operador || "",
@@ -205,7 +204,6 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         concluido_em: e.concluido_em,
         lote: e.lote || "",
         status: e.status,
-        divergente: e.divergente,
       }));
 
       setItems(mapped);
@@ -480,7 +478,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
           {
             tarefa_execucao_id: `offline-${Date.now()}`,
             tarefa_id: produtoConfirmado.tarefa_id,
-            tarefa_status: "EM_ANDAMENTO",
+            tarefa_concluida: false,
             sku: produtoConfirmado.sku,
             descricao: produtoConfirmado.descricao,
             operador: "",
@@ -489,7 +487,6 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
             concluido_em: new Date().toISOString(),
             lote: lote || "",
             status: "PENDENTE",
-            divergente: false,
           },
           ...prev,
         ]);
@@ -515,7 +512,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
   };
 
   const handleDeleteExecucao = (item: ConferenciaItem) => {
-    if (item.tarefa_status === "CONCLUIDA") {
+    if (item.tarefa_concluida) {
       result.showWarning("Não é possível remover", {
         details: "A conferência deste item já foi concluída.",
       });
@@ -714,7 +711,6 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
-                      {item.divergente && <StatusPill tone="danger">Divergente</StatusPill>}
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">
                         {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.

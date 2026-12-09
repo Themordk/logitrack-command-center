@@ -3,7 +3,7 @@ import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusPill } from "@/components/ds";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
-import { lerResultadoFinalizacao, textoTotais } from "@/modules/recebimento/recebimentoColetor";
+import { lerResultadoFinalizacao, textoDivergencia, textoTotais } from "@/modules/recebimento/recebimentoColetor";
 
 interface Props { onNavigate: (path: string) => void; }
 
@@ -41,13 +41,11 @@ export function RecebimentoConcluidoPage({ onNavigate }: Props) {
           )}
         </section>
 
-        {!!r?.divergentes && (
-          <section className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4">
-            <span className="self-start"><StatusPill tone="warning">Com divergência</StatusPill></span>
-            <p className="text-body text-foreground">
-              {r.divergentes === 1 ? "1 produto ficou diferente da NF." : `${r.divergentes.toLocaleString("pt-BR")} produtos ficaram diferentes da NF.`}{" "}
-              O supervisor revisa no Movimento de Entrada.
-            </p>
+        {/* Conferência cega: só que houve divergência e quantos produtos, nunca quais nem as quantidades */}
+        {r && !r.offline && (r.divergencia || r.divergentes > 0) && (
+          <section className="flex flex-col gap-2 rounded-lg border border-danger/40 bg-danger/10 p-4">
+            <span className="self-start"><StatusPill tone="danger">Com divergência</StatusPill></span>
+            <p className="text-body text-foreground">{textoDivergencia(r.divergentes)} O supervisor revisa no Movimento de Entrada.</p>
           </section>
         )}
 

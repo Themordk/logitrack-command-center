@@ -49,10 +49,10 @@ describe("recebimentoService", () => {
       sucesso: true, codigo: "OK",
       dados: {
         numero: 374,
-        itens: [{ tarefa_execucao_id: "e1", quantidade_executada: "5", divergente: true }],
+        itens: [{ tarefa_execucao_id: "e1", quantidade_executada: "5", tarefa_concluida: false }],
         grupos: [
-          { codigo_hu: "HU-1", produtos: [{ produto_id: "p1", sku: "A1", descricao: "A", quantidade: "5", lotes: [], operadores: ["Ana"], divergente: true }] },
-          { codigo_hu: null, produtos: [{ produto_id: "p2", sku: "B2", descricao: "B", quantidade: "2", lotes: ["L1"], operadores: [], divergente: false }] },
+          { codigo_hu: "HU-1", produtos: [{ produto_id: "p1", sku: "A1", descricao: "A", quantidade: "5", lotes: [], operadores: ["Ana"] }] },
+          { codigo_hu: null, produtos: [{ produto_id: "p2", sku: "B2", descricao: "B", quantidade: "2", lotes: ["L1"], operadores: [] }] },
         ],
         totais: { produtos: 2, unidades: "7", hus: 1, divergentes: 1 },
       },

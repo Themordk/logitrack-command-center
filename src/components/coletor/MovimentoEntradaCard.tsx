@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Card de movimento de entrada no coletor (recebimento e armazenagem), no padrão do card de onda
- * da separação e do design de 09/12/2026: três linhas de informação — número em mono com status
- * (e prioridade, devolução e crossdocking quando houver); parceiro e NF; quem está com o movimento,
- * itens pendentes e box. Status pelas cores por etapa (seloStatusMovimento, o mesmo da web).
+ * da separação e do design de 09/12/2026: número em mono com status (e prioridade, devolução e
+ * crossdocking quando houver); parceiro; NF em linha própria, em mono e sem cortar (pedido do dono em
+ * 09/12/2026, para ler a nota inteira); quem está com o movimento, itens pendentes e box. Status pelas cores por etapa (seloStatusMovimento, o mesmo da web).
  */
 
 /** Prioridade só aparece fora do normal: Urgente/Alta = danger, Média = warning. */
@@ -54,7 +54,7 @@ export function MovimentoEntradaCard(p: Props) {
   const itens = pendentes > 0 && pendentes < total
     ? `${n(pendentes)} de ${n(total)} itens pendentes`
     : `${n(total)} ${total === 1 ? "item" : "itens"}`;
-  const nf = p.notas ? `NF ${p.notas}${p.qtdDocumentos > 1 ? ` (+${p.qtdDocumentos - 1})` : ""}` : null;
+  const outrasNotas = p.qtdDocumentos > 1 ? ` (+${p.qtdDocumentos - 1})` : "";
 
   return (
     <button
@@ -78,9 +78,13 @@ export function MovimentoEntradaCard(p: Props) {
         {p.devolucao && <StatusPill tone="neutral">Devolução</StatusPill>}
         {p.crossdocking && <StatusPill tone="neutral">Crossdocking</StatusPill>}
       </span>
-      <span className="w-full truncate text-body text-foreground">
-        {[p.parceiro || "Sem parceiro", nf].filter(Boolean).join(" · ")}
-      </span>
+      <span className="w-full truncate text-body text-foreground">{p.parceiro || "Sem parceiro"}</span>
+      {p.notas && (
+        <span className="w-full break-words text-body text-foreground">
+          NF <span className="font-mono font-medium">{p.notas}</span>
+          {outrasNotas && <span className="text-muted-foreground">{outrasNotas}</span>}
+        </span>
+      )}
       <span className="text-body text-muted-foreground tabular-nums">
         {p.operadorNome ? (
           <span className={p.atribuidoAoUsuario ? "text-success" : undefined}>

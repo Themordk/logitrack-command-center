@@ -41,7 +41,7 @@ describe("MovimentoEntradaCard", () => {
   beforeEach(() => { el = document.createElement("div"); document.body.appendChild(el); root = createRoot(el); });
   afterEach(() => { act(() => root.unmount()); el.remove(); });
 
-  it("cabe em três linhas com status pela cor da etapa e quem está com o movimento", () => {
+  it("mostra status pela cor da etapa, NF em linha própria e quem está com o movimento", () => {
     act(() => root.render(
       <MovimentoEntradaCard numero={153} status="LIBERADO" prioridade="URGENTE" tipoEntrada="COMPRA" parceiro="Auto Peças Ceará"
         notas="171802" qtdDocumentos={2} box={null} itensPendentes={24} itensTotal={24} operadorNome={null}
@@ -51,7 +51,11 @@ describe("MovimentoEntradaCard", () => {
     expect(t).toContain("Movimento 153");
     expect(t).toContain("Liberado");
     expect(t).toContain("Urgente");
-    expect(t).toContain("Auto Peças Ceará · NF 171802 (+1)");
+    expect(t).toContain("Auto Peças Ceará");
+    expect(t).not.toContain("Auto Peças Ceará · NF");
+    const linhaNF = Array.from(el.querySelectorAll("span")).find((s) => s.textContent === "NF 171802 (+1)");
+    expect(linhaNF).toBeTruthy();
+    expect(linhaNF?.querySelector(".font-mono")?.textContent).toBe("171802");
     expect(t).toContain("Disponível para assumir · 24 itens");
     expect(t).not.toMatch(/LIBERADO|URGENTE/);
   });

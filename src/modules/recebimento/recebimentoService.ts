@@ -106,7 +106,8 @@ export async function confirmarVolumes(movimentoId: string, volumes: number, idO
 export interface ItemConferido {
   tarefa_execucao_id: string;
   tarefa_id: string;
-  tarefa_status: string;
+  /** Tarefa já concluída (não aceita cancelar a leitura). DIVERGENTE não chega ao coletor: conferência cega. */
+  tarefa_concluida: boolean;
   produto_id: string;
   sku: string;
   descricao: string;
@@ -116,7 +117,6 @@ export interface ItemConferido {
   concluido_em: string | null;
   lote: string | null;
   status: string;
-  divergente: boolean;
 }
 
 export interface ProdutoResumo {
@@ -126,7 +126,6 @@ export interface ProdutoResumo {
   quantidade: number;
   lotes: string[];
   operadores: string[];
-  divergente: boolean;
 }
 
 export interface GrupoResumo {
@@ -138,10 +137,11 @@ export interface ResumoConferencia {
   numero: number;
   itens: ItemConferido[];
   grupos: GrupoResumo[];
+  /** divergentes = quantos produtos do movimento ficaram diferentes da NF (só o número: conferência cega). */
   totais: { produtos: number; unidades: number; hus: number; divergentes: number };
 }
 
-/** Itens conferidos, grupos por HU (Sem HU por último) e totais do movimento. */
+/** Itens conferidos, grupos por HU (Sem HU por último) e totais. Nunca traz esperado nem quais itens divergiram. */
 export async function buscarResumoConferencia(movimentoId: string): Promise<ResumoConferencia> {
   const r = await chamar<ResumoConferencia>(
     "rpc_coletor_recebimento_resumo",

@@ -24,5 +24,9 @@ Troca as gravações e leituras diretas das telas do recebimento por três RPCs.
 - 09/12/2026: migration aplicada no QA (pwynobnbftqcqygjtrdk).
 - 09/12/2026: bateria `qa.fn_teste_recebimento_coletor()` no QA: 11 casos ok, 0 falhas (role authenticated com request.jwt.claims,
   conferente Izaias e segundo operador do tenant corelogitrack, movimentos 331 e 329). Conferido depois: nada ficou gravado.
+- 09/12/2026: resumo ajustado no QA em dois passos (migrations recebimento_coletor_resumo_divergentes e
+  recebimento_coletor_resumo_cego; o arquivo da migration já tem a versão final). totais.divergentes passa a contar os
+  itens DIVERGENTE do movimento, inclusive os não lidos (movimento 331: 2), e a resposta não traz esperado, SKU
+  divergente nem status DIVERGENTE (conferência cega). Bateria rodada de novo: 0 falhas.
 
 Não aplicar em produção sem "pode aplicar em produção" do dono.

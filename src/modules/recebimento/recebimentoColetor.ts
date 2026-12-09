@@ -45,7 +45,10 @@ export interface ResultadoFinalizacao {
   produtos: number;
   unidades: number;
   hus: number;
+  /** Quantos produtos ficaram diferentes da NF. Só o número: a conferência é cega. */
   divergentes: number;
+  /** O banco finalizou com divergência (vale mesmo sem o número). */
+  divergencia?: boolean;
   armazenagemAutomatica: boolean;
   offline: boolean;
 }
@@ -62,6 +65,12 @@ export function lerResultadoFinalizacao(): ResultadoFinalizacao | null {
   } catch {
     return null;
   }
+}
+
+/** "1 produto ficou diferente da NF." / "2 produtos ficaram diferentes da NF." / sem número quando não se sabe quantos */
+export function textoDivergencia(qtd: number): string {
+  if (!qtd) return "Há produtos diferentes da NF.";
+  return qtd === 1 ? "1 produto ficou diferente da NF." : `${n(qtd)} produtos ficaram diferentes da NF.`;
 }
 
 /** "3 produtos · 100 un. · 1 HU" */
