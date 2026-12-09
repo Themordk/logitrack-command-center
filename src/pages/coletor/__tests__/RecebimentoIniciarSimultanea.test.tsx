@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   updateChain: { eq: vi.fn(), is: vi.fn() },
   update: vi.fn(),
   rpc: vi.fn(),
+  showParsedError: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -23,7 +24,7 @@ vi.mock("@/hooks/useOfflineCache", () => ({
 vi.mock("@/contexts/OcorrenciaColetorContext", () => ({ useOcorrenciaColetorContext: () => ({ setFabVisivel: vi.fn(), setContexto: vi.fn() }) }));
 vi.mock("@/components/coletor/ColetorLayout", () => ({ ColetorLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/coletor/FiltroRecebimentoSheet", () => ({ FiltroRecebimentoSheet: () => null }));
-vi.mock("@/hooks/useResultDialog", () => ({ useResultDialog: () => ({ showWarning: vi.fn(), showParsedError: vi.fn(), dialogProps: {} }) }));
+vi.mock("@/hooks/useResultDialog", () => ({ useResultDialog: () => ({ showWarning: vi.fn(), showParsedError: mocks.showParsedError, dialogProps: {} }) }));
 vi.mock("@/components/feedback/ResultDialog", () => ({ ResultDialog: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -36,6 +37,15 @@ const mov = (over: Record<string, unknown>) => ({
   total_volume: 1, total_volume_conferido: null, qtd_itens: 10, qtd_itens_pendentes: 4,
   conferencia_iniciada_em: null, conferente_nome: null, iniciado_pelo_usuario: false, created_at: null,
   ...over,
+});
+
+const inicio = (precisaVolume: boolean) => ({
+  sucesso: true, codigo: "CONFERENCIA_INICIADA", mensagem: "Conferência iniciada: 1 tarefa(s) com você.",
+  dados: {
+    movimento_id: "m1", numero: 374, armazem_id: "arm1", documentos: ["doc1"],
+    tarefas: [{ id: "t1", ordem_tarefa: 1, sku: "A1", descricao: "Produto", fator_caixa: 1, quantidade_requerida: 5, conferido: 0, status: "PENDENTE" }],
+    precisa_confirmar_volume: precisaVolume,
+  },
 });
 
 let raiz: Root | undefined;
@@ -57,7 +67,10 @@ describe("Selecionar Movimento com armazenagem em paralelo", () => {
     mocks.updateChain.eq.mockReset().mockReturnValue(mocks.updateChain);
     mocks.updateChain.is.mockReset().mockResolvedValue({ error: null });
     mocks.update.mockReset().mockReturnValue(mocks.updateChain);
-    mocks.rpc.mockReset().mockResolvedValue({ data: [], error: null });
+    mocks.showParsedError.mockReset();
+    mocks.rpc.mockReset().mockImplementation((fn: string) => Promise.resolve(fn === "rpc_coletor_recebimento_iniciar"
+      ? { data: inicio(false), error: null }
+      : { data: [], error: null }));
   });
   afterEach(() => { act(() => raiz?.unmount()); container?.remove(); });
 
@@ -73,16 +86,35 @@ describe("Selecionar Movimento com armazenagem em paralelo", () => {
     expect(container.textContent?.match(/Armazenagem em andamento/g)).toHaveLength(2);
   });
 
-  it("segundo conferente não sobrescreve quem iniciou a conferência", async () => {
+  it("inicia pela RPC do banco, sem gravar direto no movimento", async () => {
     mocks.movimentos = [mov({ status: "ARMAZENAGEM_PARCIAL", conferencia_iniciada_em: "2026-10-23T13:00:00Z" })];
     await montar();
     await act(async () => { botao(/Movimento 374/)?.click(); });
     await act(async () => { botao(/iniciar conferência/i)?.click(); });
 
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ conferencia_iniciada_por: "u2" }));
-    expect(mocks.updateChain.eq).toHaveBeenCalledWith("id", "m1");
-    expect(mocks.updateChain.is).toHaveBeenCalledWith("conferencia_iniciada_em", null);
-    expect(mocks.rpc).toHaveBeenCalledWith("entrada_conferencia_buscar_tarefas", expect.objectContaining({ p_movimento_entrada_id: "m1" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_coletor_recebimento_iniciar", { p_movimento_entrada_id: "m1" });
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.navegar).toHaveBeenCalledWith("/coletor/recebimento/execucao");
+    expect(JSON.parse(sessionStorage.getItem("coletor_recebimento_tarefas") || "[]")).toHaveLength(1);
+    const ctx = JSON.parse(sessionStorage.getItem("coletor_movimento_contexto") || "{}");
+    expect(ctx).toMatchObject({ id: "m1", numero: 374, armazemId: "arm1", documentos: ["doc1"] });
+  });
+
+  it("vai para os volumes quando o banco pede e mostra o erro do banco sem navegar", async () => {
+    mocks.movimentos = [mov({ status: "LIBERADO", confirma_volume: true })];
+    mocks.rpc.mockImplementation(() => Promise.resolve({ data: inicio(true), error: null }));
+    await montar();
+    await act(async () => { botao(/Movimento 374/)?.click(); });
+    await act(async () => { botao(/iniciar conferência/i)?.click(); });
+    expect(mocks.navegar).toHaveBeenCalledWith("/coletor/recebimento/volumes");
+
+    mocks.navegar.mockReset();
+    mocks.rpc.mockImplementation(() => Promise.resolve({ data: {
+      sucesso: false, codigo: "MOVIMENTO_AGUARDANDO_LIBERACAO",
+      mensagem: "O movimento 374 está com erro no transporte. Um supervisor precisa liberar para continuar.",
+    }, error: null }));
+    await act(async () => { botao(/iniciar conferência/i)?.click(); });
+    expect(mocks.navegar).not.toHaveBeenCalled();
+    expect(mocks.showParsedError).toHaveBeenCalledWith(expect.objectContaining({ errorCode: "MOVIMENTO_AGUARDANDO_LIBERACAO" }));
   });
 });

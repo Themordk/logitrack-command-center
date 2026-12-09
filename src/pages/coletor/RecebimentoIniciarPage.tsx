@@ -16,6 +16,7 @@ import { useResultDialog } from "@/hooks/useResultDialog";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
 import { MovimentoEntradaCard } from "@/components/coletor/MovimentoEntradaCard";
 import { gravarContextoMovimento } from "@/modules/recebimento/recebimentoColetor";
+import { iniciarConferencia } from "@/modules/recebimento/recebimentoService";
 import { armazenagemEmParalelo } from "@/lib/recebimentoStatus";
 import { useOffline } from "@/contexts/OfflineContext";
 import { buscarAtribuicoesEntrada, type AtribuicaoEntrada } from "@/lib/entradaAtribuicoes";
@@ -130,62 +131,33 @@ export function RecebimentoIniciarPage({ onNavigate }: Props) {
   });
 
   const handleConfirmStart = async () => {
-    if (!selectedId || !tenantId || !usuarioId) return;
-    const empresaId = localStorage.getItem("core_empresa_id");
-    if (!empresaId) {
-      result.showWarning("Empresa não identificada.");
-      return;
-    }
+    if (!selectedId) return;
     setConfirming(true);
     try {
-      // Marca início da conferência no movimento — só na primeira vez.
-      // Um segundo conferente (ou a recontagem com armazenagem em paralelo)
-      // não sobrescreve quem iniciou nem quando.
-      const { error: updErr } = await (supabase as any)
-        .from("movimento_entrada")
-        .update({
-          conferencia_iniciada_em: new Date().toISOString(),
-          conferencia_iniciada_por: usuarioId,
-        })
-        .eq("id", selectedId)
-        .is("conferencia_iniciada_em", null);
-
-      if (updErr) throw updErr;
-
-      // Atribui as tarefas ao usuário e busca a lista planejada
-      const { data: tarefasData, error: rpcErr } = await (supabase as any).rpc(
-        "entrada_conferencia_buscar_tarefas",
-        {
-          p_tenant_id: tenantId,
-          p_empresa_id: empresaId,
-          p_usuario_id: usuarioId,
-          p_movimento_entrada_id: selectedId,
-        }
-      );
-      if (rpcErr) throw rpcErr;
-
-      const tarefas = Array.isArray(tarefasData)
-        ? tarefasData
-        : typeof tarefasData === "string"
-        ? JSON.parse(tarefasData)
-        : [];
+      // O banco marca o início (só na 1ª vez), atribui as tarefas e diz se faltam os volumes
+      const inicio = await iniciarConferencia(selectedId);
 
       sessionStorage.setItem("coletor_movimento_id", selectedId);
       // Contexto mostrado nas telas seguintes (volumes, resumo e tela final)
       const mov = movimentos.find((m) => m.id === selectedId);
-      if (mov) gravarContextoMovimento({ id: selectedId, numero: mov.numero_movimento, parceiro: mov.parceiro ?? null, notas: mov.notas ?? null });
-      sessionStorage.setItem("coletor_recebimento_tarefas", JSON.stringify(tarefas));
+      gravarContextoMovimento({
+        id: selectedId,
+        numero: mov?.numero_movimento ?? inicio.numero,
+        parceiro: mov?.parceiro ?? null,
+        notas: mov?.notas ?? null,
+        armazemId: inicio.armazemId,
+        documentos: inicio.documentos,
+      });
+      sessionStorage.setItem("coletor_recebimento_tarefas", JSON.stringify(inicio.tarefas));
 
-      const selectedMov = movimentos.find((m) => m.id === selectedId);
-      const needsVolumeCheck = selectedMov?.confirma_volume === true && !selectedMov?.total_volume_conferido;
-      if (needsVolumeCheck) {
-        toast.success("Conferência iniciada! Confirme os volumes.");
+      if (inicio.precisaConfirmarVolume) {
+        toast.success("Conferência iniciada. Confirme os volumes.");
         onNavigate("/coletor/recebimento/volumes");
       } else {
-        toast.success(`Conferência iniciada! ${tarefas.length} tarefa(s) atribuída(s).`);
+        toast.success(`Conferência iniciada: ${inicio.tarefas.length} tarefa(s) com você.`);
         onNavigate("/coletor/recebimento/execucao");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       const parsed = parseError(err, "recebimento-iniciar");
       result.showParsedError(parsed);
     } finally {

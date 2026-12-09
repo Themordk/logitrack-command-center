@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useRef, useState } from "react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { AlertTriangle } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ds";
 import { lerContextoMovimento, linhaParceiroNF } from "@/modules/recebimento/recebimentoColetor";
+import { confirmarVolumes } from "@/modules/recebimento/recebimentoService";
 import { toast } from "sonner";
 import { parseError } from "@/lib/errorMapper";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
@@ -23,79 +22,46 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
   }, [setFabVisivel, setContexto]);
   const result = useResultDialog({ coletorMode: true });
   const movimentoId = sessionStorage.getItem("coletor_movimento_id");
-  const [totalVolume, setTotalVolume] = useState<number | null>(null);
   const [volumeInput, setVolumeInput] = useState("");
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [erroTransporte, setErroTransporte] = useState(false);
+  const [divergencia, setDivergencia] = useState<{ esperados: number; contados: number } | null>(null);
+  // Mesma operação em toda tentativa desta tela: se a resposta se perder, repetir não grava de novo
+  const idOperacao = useRef(crypto.randomUUID());
 
   useEffect(() => {
     if (!movimentoId) {
-      result.showWarning("Movimento não encontrado.");
+      result.showWarning("Movimento não encontrado. Escolha o movimento de novo.");
       onNavigate("/coletor/recebimento");
-      return;
     }
-    loadVolume();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const loadVolume = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await (supabase as any)
-        .from("movimento_entrada")
-        .select("total_volume")
-        .eq("id", movimentoId)
-        .single();
-      if (error) throw error;
-      setTotalVolume(data?.total_volume ?? 0);
-    } catch {
-      result.showWarning("Erro ao carregar dados do movimento.");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleConfirm = async () => {
     if (!movimentoId) return;
-    const qtdConferida = Number(volumeInput);
-    if (!qtdConferida || qtdConferida <= 0) {
-      result.showWarning("Informe a quantidade de volumes.");
+    const qtd = Number(volumeInput);
+    if (!Number.isInteger(qtd) || qtd <= 0) {
+      result.showWarning("Informe a quantidade de volumes recebidos: um número inteiro maior que zero.");
       return;
     }
 
     setSubmitting(true);
     try {
-      // Save total_volume_conferido
-      const { error } = await (supabase as any)
-        .from("movimento_entrada")
-        .update({ total_volume_conferido: qtdConferida })
-        .eq("id", movimentoId);
-
-      if (error) throw error;
-
-      // Compare volumes
-      if (qtdConferida === (totalVolume ?? 0)) {
-        toast.success("Volumes conferidos. Siga para os itens.");
-        onNavigate("/coletor/recebimento/execucao");
-      } else {
-        // Mark as ERRO_TRANSPORTADOR
-        await (supabase as any)
-          .from("movimento_entrada")
-          .update({ status: "ERRO_TRANSPORTADOR" })
-          .eq("id", movimentoId);
-
-        setErroTransporte(true);
+      // O banco grava, compara com a NF e, se não bater, deixa o movimento para o supervisor
+      const r = await confirmarVolumes(movimentoId, qtd, idOperacao.current);
+      if (r.situacao === "divergentes") {
+        setDivergencia({ esperados: r.esperados, contados: r.contados });
+        return;
       }
-    } catch (err: any) {
-      const parsed = parseError(err, "recebimento-volumes");
-      const fallbackToRaw = !parsed.errorCode && parsed.title === "Ocorreu um erro inesperado.";
-      result.showParsedError(parsed);
+      toast.success(r.mensagem || "Volumes conferidos. Siga para os itens.");
+      onNavigate("/coletor/recebimento/execucao");
+    } catch (err: unknown) {
+      result.showParsedError(parseError(err, "recebimento-volumes"));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const contexto = lerContextoMovimento(movimentoId);
+  const contexto = movimentoId ? lerContextoMovimento(movimentoId) : null;
   const cabecalhoMovimento = contexto && (
     <section className="flex flex-col gap-0.5 rounded-lg border border-border bg-card px-4 py-3">
       <span className="font-mono text-heading-sm text-foreground">Movimento {contexto.numero}</span>
@@ -103,19 +69,7 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
     </section>
   );
 
-  if (loading) {
-    return (
-      <ColetorLayout title="Confirmar volumes" onNavigate={onNavigate} showBack backPath="/coletor/recebimento">
-        <ResultDialog {...result.dialogProps} />
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-16 w-full rounded-lg" />
-          <Skeleton className="h-[72px] w-full rounded-lg" />
-        </div>
-      </ColetorLayout>
-    );
-  }
-
-  if (erroTransporte) {
+  if (divergencia) {
     return (
       <ColetorLayout title="Volumes divergentes" onNavigate={onNavigate} showBack={false}>
         <div className="flex flex-1 flex-col gap-4">
@@ -128,11 +82,11 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
             <dl className="grid grid-cols-2 gap-2">
               <div className="rounded-lg border border-border bg-card p-3">
                 <dt className="text-body text-muted-foreground">Esperados</dt>
-                <dd className="font-mono text-metric text-foreground tabular-nums">{totalVolume ?? 0}</dd>
+                <dd className="font-mono text-metric text-foreground tabular-nums">{divergencia.esperados.toLocaleString("pt-BR")}</dd>
               </div>
               <div className="rounded-lg border border-border bg-card p-3">
                 <dt className="text-body text-muted-foreground">Contados</dt>
-                <dd className="font-mono text-metric text-danger tabular-nums">{volumeInput}</dd>
+                <dd className="font-mono text-metric text-danger tabular-nums">{divergencia.contados.toLocaleString("pt-BR")}</dd>
               </div>
             </dl>
             <p className="text-body text-foreground">

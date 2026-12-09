@@ -586,6 +586,19 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Movimento de entrada não encontrado.",
     instruction: "Volte à lista de movimentos.",
   },
+  // Recebimento no coletor (rpc_coletor_recebimento_*): a mensagem do banco traz o nº e o status
+  MOVIMENTO_AGUARDANDO_LIBERACAO: {
+    title: "Movimento com erro no transporte.",
+    instruction: "Os volumes não bateram com a NF. Peça ao supervisor para liberar o movimento.",
+  },
+  STATUS_NAO_PERMITE_CONFERENCIA: {
+    title: "Este movimento não aceita conferência agora.",
+    instruction: "Atualize a lista e escolha outro movimento.",
+  },
+  VOLUMES_INVALIDOS: {
+    title: "Quantidade de volumes inválida.",
+    instruction: "Informe um número inteiro maior que zero.",
+  },
   SESSAO_SEM_TENANT: {
     title: "Sessão sem empresa válida.",
     instruction: "Saia e entre novamente no sistema.",

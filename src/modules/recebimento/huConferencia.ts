@@ -166,18 +166,6 @@ export interface ResultadoCriarHU {
   ssccFornecedor: boolean;
 }
 
-/**
- * Armazém do movimento, para criar a HU quando o aparelho não tem armazém escolhido.
- * Leitura direta provisória: sai quando criar_hu_recebimento passar a usar o armazém do movimento
- * (Plano · RPCs do recebimento no coletor).
- */
-export async function armazemDoMovimento(movimentoEntradaId: string): Promise<string | null> {
-  if (!movimentoEntradaId) return null;
-  const { data } = await supabase
-    .from("movimento_entrada").select("armazem_id").eq("id", movimentoEntradaId).maybeSingle();
-  return data?.armazem_id ?? null;
-}
-
 /** Cria a HU no recebimento (o banco gera o código ou usa o SSCC do fornecedor). */
 export async function criarHURecebimento(p: {
   tenantId: string;

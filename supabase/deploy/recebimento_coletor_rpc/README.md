@@ -1,0 +1,27 @@
+# recebimento_coletor_rpc — RPCs do recebimento no coletor
+
+Plano: "Plano · RPCs do recebimento no coletor" (aprovado em 09/12/2026).
+Troca as gravações e leituras diretas das telas do recebimento por três RPCs.
+
+## O que entra
+| Arquivo | O que faz |
+|---|---|
+| `migrations/20261209120000_recebimento_coletor_rpc.sql` | Colunas `total_volume_conferido_por/_em/_operacao_id` em `movimento_entrada`; `_fn_recebimento_coletor_contexto`, `_fn_recebimento_status_texto`; `rpc_coletor_recebimento_iniciar`, `rpc_coletor_recebimento_confirmar_volumes`, `rpc_coletor_recebimento_resumo`; grants só para `authenticated`. |
+| `qa_teste_recebimento_coletor.sql` | Bateria `qa.fn_teste_recebimento_coletor()` (só QA). |
+| `99_reversao.sql` | Remove as funções e as colunas. Volte o frontend junto. |
+
+## Ordem
+1. Migration (apply_migration).
+2. Frontend com `recebimentoService` (mesma release: o frontend novo depende das RPCs; o antigo continua funcionando com o banco novo).
+3. Conferir: advisors de segurança, uma conferência com volume e uma sem.
+
+## Códigos
+`SEM_SESSAO`, `SEM_PERMISSAO`, `MOVIMENTO_NAO_ENCONTRADO`, `MOVIMENTO_AGUARDANDO_LIBERACAO`,
+`STATUS_NAO_PERMITE_CONFERENCIA`, `VOLUMES_INVALIDOS` (recusas, `sucesso=false`);
+`CONFERENCIA_INICIADA`, `VOLUMES_CONFERIDOS`, `VOLUMES_JA_CONFIRMADOS`, `VOLUMES_DIVERGENTES`, `OK` (`sucesso=true`).
+
+## QA
+- 09/12/2026: migration aplicada no QA (pwynobnbftqcqygjtrdk).
+- Bateria: pendente de execução no QA.
+
+Não aplicar em produção sem "pode aplicar em produção" do dono.

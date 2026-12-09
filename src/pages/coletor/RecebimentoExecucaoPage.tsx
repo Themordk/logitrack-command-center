@@ -8,9 +8,11 @@ import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
 import { DestinoItensHU, FaixaHUEmUso, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
 import { ConfirmacaoSheet } from "@/components/coletor/ConfirmacaoSheet";
 import {
-  armazemDoMovimento, buscarHUParaConferencia, conteudoHU, criarHURecebimento, fecharHU, rotuloHU, useHUConferencia,
+  buscarHUParaConferencia, conteudoHU, criarHURecebimento, fecharHU, rotuloHU, useHUConferencia,
 } from "@/modules/recebimento/huConferencia";
 import { pareceCodigoHU } from "@/lib/huService";
+import { lerContextoMovimento } from "@/modules/recebimento/recebimentoColetor";
+import { buscarResumoConferencia } from "@/modules/recebimento/recebimentoService";
 import { toast } from "sonner";
 import { Loader2, Trash2, Printer } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,6 +58,8 @@ interface ConferenciaItem {
   concluido_em: string | null;
   lote: string;
   status: string;
+  /** Tarefa marcada DIVERGENTE no banco (rpc_coletor_recebimento_resumo). */
+  divergente: boolean;
 }
 
 interface TarefaPlanejada {
@@ -130,27 +134,11 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
   const { cancelamento } = useCancelamentoListener(documentoEntradaId, tenantId);
   const { error: feedbackError, success: feedbackSuccess } = useFeedback();
 
-  // Resolve o documento de entrada vinculado ao movimento em conferência
+  // Documento de entrada do movimento: veio de rpc_coletor_recebimento_iniciar (contexto do movimento)
   useEffect(() => {
-    if (!movimentoId || !tenantId || !isOnline) return;
-    let ativo = true;
-    (async () => {
-      try {
-        const { data } = await (supabase as any)
-          .from("movimento_entrada_documento")
-          .select("documento_entrada_id")
-          .eq("movimento_entrada_id", movimentoId)
-          .eq("tenant_id", tenantId)
-          .limit(1)
-          .maybeSingle();
-        if (ativo && data?.documento_entrada_id) setDocumentoEntradaId(data.documento_entrada_id);
-      } catch {
-        // ignora — verificação pré-ação cobre o fallback
-      }
-    })();
-    return () => { ativo = false; };
-  }, [movimentoId, tenantId, isOnline]);
-
+    const doc = lerContextoMovimento(movimentoId)?.documentos?.[0];
+    if (doc) setDocumentoEntradaId(doc);
+  }, [movimentoId]);
 
   // Publica contexto para o FAB de ocorrência
   useEffect(() => {
@@ -204,14 +192,8 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     }
     setLoading(true);
     try {
-      const { data, error } = await (supabase as any)
-        .from("vw_movimento_entrada_conferencia_detalhe")
-        .select("tarefa_execucao_id, tarefa_id, tarefa_status, sku, descricao, operador, codigo_hu, quantidade_executada, concluido_em, lote, status")
-        .eq("movimento_id", movimentoId);
-
-      if (error) throw error;
-
-      const mapped: ConferenciaItem[] = (data || []).map((e: any) => ({
+      const resumo = await buscarResumoConferencia(movimentoId);
+      const mapped: ConferenciaItem[] = resumo.itens.map((e) => ({
         tarefa_execucao_id: e.tarefa_execucao_id,
         tarefa_id: e.tarefa_id,
         tarefa_status: e.tarefa_status,
@@ -219,15 +201,16 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         descricao: e.descricao || "",
         operador: e.operador || "",
         codigo_hu: e.codigo_hu,
-        quantidade_executada: Number(e.quantidade_executada || 0),
+        quantidade_executada: e.quantidade_executada,
         concluido_em: e.concluido_em,
         lote: e.lote || "",
         status: e.status,
+        divergente: e.divergente,
       }));
 
       setItems(mapped);
-    } catch {
-      result.showError(new Error("Erro ao carregar itens."), { context: "recebimento-execucao" });
+    } catch (err: unknown) {
+      result.showError(err, { context: "recebimento-execucao" });
     } finally {
       setLoading(false);
     }
@@ -359,7 +342,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     if (!tenantId) return;
     setCriandoHU(true);
     try {
-      const armazemId = localStorage.getItem("core_armazem_id") || (await armazemDoMovimento(movimentoId));
+      const armazemId = lerContextoMovimento(movimentoId)?.armazemId || localStorage.getItem("core_armazem_id");
       const r = await criarHURecebimento({
         tenantId, empresaId, armazemId, usuarioId, movimentoEntradaId: movimentoId, ...p,
       });
@@ -506,6 +489,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
             concluido_em: new Date().toISOString(),
             lote: lote || "",
             status: "PENDENTE",
+            divergente: false,
           },
           ...prev,
         ]);
@@ -730,7 +714,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
-                      {item.status === "DIVERGENTE" && <StatusPill tone="danger">Divergente</StatusPill>}
+                      {item.divergente && <StatusPill tone="danger">Divergente</StatusPill>}
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">
                         {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { toast } from "sonner";
@@ -10,6 +9,7 @@ import { rotuloHU } from "@/modules/recebimento/huConferencia";
 import {
   gravarResultadoFinalizacao, lerContextoMovimento, linhaParceiroNF, totaisResumo,
 } from "@/modules/recebimento/recebimentoColetor";
+import { buscarResumoConferencia, type ResumoConferencia } from "@/modules/recebimento/recebimentoService";
 import { useOfflineAction } from "@/hooks/useOfflineAction";
 import { parseRpcResult } from "@/lib/errorMapper";
 import { useOffline } from "@/contexts/OfflineContext";
@@ -30,6 +30,8 @@ interface ItemResumo {
   concluido_em: string | null;
   lote: string;
   divergente?: boolean;
+  /** Produto, para abrir a consulta sem buscar pelo SKU. */
+  produto_id?: string;
 }
 
 export function RecebimentoConferenciaPage({ onNavigate }: Props) {
@@ -43,6 +45,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
   const usuarioId = localStorage.getItem("core_usuario_id");
   const tenantId = localStorage.getItem("core_tenant_id");
   const [itens, setItens] = useState<ItemResumo[]>([]);
+  const [totaisServidor, setTotaisServidor] = useState<ResumoConferencia["totais"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [finalizing, setFinalizing] = useState(false);
   const { execute: executeOffline } = useOfflineAction();
@@ -86,51 +89,38 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
     }
 
     try {
-      const { data, error } = await (supabase as any)
-        .from("vw_movimento_entrada_conferencia_detalhe")
-        .select("movimento_id, tarefa_execucao_id, sku, descricao, operador, codigo_hu, quantidade_executada, concluido_em, lote, status")
-        .eq("movimento_id", movimentoId);
-      if (error) throw error;
-
-      // Group by SKU and sum quantities
-      const grouped = new Map<string, ItemResumo>();
-      for (const row of (data || [])) {
-        const key = row.sku || row.tarefa_execucao_id;
-        const isDiv = row.status === "DIVERGENTE";
-        if (grouped.has(key)) {
-          const existing = grouped.get(key)!;
-          existing.quantidade_executada += Number(row.quantidade_executada || 0);
-          if (isDiv) existing.divergente = true;
-        } else {
-          grouped.set(key, {
-            ...row,
-            quantidade_executada: Number(row.quantidade_executada || 0),
-            divergente: isDiv,
-          });
-        }
-      }
-      setItens(Array.from(grouped.values()));
-    } catch (err: any) {
-      console.error("Erro resumo:", err);
-      result.showError(new Error("Erro ao carregar resumo."), { context: "recebimento-conferencia" });
+      // Uma linha por produto em cada HU (Sem HU por último), com os totais do banco
+      const resumo = await buscarResumoConferencia(movimentoId);
+      setItens(resumo.grupos.flatMap((g) => g.produtos.map((p) => ({
+        movimento_id: movimentoId,
+        tarefa_execucao_id: `${g.codigo_hu ?? "sem-hu"}-${p.produto_id}`,
+        sku: p.sku,
+        descricao: p.descricao,
+        operador: p.operadores.join(", "),
+        codigo_hu: g.codigo_hu,
+        quantidade_executada: p.quantidade,
+        concluido_em: null,
+        lote: p.lotes.join(", "),
+        divergente: p.divergente,
+        produto_id: p.produto_id,
+      }))));
+      setTotaisServidor(resumo.totais);
+    } catch (err: unknown) {
+      result.showError(err, { context: "recebimento-conferencia" });
     } finally {
       setLoading(false);
     }
   };
 
   const contexto = lerContextoMovimento(movimentoId);
-  const totais = totaisResumo(itens);
+  const totais = totaisServidor ?? totaisResumo(itens);
 
-  const abrirProduto = (sku: string) => {
-    sessionStorage.setItem("coletor_consulta_produto_sku", sku);
+  const abrirProduto = (item: ItemResumo) => {
+    if (!item.produto_id) return;
+    sessionStorage.setItem("coletor_consulta_produto_sku", item.sku);
     sessionStorage.setItem("coletor_consulta_produto_back", "/coletor/recebimento/conferencia");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- leitura antiga; sai com rpc_coletor_recebimento_resumo (plano das RPCs)
-    (supabase as any).from("produto").select("id").eq("sku", sku).limit(1).then(({ data }: { data: { id: string }[] | null }) => {
-      if (data && data.length > 0) {
-        sessionStorage.setItem("coletor_consulta_produto_id", data[0].id);
-        onNavigate("/coletor/consulta/produto/detalhe");
-      }
-    });
+    sessionStorage.setItem("coletor_consulta_produto_id", item.produto_id);
+    onNavigate("/coletor/consulta/produto/detalhe");
   };
 
   /** Vai para a tela final levando o que foi conferido e o que o banco respondeu. */
@@ -250,13 +240,17 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
                 {lista.map((item, idx) => (
                   <article key={item.tarefa_execucao_id || item.sku || idx} className="flex flex-col gap-0.5 rounded-lg border border-border bg-card px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="min-h-[44px] font-mono text-body font-medium text-primary underline"
-                        onClick={() => abrirProduto(item.sku)}
-                      >
-                        {item.sku}
-                      </button>
+                      {item.produto_id ? (
+                        <button
+                          type="button"
+                          className="min-h-[44px] font-mono text-body font-medium text-primary underline"
+                          onClick={() => abrirProduto(item)}
+                        >
+                          {item.sku}
+                        </button>
+                      ) : (
+                        <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
+                      )}
                       {item.divergente && <StatusPill tone="danger">Divergente</StatusPill>}
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">

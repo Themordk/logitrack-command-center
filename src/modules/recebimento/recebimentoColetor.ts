@@ -8,6 +8,10 @@ export interface ContextoMovimento {
   numero: number;
   parceiro: string | null;
   notas: string | null;
+  /** Armazém do movimento, devolvido por rpc_coletor_recebimento_iniciar (para criar HU). */
+  armazemId?: string | null;
+  /** Documentos de entrada do movimento (ids), devolvidos pela mesma RPC. */
+  documentos?: string[];
 }
 
 const CHAVE = "coletor_movimento_contexto";

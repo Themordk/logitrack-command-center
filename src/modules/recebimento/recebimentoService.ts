@@ -1,0 +1,163 @@
+/**
+ * Recebimento no coletor: chamadas ao banco (Plano · RPCs do recebimento no coletor, 09/12/2026).
+ * O banco decide status, volumes e permissão; a tela só mostra o que volta daqui.
+ * Erros com código ({ codigo, mensagem }) seguem para o errorMapper.
+ */
+import { supabase } from "@/integrations/supabase/client";
+
+type ChamadaRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+/** RPCs ainda sem tipo gerado: chama sem `any`. */
+const rpc: ChamadaRpc = (fn, args) => (supabase.rpc as unknown as ChamadaRpc).call(supabase, fn, args);
+
+interface RespostaRpc<T> {
+  sucesso: boolean;
+  codigo: string;
+  mensagem?: string;
+  dados?: T;
+}
+
+/** Erro de negócio no formato que o errorMapper reconhece. */
+export class ErroRecebimento extends Error {
+  codigo: string;
+  mensagem: string;
+  constructor(codigo: string, mensagem: string) {
+    super(mensagem);
+    this.codigo = codigo;
+    this.mensagem = mensagem;
+  }
+}
+
+async function chamar<T>(fn: string, args: Record<string, unknown>, falha: string): Promise<RespostaRpc<T>> {
+  const { data, error } = await rpc(fn, args);
+  if (error) throw error;
+  const r = (typeof data === "string" ? JSON.parse(data) : data) as RespostaRpc<T> | null;
+  if (!r) throw new ErroRecebimento("ERRO", falha);
+  if (!r.sucesso) throw new ErroRecebimento(r.codigo || "ERRO", r.mensagem || falha);
+  return r;
+}
+
+/* ───────────── Iniciar ───────────── */
+
+export interface TarefaConferencia {
+  id: string;
+  ordem_tarefa: number;
+  sku: string;
+  descricao: string;
+  fator_caixa: number | null;
+  quantidade_requerida: number;
+  conferido: number;
+  status: string;
+}
+
+export interface InicioConferencia {
+  movimentoId: string;
+  numero: number;
+  armazemId: string | null;
+  tarefas: TarefaConferencia[];
+  documentos: string[];
+  precisaConfirmarVolume: boolean;
+}
+
+/** Marca o início (só na 1ª vez), atribui as tarefas e diz se falta confirmar volumes. */
+export async function iniciarConferencia(movimentoId: string): Promise<InicioConferencia> {
+  const r = await chamar<{
+    movimento_id: string;
+    numero: number;
+    armazem_id: string | null;
+    tarefas: TarefaConferencia[] | null;
+    documentos: string[] | null;
+    precisa_confirmar_volume: boolean;
+  }>("rpc_coletor_recebimento_iniciar", { p_movimento_entrada_id: movimentoId }, "Não foi possível iniciar a conferência. Tente de novo.");
+  const d = r.dados!;
+  return {
+    movimentoId: d.movimento_id,
+    numero: Number(d.numero),
+    armazemId: d.armazem_id ?? null,
+    tarefas: d.tarefas ?? [],
+    documentos: d.documentos ?? [],
+    precisaConfirmarVolume: !!d.precisa_confirmar_volume,
+  };
+}
+
+/* ───────────── Volumes ───────────── */
+
+export type ResultadoVolumes =
+  | { situacao: "conferidos"; mensagem: string }
+  | { situacao: "ja_confirmados"; mensagem: string }
+  | { situacao: "divergentes"; mensagem: string; esperados: number; contados: number };
+
+/** Grava e compara os volumes no banco. Volumes diferentes da NF param o movimento para o supervisor. */
+export async function confirmarVolumes(movimentoId: string, volumes: number, idOperacao: string): Promise<ResultadoVolumes> {
+  const r = await chamar<{ esperados: number; contados: number }>(
+    "rpc_coletor_recebimento_confirmar_volumes",
+    { p_movimento_entrada_id: movimentoId, p_volumes: volumes, p_id_operacao: idOperacao },
+    "Não foi possível gravar os volumes. Tente de novo.",
+  );
+  const mensagem = r.mensagem ?? "";
+  if (r.codigo === "VOLUMES_DIVERGENTES") {
+    return { situacao: "divergentes", mensagem, esperados: Number(r.dados?.esperados ?? 0), contados: Number(r.dados?.contados ?? volumes) };
+  }
+  if (r.codigo === "VOLUMES_JA_CONFIRMADOS") return { situacao: "ja_confirmados", mensagem };
+  return { situacao: "conferidos", mensagem };
+}
+
+/* ───────────── Resumo ───────────── */
+
+export interface ItemConferido {
+  tarefa_execucao_id: string;
+  tarefa_id: string;
+  tarefa_status: string;
+  produto_id: string;
+  sku: string;
+  descricao: string;
+  operador: string | null;
+  codigo_hu: string | null;
+  quantidade_executada: number;
+  concluido_em: string | null;
+  lote: string | null;
+  status: string;
+  divergente: boolean;
+}
+
+export interface ProdutoResumo {
+  produto_id: string;
+  sku: string;
+  descricao: string;
+  quantidade: number;
+  lotes: string[];
+  operadores: string[];
+  divergente: boolean;
+}
+
+export interface GrupoResumo {
+  codigo_hu: string | null;
+  produtos: ProdutoResumo[];
+}
+
+export interface ResumoConferencia {
+  numero: number;
+  itens: ItemConferido[];
+  grupos: GrupoResumo[];
+  totais: { produtos: number; unidades: number; hus: number; divergentes: number };
+}
+
+/** Itens conferidos, grupos por HU (Sem HU por último) e totais do movimento. */
+export async function buscarResumoConferencia(movimentoId: string): Promise<ResumoConferencia> {
+  const r = await chamar<ResumoConferencia>(
+    "rpc_coletor_recebimento_resumo",
+    { p_movimento_entrada_id: movimentoId },
+    "Não foi possível carregar o resumo. Atualize a tela.",
+  );
+  const d = r.dados!;
+  return {
+    numero: Number(d.numero),
+    itens: (d.itens ?? []).map((i) => ({ ...i, quantidade_executada: Number(i.quantidade_executada ?? 0) })),
+    grupos: (d.grupos ?? []).map((g) => ({ ...g, produtos: g.produtos.map((p) => ({ ...p, quantidade: Number(p.quantidade ?? 0) })) })),
+    totais: {
+      produtos: Number(d.totais?.produtos ?? 0),
+      unidades: Number(d.totais?.unidades ?? 0),
+      hus: Number(d.totais?.hus ?? 0),
+      divergentes: Number(d.totais?.divergentes ?? 0),
+    },
+  };
+}
