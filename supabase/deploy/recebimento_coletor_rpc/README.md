@@ -22,6 +22,7 @@ Troca as gravações e leituras diretas das telas do recebimento por três RPCs.
 
 ## QA
 - 09/12/2026: migration aplicada no QA (pwynobnbftqcqygjtrdk).
-- Bateria: pendente de execução no QA.
+- 09/12/2026: bateria `qa.fn_teste_recebimento_coletor()` no QA: 11 casos ok, 0 falhas (role authenticated com request.jwt.claims,
+  conferente Izaias e segundo operador do tenant corelogitrack, movimentos 331 e 329). Conferido depois: nada ficou gravado.
 
 Não aplicar em produção sem "pode aplicar em produção" do dono.
