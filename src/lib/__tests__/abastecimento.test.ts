@@ -5,7 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unkno
 
 import { AbastRpcError, abastecimentoService } from "../abastecimentoService";
 import {
-  entradaInicial, etapasVisiveis, resumoGeracao, seloEtapaTarefa, seloPrioridade, textoComoRetirar, textoQuantidade,
+  classificarSemOrigem, entradaInicial, textoCaixas, etapasVisiveis, resumoGeracao, textoRegras, seloEtapaTarefa, seloPrioridade, textoComoRetirar, textoQuantidade,
   textoResponsavel, textoSaldoPicking, unidadesDaEntrada,
 } from "../abastecimentoExibicao";
 import { parseError } from "../errorMapper";
@@ -63,8 +63,13 @@ describe("abastecimentoExibicao", () => {
   it("quantidade em caixas, HU inteira e unidades", () => {
     expect(textoQuantidade({ quantidade: 36, unidade: "CAIXA", fator: 12, caixas: 3 })).toBe("3 cx (36 un.)");
     expect(textoQuantidade({ quantidade: 40, unidade: "CAIXA", fator: 12 })).toBe("3 cx + 4 un. (40 un.)");
-    expect(textoQuantidade({ quantidade: 1200, unidade: "HU_INTEIRA", fator: 12 })).toBe("HU inteira · 1.200 un.");
+    expect(textoQuantidade({ quantidade: 1200, unidade: "HU_INTEIRA", fator: 12 })).toBe("HU inteira · 100 cx (1.200 un.)");
+    expect(textoQuantidade({ quantidade: 18, unidade: "HU_INTEIRA", fator: 8 })).toBe("HU inteira · 2 cx + 2 un. (18 un.)");
+    expect(textoQuantidade({ quantidade: 18, unidade: "UNIDADE", fator: 8 })).toBe("2 cx + 2 un. (18 un.)");
     expect(textoQuantidade({ quantidade: 7, unidade: "UNIDADE", fator: 1 })).toBe("7 un.");
+    expect(textoQuantidade({ quantidade: 7, unidade: "UNIDADE", fator: 12 })).toBe("7 un.");
+    expect(textoCaixas(16, 8)).toBe("2 cx");
+    expect(textoCaixas(18, null)).toBe("18 un.");
   });
 
   it("entrada em caixas vira unidades só quando a tarefa é em caixa", () => {
@@ -108,8 +113,23 @@ describe("abastecimentoExibicao", () => {
     expect(etapasVisiveis({ descer_hu: false, abastecer: true, devolver_hu: true }, "STAGING")).toEqual(["ABASTECER", "DEVOLVER"]);
   });
 
-  it("resumo da geração", () => {
-    expect(resumoGeracao({ codigo: "ABASTECIMENTO_GERADO", total_tarefas: 3, sem_origem: [1], mudancas: [] })).toBe("3 tarefas geradas · 1 picking sem origem.");
+  const so = (pk: string, motivo: string) => ({ produto_id: "p", picking_endereco_id: pk, sku: "1", picking: pk, quantidade: 1, motivo });
+
+  it("resumo da geração separa sem saldo no pulmão da regra do picking", () => {
+    expect(resumoGeracao({ codigo: "ABASTECIMENTO_GERADO", total_tarefas: 3, mudancas: [],
+      sem_origem: [so("a", "Sem saldo no pulmão"), so("b", "Lote diferente do picking")] })).toBe("3 tarefas geradas · 1 barrado por regra do picking · 1 sem saldo no pulmão.");
     expect(resumoGeracao({ codigo: "NADA_A_ABASTECER", total_tarefas: 0, sem_origem: [], mudancas: [] })).toBe("Nenhum picking precisa de abastecimento agora.");
+  });
+
+  it("sem saldo no pulmão vira número; regra do picking fica agrupada; picking atendido em parte não conta", () => {
+    const c = classificarSemOrigem([
+      so("a", "Sem saldo no pulmão"), so("b", "Sem saldo no pulmão"), so("c", "Sem saldo no pulmão para o restante"),
+      so("d", "Lote diferente do picking"), so("e", "Lote diferente do picking"), so("f", "Picking bloqueado"),
+    ], ["c"]);
+    expect(c.semSaldo).toBe(2);
+    expect(c.porRegra.map((r) => [r.motivo, r.pickings.length])).toEqual([["Lote diferente do picking", 2], ["Picking bloqueado", 1]]);
+    expect(textoRegras(c.porRegra)).toBe("3 pickings não entram por regra do picking: 2 lote diferente do picking, 1 picking bloqueado.");
+    expect(textoRegras([])).toBeNull();
+    expect(textoRegras([{ motivo: "Picking inativo", pickings: 1 }])).toBe("1 picking não entra por regra do picking: 1 picking inativo.");
   });
 });

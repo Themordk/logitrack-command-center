@@ -54,12 +54,15 @@ describe("Abastecimento na web", () => {
           hus_abertas_pulmao: 5, modo: "DIRETO", staging: null, prazo_staging_min: 60 },
         total: 1, documentos: [{ id: "d1", tipo: "CORRETIVO", status: "EM_EXECUCAO", criado_em: "2026-12-11T12:00:00Z", criado_por: "Izaias",
           finalizado_em: null, observacao: null, total_itens: 120, tarefas: 4, concluidas: 1, abertas: 3, aguardando_devolucao: 1 }] } }, error: null };
+      if (nome === "rpc_abastecimento_necessidades") return { data: { sucesso: true, dados: { prontos: 2, sem_saldo_pulmao: 35,
+        por_regra: [{ motivo: "Lote diferente do picking", pickings: 2 }, { motivo: "Picking bloqueado", pickings: 1 }] } }, error: null };
       if (nome === "rpc_abastecimento_fila") return { data: { sucesso: true, dados: { total: 1, linhas: [{ picking_endereco_id: "pk1", produto_id: "p1",
         prioridade: "ALTA", saldo: 2, minimo: 5, maximo: 40, a_caminho: 0, alvo: 38, demanda: 0, com_origem: true, sem_origem: false, origens: 2,
         hu_inteira: false, motivo_sem_origem: null, motivo: null, sku: "4800094", descricao: "Parafuso 8 mm", picking: "R01-P01-N01-A01" }] } }, error: null };
       if (nome === "rpc_abastecimento_simular") return { data: { sucesso: true, dados: {
         itens: [sugerido("pk1"), sugerido("pk2", { ordem: 2, sku: "4800130" })],
-        sem_origem: [{ produto_id: "p3", picking_endereco_id: "pk3", sku: "4800999", picking: "R02-P01-N01-A01", quantidade: 10, motivo: "Sem saldo no pulmão" }],
+        sem_origem: [{ produto_id: "p3", picking_endereco_id: "pk3", sku: "4800999", picking: "R02-P01-N01-A01", quantidade: 10, motivo: "Sem saldo no pulmão" },
+                     { produto_id: "p4", picking_endereco_id: "pk4", sku: "4800888", picking: "R03-P01-N01-A01", quantidade: 4, motivo: "Picking bloqueado" }],
         resumo: { pickings: 2, tarefas: 2, unidades: 72, hu_inteira: 0, com_empilhadeira: 0, sem_origem: 1 },
         config: { modo: "DIRETO", staging: null, prazo_staging_min: 60 } } }, error: null };
       if (nome === "rpc_abastecimento_operadores") return { data: { sucesso: true, dados: [] }, error: null };
@@ -70,16 +73,17 @@ describe("Abastecimento na web", () => {
   });
   afterEach(() => { act(() => raiz?.unmount()); container?.remove(); document.body.innerHTML = ""; });
 
-  it("painel: indicadores, fila e documentos vêm das RPCs", async () => {
+  it("painel: sem lista de pickings; prontos, sem saldo e regra do picking vêm do resumo", async () => {
     await montar(<AbastecimentoPage onNavigate={mocks.navegar} />);
-    await esperar(() => texto().includes("R01-P01-N01-A01"));
+    await esperar(() => texto().includes("Prontos para abastecer2") && texto().includes("Izaias"));
     const t = texto();
     expect(t).toContain("Armazém 01 · modo direto ao picking");
-    expect(t).toContain("Pickings para abastecer38");
+    expect(t).toContain("35 sem saldo no pulmão");
+    expect(t).toContain("3 pickings não entram por regra do picking: 2 lote diferente do picking, 1 picking bloqueado.");
     expect(t).toContain("HUs a devolver1");
-    expect(t).toContain("2 de 5–40");
-    expect(t).toContain("2 origens");
-    expect(mocks.rpc).toHaveBeenCalledWith("rpc_abastecimento_fila", expect.objectContaining({ p_armazem_id: "arm1", p_tipo: "CORRETIVO" }));
+    expect(t).not.toContain("R01-P01-N01-A01");
+    expect(mocks.rpc).not.toHaveBeenCalledWith("rpc_abastecimento_fila", expect.anything());
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_abastecimento_necessidades", { p_armazem_id: "arm1" });
     await clicar(botao(/^Gerar abastecimento$/));
     expect(mocks.navegar).toHaveBeenCalledWith("/atividades/abastecimento/gerar");
   });
@@ -88,7 +92,9 @@ describe("Abastecimento na web", () => {
     guardarPedidoGeracao({ tipo: "CORRETIVO", pickings: [] });
     await montar(<AbastecimentoGeracaoPage onNavigate={mocks.navegar} />);
     await esperar(() => texto().includes("PK-pk2"));
-    expect(texto()).toContain("Sem saldo no pulmão");
+    expect(texto()).toContain("Sem saldo no pulmão1");
+    expect(texto()).not.toContain("R02-P01-N01-A01");
+    expect(texto()).toContain("1 picking não entra por regra do picking: 1 picking bloqueado.");
     expect(texto()).toContain("3 cx (36 un.)");
     const marcar = document.querySelector('[aria-label="Marcar PK-pk2"]') as HTMLButtonElement;
     await clicar(marcar);

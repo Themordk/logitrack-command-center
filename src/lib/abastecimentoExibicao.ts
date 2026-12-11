@@ -5,7 +5,7 @@
  */
 import type { Tone } from "@/components/ds";
 import type {
-  Caminho, EtapaAbastTarefa, EtapaColetor, ItemColetor, ItemSimulado, ItemTarefa, ModoAbast, Prioridade,
+  Caminho, SemOrigem, EtapaAbastTarefa, EtapaColetor, ItemColetor, ItemSimulado, ItemTarefa, ModoAbast, Prioridade,
   StatusAbastecimento, TipoAbastecimento, UnidadeAbast,
 } from "@/lib/abastecimentoService";
 
@@ -73,15 +73,25 @@ export const MODO_DESCRICAO: Record<ModoAbast, string> = {
   MISTO: "O operador da empilhadeira escolhe, em cada HU, levar ao picking ou deixar no staging.",
 };
 
-/** Quantidade como o operador conta: "3 cx (36 un.)", "HU inteira · 48 un." ou "7 un.". */
+/**
+ * Caixas + unidades pelo fator de caixa do produto (dono, 11/12/2026): 18 un. com fator 8 = "2 cx + 2 un.".
+ * Sem fator (ou abaixo de uma caixa) fica só em unidades.
+ */
+export function textoCaixas(quantidade: number, fator: number | null | undefined): string {
+  const q = Number(quantidade) || 0;
+  const f = Number(fator) || 0;
+  if (f <= 1 || q < f) return `${fmt(q)} un.`;
+  const cx = Math.floor(q / f);
+  const resto = Math.round((q - cx * f) * 1000) / 1000;
+  return resto > 0 ? `${fmt(cx)} cx + ${fmt(resto)} un.` : `${fmt(cx)} cx`;
+}
+
+/** Quantidade como o operador conta, com o total em unidades: "2 cx + 2 un. (18 un.)", "HU inteira · 2 cx (16 un.)", "7 un.". */
 export function textoQuantidade(p: { quantidade: number; unidade: UnidadeAbast; fator: number; caixas?: number | null }): string {
-  if (p.unidade === "HU_INTEIRA") return `HU inteira · ${fmt(p.quantidade)} un.`;
-  if (p.unidade === "CAIXA" && p.fator > 1) {
-    const cx = p.caixas ?? Math.floor(p.quantidade / p.fator);
-    const resto = p.quantidade - cx * p.fator;
-    return resto > 0 ? `${fmt(cx)} cx + ${fmt(resto)} un. (${fmt(p.quantidade)} un.)` : `${fmt(cx)} cx (${fmt(p.quantidade)} un.)`;
-  }
-  return `${fmt(p.quantidade)} un.`;
+  const q = Number(p.quantidade) || 0;
+  const emCaixas = Number(p.fator) > 1 && q >= Number(p.fator);
+  const base = emCaixas ? `${textoCaixas(q, p.fator)} (${fmt(q)} un.)` : `${fmt(q)} un.`;
+  return p.unidade === "HU_INTEIRA" ? `HU inteira · ${base}` : base;
 }
 
 /** Como a HU sai do pulmão: com empilhadeira, inteira, ou retirada no lugar. */
@@ -136,11 +146,14 @@ export function etapasVisiveis(perm: { descer_hu: boolean; abastecer: boolean; d
 }
 
 /** Texto curto do resultado da geração, para o toast/diálogo. */
-export function resumoGeracao(r: { codigo: string; total_tarefas: number; sem_origem: unknown[]; mudancas: unknown[] }): string {
+export function resumoGeracao(r: { codigo: string; total_tarefas: number; sem_origem: SemOrigem[]; mudancas: unknown[]; itens?: { picking_endereco_id: string }[] }): string {
+  const c = classificarSemOrigem(r.sem_origem, (r.itens ?? []).map((i) => i.picking_endereco_id));
+  const regra = c.porRegra.reduce((s, x) => s + x.pickings.length, 0);
   const partes: string[] = [];
   if (r.total_tarefas > 0) partes.push(r.total_tarefas === 1 ? "1 tarefa gerada" : `${fmt(r.total_tarefas)} tarefas geradas`);
-  if (r.sem_origem.length) partes.push(r.sem_origem.length === 1 ? "1 picking sem origem" : `${fmt(r.sem_origem.length)} pickings sem origem`);
   if (r.mudancas.length) partes.push(r.mudancas.length === 1 ? "1 picking mudou desde a simulação" : `${fmt(r.mudancas.length)} pickings mudaram desde a simulação`);
+  if (regra) partes.push(regra === 1 ? "1 barrado por regra do picking" : `${fmt(regra)} barrados por regra do picking`);
+  if (c.semSaldo) partes.push(c.semSaldo === 1 ? "1 sem saldo no pulmão" : `${fmt(c.semSaldo)} sem saldo no pulmão`);
   if (!partes.length) return "Nenhum picking precisa de abastecimento agora.";
   return partes.join(" · ") + ".";
 }
@@ -194,3 +207,40 @@ export function statusDoFiltro(s: FiltroStatus): StatusAbastecimento[] | null {
   return [s];
 }
 
+
+// ───── Pickings sem origem: o que o supervisor decide × o que é falta de saldo ─────
+/** Falta de saldo no pulmão não é decisão do abastecimento (compras/reposição): vira só um número. */
+export const ehSemSaldoPulmao = (motivo: string | null | undefined) => (motivo ?? "").startsWith("Sem saldo no pulmão");
+
+export interface MotivoRegra { motivo: string; pickings: SemOrigem[] }
+
+/**
+ * Separa os pickings sem origem da simulação/geração: os sem saldo no pulmão viram só a contagem; os barrados por regra
+ * do picking (lote, validade, outro produto, bloqueado, inativo, sem capacidade) ficam agrupados por motivo, porque o
+ * supervisor pode agir neles. Picking que também tem tarefa (atendido em parte) não conta.
+ */
+export function classificarSemOrigem(semOrigem: SemOrigem[], pickingsComTarefa: Iterable<string> = []): { semSaldo: number; porRegra: MotivoRegra[] } {
+  const atendidos = new Set(pickingsComTarefa);
+  const semSaldo = new Set<string>();
+  const regra = new Map<string, Map<string, SemOrigem>>();
+  for (const s of semOrigem) {
+    if (atendidos.has(s.picking_endereco_id)) continue;
+    if (ehSemSaldoPulmao(s.motivo)) { semSaldo.add(s.picking_endereco_id); continue; }
+    const motivo = s.motivo || "Sem origem";
+    if (!regra.has(motivo)) regra.set(motivo, new Map());
+    regra.get(motivo)!.set(s.picking_endereco_id, s);
+  }
+  const porRegra = [...regra.entries()]
+    .map(([motivo, m]) => ({ motivo, pickings: [...m.values()] }))
+    .sort((a, b) => b.pickings.length - a.pickings.length || a.motivo.localeCompare(b.motivo));
+  return { semSaldo: semSaldo.size, porRegra };
+}
+
+/** "3 pickings não entram por regra do picking: 2 lote diferente do picking, 1 picking bloqueado". */
+export function textoRegras(porRegra: { motivo: string; pickings: number | unknown[] }[]): string | null {
+  const itens = porRegra.map((r) => ({ motivo: r.motivo, n: Array.isArray(r.pickings) ? r.pickings.length : Number(r.pickings) }));
+  const total = itens.reduce((s, r) => s + r.n, 0);
+  if (!total) return null;
+  const partes = itens.map((r) => `${fmt(r.n)} ${r.motivo.charAt(0).toLowerCase()}${r.motivo.slice(1)}`).join(", ");
+  return `${total === 1 ? "1 picking não entra" : `${fmt(total)} pickings não entram`} por regra do picking: ${partes}.`;
+}

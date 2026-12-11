@@ -20,7 +20,8 @@ import {
   abastecimentoKeys, abastecimentoService, novoIdOperacao, type ItemSimulado, type ResultadoGerar,
 } from "@/lib/abastecimentoService";
 import {
-  MODO, lerPedidoGeracao, resumoGeracao, seloPrioridade, textoComoRetirar, textoQuantidade, textoSaldoPicking,
+  MODO, classificarSemOrigem, lerPedidoGeracao, resumoGeracao, seloPrioridade, textoComoRetirar, textoQuantidade,
+  textoRegras, textoSaldoPicking,
 } from "@/lib/abastecimentoExibicao";
 import { formatDate } from "@/utils/dateTime";
 
@@ -47,6 +48,7 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
   const [observacao, setObservacao] = useState("");
   const [gerando, setGerando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoGerar | null>(null);
+  const [verRegras, setVerRegras] = useState(false);
   const idOperacao = useRef(novoIdOperacao());
 
   const sim = useQuery({
@@ -68,6 +70,10 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
   const marcados = [...pickings.keys()].filter((k) => !desmarcados.has(k));
   const itensMarcados = itens.filter((i) => !desmarcados.has(i.picking_endereco_id));
   const todos = pickings.size > 0 && desmarcados.size === 0;
+  // Sem saldo no pulmão vira só um número; os barrados por regra do picking ficam num aviso, porque o supervisor age neles.
+  const semOrigemClass = useMemo(() => classificarSemOrigem(semOrigem, pickings.keys()), [semOrigem, pickings]);
+  const avisoRegras = textoRegras(semOrigemClass.porRegra);
+  const resultadoClass = resultado ? classificarSemOrigem(resultado.sem_origem, resultado.itens.map((i) => i.picking_endereco_id)) : null;
 
   const alternar = (id: string) => setDesmarcados((s) => {
     idOperacao.current = novoIdOperacao();
@@ -128,7 +134,15 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
       <PageHeader
         title="Gerar abastecimento"
         description={[armazemNome, config ? `modo ${MODO[config.modo].toLowerCase()}` : null].filter(Boolean).join(" · ") || undefined}
-        actions={<Button variant="outline" size="sm" onClick={() => onNavigate("/atividades/abastecimento")}>Voltar</Button>}
+        actions={(
+          <>
+            <Button variant="outline" size="sm" onClick={() => onNavigate("/atividades/abastecimento")}>Voltar</Button>
+            <Button size="sm" onClick={gerar} disabled={gerando || sim.isFetching || marcados.length === 0}>
+              {gerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {marcados.length > 0 ? `Gerar ${fmt(itensMarcados.length)} ${itensMarcados.length === 1 ? "tarefa" : "tarefas"}` : "Gerar tarefas"}
+            </Button>
+          </>
+        )}
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -141,6 +155,20 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
               <SelectItem value="PREVENTIVO">Abaixo do máximo (preventivo)</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="abast-ger-operador" className="text-body-sm font-medium">Atribuir a</Label>
+          <Select value={operador} onValueChange={(v) => { setOperador(v); idOperacao.current = novoIdOperacao(); }}>
+            <SelectTrigger id="abast-ger-operador" className="h-9 w-56"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SEM_OPERADOR}>Ninguém (fica livre na fila)</SelectItem>
+              {(operadores.data ?? []).map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="min-w-[200px] flex-1 space-y-1.5">
+          <Label htmlFor="abast-ger-obs" className="text-body-sm font-medium">Observação</Label>
+          <Input id="abast-ger-obs" className="h-9" value={observacao} maxLength={300} onChange={(e) => setObservacao(e.target.value)} />
         </div>
         {filtroPickings.length > 0 && (
           <div className="flex h-9 items-center gap-2 text-body-sm">
@@ -163,8 +191,29 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
             <KpiCard label="Tarefas" value={fmt(resumo?.tarefas)} loading={sim.isLoading} />
             <KpiCard label="Unidades" value={fmt(resumo?.unidades)} loading={sim.isLoading} />
             <KpiCard label="HU inteira ao picking" value={fmt(resumo?.hu_inteira)} context={resumo ? `${fmt(resumo.com_empilhadeira)} com empilhadeira` : undefined} loading={sim.isLoading} />
-            <KpiCard label="Sem origem" value={fmt(resumo?.sem_origem)} tone={resumo && resumo.sem_origem > 0 ? "danger" : undefined} context="não entram na geração" loading={sim.isLoading} />
+            <KpiCard label="Sem saldo no pulmão" value={sim.isLoading ? "" : fmt(semOrigemClass.semSaldo)} context="pickings que não entram: avise compras ou reposição" loading={sim.isLoading} />
           </div>
+
+          {avisoRegras && (
+            <section className="flex flex-col gap-2 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusPill tone="warning">Regra do picking</StatusPill>
+                <p className="min-w-0 flex-1 text-body-sm text-foreground">{avisoRegras}</p>
+                <Button variant="ghost" size="sm" aria-expanded={verRegras} onClick={() => setVerRegras((v) => !v)}>{verRegras ? "Ocultar" : "Ver"}</Button>
+              </div>
+              {verRegras && (
+                <ul className="divide-y divide-border rounded-md border border-border bg-card">
+                  {semOrigemClass.porRegra.flatMap((r) => r.pickings.map((p) => (
+                    <li key={`${r.motivo}-${p.picking_endereco_id}`} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2 text-body-sm">
+                      <span className="font-mono">{p.picking}</span>
+                      <span className="font-mono">{p.sku}</span>
+                      <span className="text-muted-foreground">{r.motivo}</span>
+                    </li>
+                  )))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <SectionCard
             title="Tarefas sugeridas"
@@ -261,43 +310,6 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
             )}
           </SectionCard>
 
-          {semOrigem.length > 0 && (
-            <SectionCard title="Pickings sem origem" description="Não entram na geração. O motivo diz o que falta para abastecer.">
-              <ul className="divide-y divide-border">
-                {semOrigem.map((s) => (
-                  <li key={s.picking_endereco_id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-body-sm">
-                    <span className="font-mono">{s.picking}</span>
-                    <span className="font-mono">{s.sku}</span>
-                    <span className="tabular-nums text-muted-foreground">{fmt(s.quantidade)} un.</span>
-                    <span className="basis-full text-muted-foreground md:basis-auto">{s.motivo}</span>
-                  </li>
-                ))}
-              </ul>
-            </SectionCard>
-          )}
-
-          <SectionCard title="Gerar">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="abast-ger-operador" className="text-body-sm font-medium">Atribuir a</Label>
-                <Select value={operador} onValueChange={(v) => { setOperador(v); idOperacao.current = novoIdOperacao(); }}>
-                  <SelectTrigger id="abast-ger-operador" className="h-9 w-64"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SEM_OPERADOR}>Ninguém (fica livre na fila)</SelectItem>
-                    {(operadores.data ?? []).map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="min-w-[240px] flex-1 space-y-1.5">
-                <Label htmlFor="abast-ger-obs" className="text-body-sm font-medium">Observação</Label>
-                <Input id="abast-ger-obs" className="h-9" value={observacao} maxLength={300} onChange={(e) => setObservacao(e.target.value)} />
-              </div>
-              <Button onClick={gerar} disabled={gerando || sim.isFetching || marcados.length === 0}>
-                {gerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                {marcados.length > 0 ? `Gerar ${fmt(itensMarcados.length)} ${itensMarcados.length === 1 ? "tarefa" : "tarefas"}` : "Gerar tarefas"}
-              </Button>
-            </div>
-          </SectionCard>
         </>
       )}
 
@@ -320,18 +332,23 @@ export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPag
               </ul>
             </div>
           )}
-          {resultado && resultado.sem_origem.length > 0 && (
+          {resultadoClass && resultadoClass.porRegra.length > 0 && (
             <div className="space-y-2">
-              <p className="text-body-sm font-medium">Sem origem</p>
+              <p className="text-body-sm font-medium">Não entraram por regra do picking</p>
               <ul className="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border">
-                {resultado.sem_origem.map((s) => (
-                  <li key={s.picking_endereco_id} className="px-3 py-2 text-body-sm">
-                    <span className="font-mono">{s.picking}</span> · <span className="font-mono">{s.sku}</span>
-                    <span className="block text-muted-foreground">{s.motivo}</span>
+                {resultadoClass.porRegra.flatMap((r) => r.pickings.map((p) => (
+                  <li key={`${r.motivo}-${p.picking_endereco_id}`} className="px-3 py-2 text-body-sm">
+                    <span className="font-mono">{p.picking}</span> · <span className="font-mono">{p.sku}</span>
+                    <span className="block text-muted-foreground">{r.motivo}</span>
                   </li>
-                ))}
+                )))}
               </ul>
             </div>
+          )}
+          {resultadoClass && resultadoClass.semSaldo > 0 && (
+            <p className="text-body-sm text-muted-foreground">
+              {resultadoClass.semSaldo === 1 ? "1 picking ficou sem saldo no pulmão." : `${fmt(resultadoClass.semSaldo)} pickings ficaram sem saldo no pulmão.`}
+            </p>
           )}
           <DialogFooter>
             <Button onClick={fecharResultado}>{resultado?.abastecimento_id ? "Ver tarefas" : "Simular de novo"}</Button>

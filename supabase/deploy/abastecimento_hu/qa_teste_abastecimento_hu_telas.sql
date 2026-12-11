@@ -39,6 +39,25 @@ BEGIN
             WHEN OTHERS THEN v_casos := v_casos || jsonb_build_object('caso', v_nome, 'ok', false, 'erro', SQLERRM);
   END;
 
+  v_nome := '22 · resumo do painel: picking com HU conta em prontos; sem estoque no pulmão conta em sem saldo';
+  BEGIN
+    PERFORM qa._abast_como(ADM);
+    x := rpc_abastecimento_necessidades('156a8a02-683a-420c-9bf2-b647a1ee486d')->'dados';
+    PERFORM qa._abast_como(NULL);
+    f := qa._abast_fixture('DIRETO', 1, 18, 1, 100);          -- picking zerado, HU de 18 no pulmão
+    g := qa._abast_fixture('DIRETO', 1, 18, 1, 100);          -- outro produto, sem estoque no pulmão
+    DELETE FROM estoque_geral WHERE hu_id = (g->>'hu1')::uuid;
+    PERFORM qa._abast_como(ADM);
+    c := rpc_abastecimento_necessidades('156a8a02-683a-420c-9bf2-b647a1ee486d')->'dados';
+    PERFORM qa._abast_como(NULL);
+    v_det := jsonb_build_object('antes', x, 'depois', c);
+    v_ok := (c->>'prontos')::int = (x->>'prontos')::int + 1
+        AND (c->>'sem_saldo_pulmao')::int = (x->>'sem_saldo_pulmao')::int + 1;
+    RAISE EXCEPTION USING ERRCODE = 'QA001', MESSAGE = jsonb_build_object('ok', v_ok, 'det', v_det)::text;
+  EXCEPTION WHEN SQLSTATE 'QA001' THEN v_r := SQLERRM::jsonb; v_casos := v_casos || jsonb_build_object('caso', v_nome, 'ok', v_r->'ok', 'det', v_r->'det');
+            WHEN OTHERS THEN v_casos := v_casos || jsonb_build_object('caso', v_nome, 'ok', false, 'erro', SQLERRM);
+  END;
+
   SELECT count(*) INTO v_falhas FROM jsonb_array_elements(v_casos) cs WHERE NOT COALESCE((cs->>'ok')::boolean, false);
   RETURN jsonb_build_object('ok', v_falhas = 0, 'falhas', v_falhas, 'total', jsonb_array_length(v_casos), 'casos', v_casos);
 END $function$;

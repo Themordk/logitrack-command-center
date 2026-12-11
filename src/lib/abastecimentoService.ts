@@ -246,6 +246,13 @@ export interface DetalheAbast {
 
 export interface ResultadoCancelar { codigo: string; mensagem: string; canceladas: number; aguardando_devolucao: number }
 
+/** Resumo para o painel: o que a geração consegue atender, o que falta no pulmão e o que a regra do picking barra. */
+export interface Necessidades {
+  prontos: number;
+  sem_saldo_pulmao: number;
+  por_regra: { motivo: string; pickings: number }[];
+}
+
 export interface OperadorAbast { id: string; nome: string; descer_hu: boolean; abastecer: boolean; devolver_hu: boolean }
 
 // ───────────── Coletor ─────────────
@@ -380,6 +387,11 @@ export const abastecimentoService = {
     return { indicadores: r.dados.indicadores, total: Number(r.dados.total ?? 0), documentos: lista(r.dados.documentos) };
   },
 
+  async necessidades(armazemId: string): Promise<Necessidades> {
+    const r = await chamar<Necessidades>("rpc_abastecimento_necessidades", { p_armazem_id: armazemId });
+    return { prontos: Number(r.dados?.prontos ?? 0), sem_saldo_pulmao: Number(r.dados?.sem_saldo_pulmao ?? 0), por_regra: lista(r.dados?.por_regra) };
+  },
+
   async detalhe(abastecimentoId: string): Promise<DetalheAbast> {
     const r = await chamar<DetalheAbast>("rpc_abastecimento_detalhe", { p_abastecimento_id: abastecimentoId });
     return { ...r.dados, tarefas: lista(r.dados.tarefas), tarefas_antigas: lista(r.dados.tarefas_antigas) };
@@ -453,6 +465,7 @@ export const abastecimentoKeys = {
   todas: ["abastecimento"] as const,
   painel: (armazemId: string, filtros: unknown) => ["abastecimento", "painel", armazemId, filtros] as const,
   fila: (armazemId: string, filtros: unknown) => ["abastecimento", "fila", armazemId, filtros] as const,
+  necessidades: (armazemId: string) => ["abastecimento", "necessidades", armazemId] as const,
   detalhe: (id: string) => ["abastecimento", "detalhe", id] as const,
   operadores: () => ["abastecimento", "operadores"] as const,
   coletor: (armazemId: string) => ["abastecimento", "coletor", armazemId] as const,

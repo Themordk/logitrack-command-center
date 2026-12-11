@@ -2,14 +2,12 @@ import { useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EmptyState, KpiCard, PageHeader } from "@/components/ds";
+import { EmptyState, KpiCard, PageHeader, SectionCard, StatusPill } from "@/components/ds";
 import { useTenant } from "@/contexts/TenantContext";
 import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
 import { parseError } from "@/lib/errorMapper";
 import { abastecimentoKeys, abastecimentoService } from "@/lib/abastecimentoService";
-import { MODO, POR_PAGINA_DOCS, guardarPedidoGeracao, statusDoFiltro, type FiltrosDocumentos } from "@/lib/abastecimentoExibicao";
-import { FilaPickings } from "@/components/abastecimento/FilaPickings";
+import { MODO, POR_PAGINA_DOCS, guardarPedidoGeracao, statusDoFiltro, textoRegras, type FiltrosDocumentos } from "@/lib/abastecimentoExibicao";
 import { DocumentosAbastecimento } from "@/components/abastecimento/DocumentosAbastecimento";
 import { CancelarAbastecimentoDialog } from "@/components/abastecimento/CancelarAbastecimentoDialog";
 
@@ -21,14 +19,17 @@ interface AbastecimentoPageProps {
 const fmt = (n: number | null | undefined) => (n == null ? "—" : Number(n).toLocaleString("pt-BR"));
 const pct = (n: number | null | undefined) => (n == null ? "—" : Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
 
-/** Abastecimento: indicadores, pickings que precisam de abastecimento e documentos (rpc_abastecimento_painel / _fila). */
+/**
+ * Abastecimento: indicadores e documentos (rpc_abastecimento_painel) e o resumo das necessidades
+ * (rpc_abastecimento_necessidades). Sem lista de pickings: o que dá para abastecer está na geração; falta de saldo no
+ * pulmão é só um número (decisão de compras/reposição); só os barrados por regra do picking aparecem, agrupados por motivo.
+ */
 export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
   const { armazemId, armazemNome } = useTenant();
   const pode = usePodeExecutar();
   const podeGerar = pode(ACAO.abastecimentoGerar);
   const podeCancelar = pode(ACAO.abastecimentoCancelar);
   const queryClient = useQueryClient();
-  const [aba, setAba] = useState<"pickings" | "documentos">("pickings");
   const [filtros, setFiltros] = useState<FiltrosDocumentos>({ status: "ABERTOS", tipo: "TODOS", dataDe: "", dataAte: "", pagina: 0 });
   const [cancelarId, setCancelarId] = useState<string | null>(null);
 
@@ -43,13 +44,21 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
     refetchInterval: 30_000,
     staleTime: 10_000,
   });
+  const nec = useQuery({
+    queryKey: abastecimentoKeys.necessidades(armazemId ?? ""),
+    queryFn: () => abastecimentoService.necessidades(armazemId!),
+    enabled: !!armazemId,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
   const ind = painel.data?.indicadores;
+  const regras = nec.data ? textoRegras(nec.data.por_regra) : null;
   const usaStaging = ind ? ind.modo !== "DIRETO" : false;
 
   const atualizar = () => queryClient.invalidateQueries({ queryKey: abastecimentoKeys.todas });
   const abrir = (id: string) => onNavigate?.(`/atividades/abastecimento/${id}/tarefas`);
-  const gerar = (tipo?: "CORRETIVO" | "PREVENTIVO", pickings?: string[]) => {
-    guardarPedidoGeracao({ tipo: tipo ?? "CORRETIVO", pickings: pickings ?? [] });
+  const gerar = () => {
+    guardarPedidoGeracao({ tipo: "CORRETIVO", pickings: [] });
     onNavigate?.("/atividades/abastecimento/gerar");
   };
 
@@ -82,7 +91,7 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
               Atualizar
             </Button>
             {podeGerar && (
-              <Button size="sm" onClick={() => gerar()}>
+              <Button size="sm" onClick={gerar}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Gerar abastecimento
               </Button>
@@ -96,19 +105,19 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
       ) : (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
           <KpiCard
-            label="Pickings para abastecer"
-            value={fmt(ind?.necessidades)}
-            context="no mínimo ou abaixo, sem tarefa a caminho"
-            tone={ind && ind.necessidades > 0 ? "warning" : undefined}
-            loading={painel.isLoading}
-            onClick={() => setAba("pickings")}
+            label="Prontos para abastecer"
+            value={fmt(nec.data?.prontos)}
+            context={nec.data ? `${fmt(nec.data.sem_saldo_pulmao)} sem saldo no pulmão` : "no mínimo ou abaixo, com origem no pulmão"}
+            hint="Pickings no mínimo ou abaixo que a geração consegue atender agora. Sem saldo no pulmão é falta de estoque: avise compras ou reposição."
+            tone={nec.data && nec.data.prontos > 0 ? "warning" : undefined}
+            loading={nec.isLoading}
+            onClick={podeGerar ? gerar : undefined}
           />
           <KpiCard
             label="Tarefas abertas"
             value={fmt(ind?.tarefas_abertas)}
             context={ind ? `${fmt(ind.prontas)} prontas${usaStaging ? ` · ${fmt(ind.aguardando_descida)} a descer` : ""}` : undefined}
             loading={painel.isLoading}
-            onClick={() => setAba("documentos")}
           />
           <KpiCard
             label="HUs a devolver"
@@ -147,15 +156,16 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
         </div>
       )}
 
-      <Tabs value={aba} onValueChange={(v) => setAba(v as typeof aba)}>
-        <TabsList>
-          <TabsTrigger value="pickings">Pickings</TabsTrigger>
-          <TabsTrigger value="documentos">Abastecimentos{painel.data ? ` (${fmt(painel.data.total)})` : ""}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="pickings" className="mt-4">
-          <FilaPickings armazemId={armazemId} podeGerar={podeGerar} onSimular={(tipo, pickings) => gerar(tipo, pickings)} />
-        </TabsContent>
-        <TabsContent value="documentos" className="mt-4">
+      {regras && (
+        <section className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
+          <StatusPill tone="warning">Regra do picking</StatusPill>
+          <p className="min-w-0 flex-1 text-body-sm text-foreground">{regras}</p>
+          {podeGerar && <Button variant="outline" size="sm" onClick={gerar}>Ver na geração</Button>}
+        </section>
+      )}
+
+      <SectionCard title="Abastecimentos" flush>
+        <div className="p-4">
           <DocumentosAbastecimento
             filtros={filtros}
             onFiltros={setFiltros}
@@ -166,8 +176,8 @@ export function AbastecimentoPage({ onNavigate }: AbastecimentoPageProps) {
             onAbrir={abrir}
             onCancelar={setCancelarId}
           />
-        </TabsContent>
-      </Tabs>
+        </div>
+      </SectionCard>
 
       <CancelarAbastecimentoDialog
         alvo={cancelarId ? { tipo: "documento", id: cancelarId } : null}
