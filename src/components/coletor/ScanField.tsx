@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { ScanLine } from "lucide-react";
 import { useFeedback } from "@/hooks/useFeedback";
+import { EVENTO_REFOCAR_LEITURA } from "@/lib/coletorFoco";
 
 interface ScanFieldProps {
   label?: string;
@@ -50,7 +51,12 @@ export function ScanField({
       }
     };
     document.addEventListener("visibilitychange", handleFocus);
-    return () => document.removeEventListener("visibilitychange", handleFocus);
+    // Um aviso do coletor fechou (erro de leitura, por exemplo): volta a focar para o operador bipar de novo
+    window.addEventListener(EVENTO_REFOCAR_LEITURA, handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleFocus);
+      window.removeEventListener(EVENTO_REFOCAR_LEITURA, handleFocus);
+    };
   }, [disabled]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -131,6 +137,7 @@ export function ScanField({
         onBlur={handleBlur}
         disabled={disabled}
         readOnly={shouldSuppressKeyboard && isReadOnly}
+        aria-label={label}
         className="absolute inset-0 opacity-0 w-full h-full cursor-text"
         autoComplete="off"
       />
