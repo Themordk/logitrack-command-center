@@ -1,19 +1,18 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { render, fireEvent, screen, waitFor, cleanup, act } from "@testing-library/react";
 const m = vi.hoisted(() => ({ overlay: vi.fn(), rpc: vi.fn(), offline: vi.fn(), navegar: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), erro: vi.fn(), toastErro: vi.fn() }));
+// O endereço vem de rpc_coletor_armz_ler_endereco; as demais RPCs passam por m.rpc
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  rpc: m.rpc,
-  from: (tabela: string) => {
-    const resultado = () => ({ data: tabela === "endereco" ? [{ id: "novo", descricao: "R5000-P03-N01-A01", situacao: "LIVRE", tipo_endereco: "PICKING" }] : null, error: null });
-    const q: Record<string, unknown> = {};
-    for (const metodo of ["select", "eq", "limit", "single", "maybeSingle", "insert"]) q[metodo] = () => q;
-    q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(resultado()).then(resolve);
-    return q;
+  rpc: (nome: string, args: Record<string, unknown>) => {
+    if (nome === "rpc_coletor_armz_ler_endereco") return Promise.resolve({ data: { sucesso: true, codigo: "OK", dados: { endereco: { id: "novo", descricao: "R5000-P03-N01-A01", situacao: "LIVRE", tipo: "PICKING", codigo: 101 }, aviso: null } }, error: null });
+    if (nome === "rpc_coletor_armz_registrar_sugestao") return Promise.resolve({ data: { sucesso: true, codigo: "OK" }, error: null });
+    return m.rpc(nome, args);
   },
+  from: (tabela: string) => { throw new Error(`leitura direta de ${tabela}`); },
 } }));
 vi.mock("sonner", () => ({ toast: { error: m.toastErro, info: vi.fn(), success: vi.fn() } }));
 vi.mock("@/hooks/useOfflineAction", () => ({ useOfflineAction: () => ({ execute: m.offline, isOnline: true }) }));
-vi.mock("@/hooks/useCancelamentoListener", () => ({ useCancelamentoListener: () => ({ cancelamento: null }), documentoEntradaCancelado: vi.fn() }));
+vi.mock("@/hooks/useCancelamentoListener", () => ({ useCancelamentoListener: () => ({ cancelamento: null }) }));
 vi.mock("@/hooks/useResultDialog", () => ({ useResultDialog: () => ({ showWarning: m.aviso, showSuccess: m.sucesso, showError: m.erro, dialogProps: {} }) }));
 vi.mock("@/contexts/OcorrenciaColetorContext", () => ({ useOcorrenciaColetorContext: () => ({ setFabVisivel: vi.fn() }) }));
 vi.mock("@/components/coletor/ColetorLayout", () => ({ ColetorLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));

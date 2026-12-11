@@ -17,6 +17,9 @@ export interface PickingDestino {
   tipo_picking?: string | null;
 }
 
+export interface EanEmbalagemDestino { ean: string; fator: number; embalagem?: string | null; }
+export interface DocumentoTarefaArmazenagem { id: string; numero_nf: string | null; status: number; cancelado: boolean; }
+
 export type DestinoArmazenagem = {
   sucesso: boolean;
   codigo?: "PARAMETRO_OBRIGATORIO" | "PRODUTO_NAO_ENCONTRADO" | "TAREFA_NAO_ENCONTRADA";
@@ -25,9 +28,18 @@ export type DestinoArmazenagem = {
     produto_id: string; sku: string; descricao: string; usa_picking: boolean; varios_pickings: boolean; fator_caixa: number;
     /** usa_picking e varios_pickings: aceita armazenar em outro endereço de picking (com mínimo e máximo). */
     permite_outro_picking?: boolean;
+    /** EANs das embalagens ativas (11/12/2026): a tela confere o EAN bipado e guarda no aparelho. */
+    eans?: EanEmbalagemDestino[];
   };
-  /** restante já desconta o que está em HU (em_hu): a HU se armazena pela tela da HU. */
-  tarefa: { tarefa_id: string; requerida: number; executada: number; restante: number; em_hu?: number } | null;
+  /**
+   * restante já desconta o que está em HU (em_hu): a HU se armazena pela tela da HU.
+   * movimento_entrada_id e documentos (todas as NFs do movimento) vêm daqui para a tela Armazenar não ler tabelas.
+   */
+  tarefa: {
+    tarefa_id: string; requerida: number; executada: number; restante: number; em_hu?: number;
+    movimento_entrada_id?: string | null;
+    documentos?: DocumentoTarefaArmazenagem[];
+  } | null;
   quantidade: number;
   pickings: PickingDestino[];
   pulmao: {

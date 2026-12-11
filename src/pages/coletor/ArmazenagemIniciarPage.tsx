@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { normalizarCodigoHU, pareceCodigoHU } from "@/lib/huService";
 import { CHAVE_HU_ARMAZENAGEM } from "./ArmazenagemHUPage";
-import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -14,7 +13,7 @@ import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext
 import { EtapaIndicador } from "@/components/coletor/EtapaIndicador";
 import { ProdutoHeader } from "@/components/coletor/ProdutoHeader";
 import { StickyFooter } from "@/components/coletor/StickyFooter";
-import { buscarDestinoArmazenagem, lerPulmaoHabilitado, guardarPulmaoHabilitado, preSelecionarDestino, quantidadeSugerida, lerEanConfirmado, limparEanConfirmado, pickingInicial, permiteOutroPicking, CHAVE_PERMITE_OUTRO_PICKING } from "@/lib/armazenagemService";
+import { buscarDestinoArmazenagem, chamarRpcArmazenagem, lerPulmaoHabilitado, guardarPulmaoHabilitado, preSelecionarDestino, quantidadeSugerida, lerEanConfirmado, limparEanConfirmado, pickingInicial, permiteOutroPicking, CHAVE_PERMITE_OUTRO_PICKING, eansParaConferencia, guardarDocumentosTarefa } from "@/lib/armazenagemService";
 import type { DestinoArmazenagem, PickingDestino } from "@/types/armazenagem";
 import { OcorrenciaBottomSheet } from "@/components/ocorrencia/OcorrenciaBottomSheet";
 import { lerOrigemArmazenagem, rotaListaItens } from "@/lib/armazenagemOrigem";
@@ -120,6 +119,11 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
           : resposta.recomendacao,
       } : resposta;
       setDestino(d);
+      // EANs, movimento e NFs da tarefa vêm do destino (sem ler produto_embalagem/tarefa/movimento direto):
+      // EANs ficam no aparelho para conferir sem sinal; movimento e NFs seguem para a tela Armazenar
+      if (d.produto.eans) await cacheData(`ean_emb_produto_${produtoId}`, eansParaConferencia(d.produto.eans), 480).catch(() => {});
+      if (d.tarefa?.movimento_entrada_id) sessionStorage.setItem("coletor_armazenagem_movimento_id", d.tarefa.movimento_entrada_id);
+      guardarDocumentosTarefa(d.tarefa?.documentos);
       const habilitado = d.pulmao.habilitado !== false;
       setPulmaoHabilitado(habilitado);
       guardarPulmaoHabilitado(armazemId, habilitado);
@@ -132,7 +136,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     } finally {
       setLoadingDestino(false);
     }
-  }, [armazemId, cancelamento, origemId]);
+  }, [armazemId, cancelamento, origemId, cacheData]);
 
   useEffect(() => {
     if (preloadedTarefa) carregarDestino(preloadedTarefa.produto_id, preloadedTarefa.tarefa_id);
@@ -142,12 +146,11 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
   const buscarTarefaOnline = async (code: string): Promise<TarefaResult> => {
     if (!tenantId || !empresaId) throw new Error("Tenant/empresa não identificados");
 
-    const { data, error } = await supabase.rpc("fn_buscar_dados_armazenagem" as any, {
+    const data = await chamarRpcArmazenagem<TarefaResult[] | null>("fn_buscar_dados_armazenagem", {
       p_tenant_id: tenantId,
       p_empresa_ids: [empresaId],
       p_ean: code,
     });
-    if (error) throw error;
     if (!data || data.length === 0) throw new Error("Nenhuma tarefa encontrada para este código");
     return data[0] as TarefaResult;
   };
@@ -189,17 +192,10 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
             return;
           }
         } else {
-          const { data: embData, error: embErr } = await (supabase as any)
-            .from("produto_embalagem")
-            .select("ean, fator")
-            .eq("produto_id", tarefa.produto_id);
-
-          if (embErr) throw embErr;
-
-          embMap = (embData || []).map((e: any) => ({
-            ean: String(e.ean).trim().toUpperCase(),
-            fator: Number(e.fator) || 1,
-          }));
+          // EANs do destino (já carregado ao abrir a tela; se ainda não chegou, busca de novo)
+          const eans = destino?.produto.eans
+            ?? (await buscarDestinoArmazenagem({ produtoId: tarefa.produto_id, tarefaId: tarefa.tarefa_id })).produto.eans;
+          embMap = eansParaConferencia(eans);
           await cacheData(cacheKey, embMap, 480).catch(() => {});
         }
 
@@ -218,7 +214,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
             instruction: "Verifique se está com o produto correto em mãos e escaneie novamente.",
           });
         }
-      } catch (err: any) {
+      } catch (err) {
         setEanConfirmado(false);
         result.showError(err, { context: "armazenagem-confirmar-ean" });
       }
@@ -256,7 +252,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
       await cacheData(cacheKey, row, 30).catch(() => {});
       setOverlay("success");
       setOverlayMsg(code.toUpperCase().startsWith("HU-") ? `HU ${code} → ${row.descricao}` : `Produto encontrado: ${row.descricao}`);
-    } catch (err: any) {
+    } catch (err) {
       result.showError(err, { context: "armazenagem-iniciar" });
     } finally {
       setLoading(false);

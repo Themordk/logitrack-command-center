@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useCallback, useEffect, useState } from "react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -17,9 +16,9 @@ import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
 import { CancelamentoOverlay } from "@/components/coletor/CancelamentoOverlay";
-import { useCancelamentoListener, documentoEntradaCancelado } from "@/hooks/useCancelamentoListener";
+import { useCancelamentoListener, type CancelamentoNotificacao } from "@/hooks/useCancelamentoListener";
 import { lerOrigemArmazenagem, rotaListaItens } from "@/lib/armazenagemOrigem";
-import { finalizarArmazenagemCancelamento, CHAVE_PERMITE_OUTRO_PICKING, lerPulmaoHabilitado, tiposPickingDisponiveis, validarMinMaxPicking, ROTULO_TIPO_PICKING, type TipoPicking } from "@/lib/armazenagemService";
+import { finalizarArmazenagemCancelamento, chamarRpcArmazenagem, lerEnderecoArmazenagem, documentoCanceladoNaTarefa, registrarSugestaoArmazenagem, lerDocumentosTarefa, CHAVE_PERMITE_OUTRO_PICKING, lerPulmaoHabilitado, tiposPickingDisponiveis, validarMinMaxPicking, ROTULO_TIPO_PICKING, type TipoPicking } from "@/lib/armazenagemService";
 import type { PickingNaoCadastradoDados } from "@/types/armazenagem";
 import { useFeedback } from "@/hooks/useFeedback";
 import { Button } from "@/components/ui/button";
@@ -58,10 +57,22 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const { execute: executeOffline, isOnline } = useOfflineAction();
   const result = useResultDialog({ coletorMode: true });
 
-  const [movimentoEntradaId, setMovimentoEntradaId] = useState<string | null>(null);
-  const [documentoEntradaId, setDocumentoEntradaId] = useState<string | null>(null);
+  // Movimento e NFs da tarefa vêm do destino, gravados pela tela Conferir produto (sem ler tarefa/movimento direto)
+  const movimentoEntradaId = cancelamentoOrigem ? null : sessionStorage.getItem("coletor_armazenagem_movimento_id");
+  const [documentosIds] = useState<string[]>(() => (cancelamentoOrigem ? [] : lerDocumentosTarefa().map((d) => d.id)));
   const [docCanceladoInline, setDocCanceladoInline] = useState(false);
-  const { cancelamento } = useCancelamentoListener(cancelamentoOrigem ? null : documentoEntradaId, tenantId);
+  // Checagem pelo banco olhando todas as NFs do movimento (inicial e antes de cada ação)
+  const verificarCancelamento = useCallback(async (): Promise<CancelamentoNotificacao | null> => {
+    if (cancelamentoOrigem || !tarefaId) return null;
+    const r = await documentoCanceladoNaTarefa(tarefaId);
+    if (!r.cancelado) return null;
+    return { documentoEntradaId: r.documentoEntradaId ?? "", numeroNota: r.numeroNf, motivo: r.motivo, origem: r.origem, estagio: "" };
+  }, [cancelamentoOrigem, tarefaId]);
+  const { cancelamento } = useCancelamentoListener(
+    cancelamentoOrigem || !tarefaId ? null : documentosIds.length ? documentosIds : null,
+    tenantId,
+    { verificar: verificarCancelamento },
+  );
   const { error: feedbackError, success: feedbackSuccess } = useFeedback();
 
   // LMS (Fase 2): a tarefa abre depois do bipe do produto/item na origem (doca ou endereço
@@ -70,28 +81,19 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     if (tarefaId) void iniciarTarefas([tarefaId], "BIPE_ORIGEM", usuarioId);
   }, [tarefaId]);
 
-  // Resolve o documento de entrada vinculado ao movimento da tarefa
-  useEffect(() => {
-    if (cancelamentoOrigem || !movimentoEntradaId || !tenantId || !isOnline) return;
-    let ativo = true;
-    (async () => {
-      try {
-        const { data } = await (supabase as any)
-          .from("movimento_entrada_documento")
-          .select("documento_entrada_id")
-          .eq("movimento_entrada_id", movimentoEntradaId)
-          .eq("tenant_id", tenantId)
-          .limit(1)
-          .maybeSingle();
-        if (ativo && data?.documento_entrada_id) setDocumentoEntradaId(data.documento_entrada_id);
-      } catch {
-        // ignora — verificação pré-ação cobre o fallback
-      }
-    })();
-    return () => { ativo = false; };
-  }, [movimentoEntradaId, tenantId, isOnline, cancelamentoOrigem]);
-
-
+  /** Antes de ler o endereço e de gravar: alguma NF do movimento foi cancelada? Sem resposta do banco, segue (o Realtime e o finalizar cobrem). */
+  const documentoCanceladoAgora = async (): Promise<boolean> => {
+    if (cancelamentoOrigem || !isOnline || !tarefaId) return false;
+    try {
+      if (!(await verificarCancelamento())) return false;
+    } catch {
+      return false;
+    }
+    setDocCanceladoInline(true);
+    feedbackError();
+    toast.error("Este documento foi cancelado. Não armazene este item.");
+    return true;
+  };
 
   const [quantidade, setQuantidade] = useState("");
   const [enderecoScan, setEnderecoScan] = useState("");
@@ -149,49 +151,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     setCapInfo(null);
   };
 
-  // Fetch movimento_entrada_id from tarefa
-  useEffect(() => {
-    if (cancelamentoOrigem) return;
-    // Fallback offline: usa o movimento do sessionStorage
-    const movIdFromSession = sessionStorage.getItem("coletor_armazenagem_movimento_id");
-    if (movIdFromSession) setMovimentoEntradaId(movIdFromSession);
-
-    if (!tarefaId || !tenantId || !isOnline) return;
-    (async () => {
-      try {
-        const { data, error } = await (supabase as any)
-          .from("tarefa")
-          .select("id_documento_origem")
-          .eq("id", tarefaId)
-          .single();
-        if (error) throw error;
-        if (data?.id_documento_origem) {
-          const { data: meiData, error: meiErr } = await (supabase as any)
-            .from("movimento_entrada_item")
-            .select("movimento_entrada_id")
-            .eq("id", data.id_documento_origem)
-            .single();
-          if (meiErr) throw meiErr;
-          setMovimentoEntradaId(meiData?.movimento_entrada_id || null);
-        }
-      } catch (err: any) {
-        console.error("Erro ao buscar movimento_entrada_id:", err);
-      }
-    })();
-  }, [tarefaId, tenantId, isOnline, cancelamentoOrigem]);
-
-
   const handleScanEndereco = async (code: string) => {
     // Verificação pré-ação (fallback caso o Realtime falhe)
-    if (!cancelamentoOrigem && isOnline && documentoEntradaId) {
-      const cancelado = await documentoEntradaCancelado(documentoEntradaId, tenantId);
-      if (cancelado) {
-        setDocCanceladoInline(true);
-        feedbackError();
-        toast.error("Este documento foi cancelado. Não armazene este item.");
-        return;
-      }
-    }
+    if (await documentoCanceladoAgora()) return;
     setEnderecoScan(code);
     setPickingPendente(null);
     setEnderecoId(null);
@@ -201,55 +163,48 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     // LMS: mark task as started on first address scan
     markTarefaIniciadaByTarefa(tarefaId, usuarioId, "BIPE_ORIGEM");
     try {
-      let endData: { id: string; descricao: string; situacao: string; tipo_endereco: string } | null = null;
+      let endData: { id: string; descricao: string; situacao: string; tipo_endereco: string };
 
       if (!isOnline) {
+        // Sem sinal: endereço guardado no aparelho (o finalizar confere tudo quando a ação sair da fila)
         const cached = await getEnderecoFromCache(Number(code));
         if (!cached) {
-          result.showWarning("Endereço não encontrado no cache", {
-            instruction: "Escaneie este endereço quando estiver conectado à rede.",
+          result.showWarning("Endereço não encontrado no aparelho", {
+            instruction: "Leia este endereço quando o coletor estiver conectado.",
+          });
+          return;
+        }
+        if (cancelamentoOrigem && cached.id === origemCancelamentoId) {
+          result.showWarning("O destino não pode ser o endereço de cancelamento", { instruction: "Leia um endereço de picking ou pulmão." });
+          return;
+        }
+        if (!["LIVRE", "OCUPADO"].includes(cached.situacao)) {
+          result.showWarning("Endereço bloqueado", {
+            details: `Endereço ${cached.descricao} está ${cached.situacao}.`,
+            instruction: "Movimentações não são permitidas neste endereço. Procure a supervisão.",
           });
           return;
         }
         endData = cached;
       } else {
-        const { data, error } = await (supabase as any)
-          .from("endereco")
-          .select("id, descricao, situacao, tipo_endereco")
-          .eq("codigo_endereco", Number(code))
-          .eq("tenant_id", tenantId)
-          .limit(1);
-        if (error) throw error;
-        if (!data || data.length === 0) {
-          result.showWarning("Endereço não encontrado");
-          return;
-        }
-        endData = {
-          id: data[0].id,
-          descricao: data[0].descricao,
-          situacao: data[0].situacao,
-          tipo_endereco: data[0].tipo_endereco || "",
-        };
+        // O banco recusa com código (não encontrado, outro armazém, bloqueado, endereço de cancelamento)
+        const lido = await lerEnderecoArmazenagem({
+          codigo: code,
+          tarefaId,
+          destinoTipo,
+          origemCancelamentoId: cancelamentoOrigem ? origemCancelamentoId : null,
+        });
+        endData = { id: lido.endereco.id, descricao: lido.endereco.descricao, situacao: lido.endereco.situacao, tipo_endereco: lido.endereco.tipo || "" };
         await saveEnderecoToCache({ ...endData, codigo_endereco: Number(code) }).catch(() => {});
       }
 
-      if (cancelamentoOrigem && endData.id === origemCancelamentoId) {
-        result.showWarning("O destino não pode ser o endereço de cancelamento", { instruction: "Escaneie um endereço de picking ou pulmão." });
-        return;
-      }
-      if (!["LIVRE", "OCUPADO"].includes(endData.situacao)) {
-        result.showWarning("Endereço bloqueado", {
-          details: `Endereço ${endData.descricao} está ${endData.situacao}.`,
-          instruction: "Movimentações não são permitidas neste endereço. Procure a supervisão.",
-        });
-        return;
-      }
       setEnderecoId(endData.id);
       setEnderecoDesc(endData.descricao);
       setEnderecoTipo(endData.tipo_endereco || "");
       setOverlay("success");
       setOverlayMsg(`Endereço: ${endData.descricao}`);
-    } catch (err: any) {
+    } catch (err) {
+      feedbackError();
       result.showError(err, { context: "armazenagem-execucao-endereco" });
     }
   };
@@ -280,7 +235,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
 
     // Validar endereço com as regras de armazenagem (somente PICKING) — pula quando offline
     if (enderecoTipo === "PICKING" && isOnline) {
-      const { data: validacao, error: valErr } = await (supabase as any).rpc("rpc_validar_endereco_picking", {
+      const validacao = await chamarRpcArmazenagem<{ valido: boolean; erros?: string[] } | null>("rpc_validar_endereco_picking", {
         p_tenant_id: tenantId,
         p_armazem_id: armazemId,
         p_produto_id: produtoId,
@@ -289,7 +244,6 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
         p_validade: validadeRaw && validadeRaw !== "1900-01-01" ? validadeRaw : null,
         p_quantidade: qtdFinal,
       });
-      if (valErr) throw valErr;
       if (validacao && !validacao.valido) {
         setSaving(false);
         result.showWarning("Endereço não permitido", {
@@ -423,26 +377,18 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     }
 
     // --- SUCESSO ---
-    // Log da sugestão (não crítico)
-    try {
-      const empresaIdLog = localStorage.getItem("core_empresa_id");
-      await (supabase as any).from("log_sugestao_armazenagem").insert({
-        tenant_id: tenantId,
-        empresa_id: empresaIdLog,
-        armazem_id: armazemId,
-        produto_id: produtoId,
-        endereco_sugerido_id: recEndId || destinoEndId || enderecoId,
-        endereco_escolhido_id: enderecoId,
-        score: 0,
-        tipo_sugestao: "RECOMENDACAO_DESTINO",
-        motivo_sugestao: recDestino || null,
-        aceita: recEndId ? enderecoId === recEndId : null,
-        lote: lote || null,
+    // Registro da sugestão (não crítico; a operação repetida não duplica)
+    if (enderecoId) {
+      registrarSugestaoArmazenagem({
+        tarefaId,
+        enderecoEscolhidoId: enderecoId,
+        enderecoRecomendadoId: recEndId || null,
+        enderecoDestinoId: destinoEndId || null,
+        motivo: recDestino || null,
         quantidade: Number(quantidade),
-        usuario_id: usuarioId,
-      });
-    } catch (logErr) {
-      console.error("Log de sugestão falhou (não crítico):", logErr);
+        lote: lote || null,
+        idOperacao: crypto.randomUUID(),
+      }).catch((logErr) => console.error("Registro da sugestão falhou (não crítico):", logErr));
     }
 
     // Mensagem de sucesso diferenciada quando picking foi registrado inline
@@ -466,22 +412,14 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     if (saving || !tarefaId || !tenantId || !usuarioId || !enderecoId || !quantidade || (!cancelamentoOrigem && !movimentoEntradaId)) return;
 
     // Verificação pré-ação (fallback caso o Realtime falhe)
-    if (!cancelamentoOrigem && isOnline && documentoEntradaId) {
-      const cancelado = await documentoEntradaCancelado(documentoEntradaId, tenantId);
-      if (cancelado) {
-        setDocCanceladoInline(true);
-        feedbackError();
-        toast.error("Este documento foi cancelado. Não armazene este item.");
-        return;
-      }
-    }
+    if (await documentoCanceladoAgora()) return;
 
     setSaving(true);
     try {
       await executarArmazenagem(pickingPendente && pickingPendente.enderecoId === enderecoId ? pickingPendente.params : undefined);
-    } catch (err: any) {
+    } catch (err) {
       // Apenas exceções de infraestrutura (assert_tenant_match, rede, etc.)
-      const msg = err.message || "Erro inesperado ao registrar armazenagem";
+      const msg = (err instanceof Error && err.message) || "Erro inesperado ao registrar armazenagem";
       result.showError(new Error(msg), { context: "armazenagem-execucao" });
     } finally {
       setSaving(false);
@@ -503,8 +441,8 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
         p_picking_est_minimo: Number(pickingEstMinimo),
         p_picking_est_maximo: Number(pickingEstMaximo),
       });
-    } catch (err: any) {
-      const msg = err.message || "Erro ao registrar armazenagem";
+    } catch (err) {
+      const msg = (err instanceof Error && err.message) || "Erro ao registrar armazenagem";
       result.showError(new Error(msg), { context: "armazenagem-execucao" });
     } finally {
       setSaving(false);
