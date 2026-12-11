@@ -18,15 +18,64 @@ export function guardarPulmaoHabilitado(armazemId: string | null, habilitado: bo
 
 export function preSelecionarDestino(destino: DestinoRecomendado, pulmaoHabilitado: boolean): "PICKING" | "PULMAO" | null {
   if (destino === "SEM_DESTINO") return null;
-  if (destino === "PICKING" || destino === "DIVIDIR" || (destino === "SEM_PICKING" && !pulmaoHabilitado)) return "PICKING";
+  if (destino === "PICKING" || destino === "DIVIDIR" || destino === "OUTRO_PICKING" || (destino === "SEM_PICKING" && !pulmaoHabilitado)) return "PICKING";
   return "PULMAO";
 }
 
-export function quantidadeSugerida(destino: DestinoArmazenagem | null, escolha: "PICKING" | "PULMAO", restante: number): number {
+/**
+ * Quantidade que a execução já propõe. `outroEndereco` = o operador vai para um endereço de picking
+ * que não é o recomendado (vários pickings): propõe a parte que o banco destinou a outro picking.
+ */
+export function quantidadeSugerida(destino: DestinoArmazenagem | null, escolha: "PICKING" | "PULMAO", restante: number, outroEndereco = false): number {
   const rec = destino?.recomendacao;
-  return escolha === "PICKING" && rec && (rec.destino === "DIVIDIR" || (rec.destino === "PICKING" && rec.quantidade_sem_destino > 0))
+  if (escolha === "PICKING" && outroEndereco && (rec?.quantidade_outro_picking ?? 0) > 0) return rec!.quantidade_outro_picking!;
+  const sobra = (rec?.quantidade_sem_destino ?? 0) + (rec?.quantidade_outro_picking ?? 0);
+  return escolha === "PICKING" && rec && (rec.destino === "DIVIDIR" || (rec.destino === "PICKING" && sobra > 0))
     ? rec.quantidade_picking
     : (destino?.quantidade ?? restante);
+}
+
+/* ── Vários pickings: armazenar em outro endereço de picking do produto ── */
+
+/** Sessão: produto aceita outro endereço de picking (vem de rpc_coletor_armazenagem_destino). */
+export const CHAVE_PERMITE_OUTRO_PICKING = "coletor_armazenagem_permite_outro_picking";
+
+/** O produto aceita outro endereço de picking? (decidido pelo banco: usa_picking e varios_pickings) */
+export const permiteOutroPicking = (destino: DestinoArmazenagem | null | undefined): boolean =>
+  !!destino?.produto.permite_outro_picking;
+
+/**
+ * Picking que a tela 2 já deixa escolhido: o recomendado; sem recomendação, o primeiro mapeado.
+ * Em OUTRO_PICKING nenhum fica escolhido: o operador bipa o endereço novo na execução.
+ */
+export function pickingInicial(destino: DestinoArmazenagem | null | undefined): string | null {
+  if (!destino) return null;
+  if (destino.recomendacao.endereco_id) return destino.recomendacao.endereco_id;
+  if (destino.recomendacao.destino === "OUTRO_PICKING") return null;
+  return destino.pickings.find((p) => p.mapeado !== false)?.endereco_id ?? null;
+}
+
+export const TIPOS_PICKING = ["FRACIONADO", "MASTER", "PDV"] as const;
+export type TipoPicking = (typeof TIPOS_PICKING)[number];
+export const ROTULO_TIPO_PICKING: Record<TipoPicking, string> = { FRACIONADO: "Fracionado", MASTER: "Master", PDV: "PDV" };
+
+/** Tipos aceitos no cadastro do picking novo (o banco manda tipos_disponiveis; sem a lista, todos). */
+export function tiposPickingDisponiveis(tipos: string[] | null | undefined): TipoPicking[] {
+  if (!tipos || tipos.length === 0) return [...TIPOS_PICKING];
+  return TIPOS_PICKING.filter((t) => tipos.includes(t));
+}
+
+/**
+ * Mesma regra do banco (PICKING_PARAMETROS_INVALIDOS): valores a partir de zero e, com máximo,
+ * mínimo menor ou igual ao máximo. Devolve a mensagem para o operador ou null se estiver ok.
+ */
+export function validarMinMaxPicking(minimoTexto: string, maximoTexto: string): string | null {
+  if (minimoTexto.trim() === "" || maximoTexto.trim() === "") return "Preencha estoque mínimo e máximo.";
+  const minimo = Number(minimoTexto);
+  const maximo = Number(maximoTexto);
+  if (!Number.isFinite(minimo) || !Number.isFinite(maximo) || minimo < 0 || maximo < 0) return "Mínimo e máximo devem ser números a partir de zero.";
+  if (maximo > 0 && minimo > maximo) return "O mínimo não pode ser maior que o máximo.";
+  return null;
 }
 
 type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;

@@ -9,13 +9,13 @@ import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { useOffline } from "@/contexts/OfflineContext";
-import { Loader2, Database, Check, Lock, TrendingUp, Ban, CircleCheck, ChevronDown, ChevronUp, Info, WifiOff, OctagonX, TriangleAlert } from "lucide-react";
+import { Loader2, Database, Check, Lock, TrendingUp, Ban, CircleCheck, ChevronDown, ChevronUp, Info, WifiOff, OctagonX, TriangleAlert, MapPinPlus } from "lucide-react";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
 import { EtapaIndicador } from "@/components/coletor/EtapaIndicador";
 import { ProdutoHeader } from "@/components/coletor/ProdutoHeader";
 import { StickyFooter } from "@/components/coletor/StickyFooter";
 import { QtdEmCaixa } from "@/components/coletor/QtdEmCaixa";
-import { buscarDestinoArmazenagem, lerPulmaoHabilitado, guardarPulmaoHabilitado, preSelecionarDestino, quantidadeSugerida, lerEanConfirmado, limparEanConfirmado } from "@/lib/armazenagemService";
+import { buscarDestinoArmazenagem, lerPulmaoHabilitado, guardarPulmaoHabilitado, preSelecionarDestino, quantidadeSugerida, lerEanConfirmado, limparEanConfirmado, pickingInicial, permiteOutroPicking, CHAVE_PERMITE_OUTRO_PICKING } from "@/lib/armazenagemService";
 import type { DestinoArmazenagem, PickingDestino } from "@/types/armazenagem";
 import { OcorrenciaBottomSheet } from "@/components/ocorrencia/OcorrenciaBottomSheet";
 import { lerOrigemArmazenagem, rotaListaItens } from "@/lib/armazenagemOrigem";
@@ -94,6 +94,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
   const [loadingDestino, setLoadingDestino] = useState(false);
   const [escolha, setEscolha] = useState<"PICKING" | "PULMAO" | null>(null);
   const [pickingSelId, setPickingSelId] = useState<string | null>(null);
+  // Vários pickings: o operador vai bipar outro endereço de picking (não o mapeado/recomendado)
+  const [outroEndereco, setOutroEndereco] = useState(false);
   const [verPickings, setVerPickings] = useState(false);
   const [pulmaoHabilitado, setPulmaoHabilitado] = useState(() => lerPulmaoHabilitado(armazemId));
   const [ocorrenciaAberta, setOcorrenciaAberta] = useState(false);
@@ -103,6 +105,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     setDestinoErro(false);
     setEscolha(null);
     setPickingSelId(null);
+    setOutroEndereco(false);
     setPulmaoHabilitado(lerPulmaoHabilitado(armazemId));
     if (!navigator.onLine) { setDestinoErro(true); return; }
     setLoadingDestino(true);
@@ -120,7 +123,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
       guardarPulmaoHabilitado(armazemId, habilitado);
       const r = d.recomendacao;
       setEscolha(preSelecionarDestino(r.destino, habilitado));
-      setPickingSelId(r.endereco_id || d.pickings[0]?.endereco_id || null);
+      setPickingSelId(pickingInicial(d));
+      setOutroEndereco(r.destino === "OUTRO_PICKING");
     } catch {
       setDestinoErro(true);
     } finally {
@@ -278,11 +282,10 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     if (!sessionStorage.getItem("coletor_armazenagem_hu")) {
       sessionStorage.removeItem("coletor_armazenagem_hu_codigo");
     }
-    const pk = escolha === "PICKING"
-      ? (destino?.pickings.find((p) => p.endereco_id === pickingSelId) || destino?.pickings[0] || null)
-      : null;
+    const pk = escolha === "PICKING" ? pickingAtual : null;
     const recom = destino?.recomendacao;
-    const qtdSugerida = quantidadeSugerida(destino, escolha, tarefa.qtd_a_armazenar);
+    const qtdSugerida = quantidadeSugerida(destino, escolha, tarefa.qtd_a_armazenar, escolha === "PICKING" && (!pk || pk.mapeado === false));
+    sessionStorage.setItem(CHAVE_PERMITE_OUTRO_PICKING, permiteOutro ? "S" : "N");
     sessionStorage.setItem("coletor_armazenagem_destino_tipo", escolha || "PULMAO");
     sessionStorage.setItem("coletor_armazenagem_destino_endereco_id", pk?.endereco_id || "");
     sessionStorage.setItem("coletor_armazenagem_destino_endereco_desc", pk?.endereco || "");
@@ -295,13 +298,18 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
   const travado = !!preloadedTarefa && !eanConfirmado;
   const fatorCaixa = Number(destino?.produto.fator_caixa || tarefa?.fator_caixa || 1);
   const pickings = destino?.pickings ?? [];
-  const pickingAtual = pickings.find((p) => p.endereco_id === pickingSelId) || pickings[0] || null;
+  const permiteOutro = permiteOutroPicking(destino);
+  const pickingAtual = outroEndereco
+    ? null
+    : (pickings.find((p) => p.endereco_id === pickingSelId) || pickings.find((p) => p.mapeado !== false) || null);
   const rec = destino?.recomendacao;
   const semDestino = rec?.destino === "SEM_DESTINO";
+  const qtdOutroPicking = rec?.quantidade_outro_picking ?? 0;
   const dataValida = (d: string | null | undefined) => !!d && !d.startsWith("1900-01-01");
 
   const statusPicking = (p: PickingDestino) => {
     if (!["LIVRE", "OCUPADO"].includes(p.situacao)) return { Icon: Lock, cor: "text-[hsl(213,31%,55%)]", txt: "bloqueado" };
+    if (p.status === "NAO_MAPEADO") return { Icon: MapPinPlus, cor: "text-info", txt: "não é picking dele" };
     if (p.status === "ACIMA_MAXIMO") return { Icon: TrendingUp, cor: "text-[#ef5350]", txt: "acima do máximo" };
     if (p.status === "CHEIO") return { Icon: Ban, cor: "text-[#ef5350]", txt: "cheio" };
     if (p.status === "SEM_LIMITE") return { Icon: CircleCheck, cor: "text-[#22C55E]", txt: "sem máximo" };
@@ -375,11 +383,17 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
                     <span className="text-[10px] uppercase font-semibold text-[hsl(213,31%,65%)]">Picking</span>
                     {destinoErro ? (
                       <span className="text-[11px] text-[hsl(213,31%,55%)]">Bipe o endereço</span>
+                    ) : outroEndereco ? (
+                      <>
+                        <span className="text-sm font-semibold text-foreground">Outro endereço</span>
+                        <span className="text-sm text-muted-foreground">Bipe na próxima etapa</span>
+                        <span className="flex items-center gap-1 text-sm font-semibold text-info"><MapPinPlus size={14} aria-hidden /> novo picking</span>
+                      </>
                     ) : pickingAtual ? (
                       <>
                         <QtdEmCaixa qtd={Number(pickingAtual.saldo)} fatorCaixa={fatorCaixa} size="md" align="left" />
                         <span className="text-[10px] text-[hsl(213,31%,55%)]">
-                          {pickingAtual.est_maximo == null ? "sem máximo" : `mín ${pickingAtual.est_minimo} · máx ${pickingAtual.est_maximo}`}
+                          {pickingAtual.mapeado === false ? "informe mín. e máx." : pickingAtual.est_maximo == null ? "sem máximo" : `mín ${pickingAtual.est_minimo} · máx ${pickingAtual.est_maximo}`}
                         </span>
                         <span className="font-mono text-[11px] font-bold text-[hsl(280,70%,65%)] truncate">{pickingAtual.endereco}</span>
                         {(() => { const s = semDestino ? { Icon: OctagonX, cor: "text-destructive", txt: "sem destino" } : statusPicking(pickingAtual); return (
@@ -407,31 +421,43 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
                 </div>
               )}
 
-              {pickings.length > 1 && (
+              {(pickings.length > 1 || (permiteOutro && pickings.length > 0)) && (
                 <div className="mt-1">
                   <button type="button" onClick={() => setVerPickings((v) => !v)} className="min-h-[32px] flex items-center gap-1 text-[12px] font-semibold text-[hsl(217,91%,65%)]">
-                    {verPickings ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Ver {pickings.length} pickings
+                    {verPickings ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {permiteOutro ? "Ver pickings ou outro endereço" : `Ver ${pickings.length} pickings`}
                   </button>
                   {verPickings && (
                     <div className="flex flex-col gap-1">
                       {pickings.map((p) => {
                         const s = statusPicking(p);
-                        const sel = pickingAtual?.endereco_id === p.endereco_id;
+                        const sel = !outroEndereco && pickingAtual?.endereco_id === p.endereco_id;
                         return (
                           <button
                             key={p.endereco_id}
                             type="button"
                             disabled={travado || semDestino}
-                            onClick={() => { setPickingSelId(p.endereco_id); setEscolha("PICKING"); setVerPickings(false); }}
+                            onClick={() => { setPickingSelId(p.endereco_id); setOutroEndereco(false); setEscolha("PICKING"); setVerPickings(false); }}
                             className={`min-h-[40px] rounded-lg border px-2 flex items-center justify-between gap-2 text-[11px] ${sel ? "border-[hsl(217,91%,60%)] bg-[hsl(217,91%,50%)]/12" : "border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)]"}`}
                           >
                             <span className="font-mono font-bold text-[hsl(280,70%,65%)]">{p.endereco}</span>
                             <span className="text-white">{p.saldo}</span>
-                            <span className="text-[hsl(213,31%,55%)]">{p.est_maximo == null ? "s/ máx" : `${p.est_minimo}/${p.est_maximo}`}</span>
+                            <span className="text-[hsl(213,31%,55%)]">{p.mapeado === false ? "s/ mapa" : p.est_maximo == null ? "s/ máx" : `${p.est_minimo}/${p.est_maximo}`}</span>
                             <span className={`flex items-center gap-1 ${s.cor}`}><s.Icon size={11} /> {s.txt}</span>
                           </button>
                         );
                       })}
+                      {permiteOutro && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={travado || semDestino}
+                          aria-pressed={outroEndereco}
+                          onClick={() => { setOutroEndereco(true); setEscolha("PICKING"); setVerPickings(false); }}
+                          className={`min-h-[48px] justify-start gap-2 text-sm ${outroEndereco ? "border-primary bg-primary/10" : ""}`}
+                        >
+                          <MapPinPlus size={16} aria-hidden /> Outro endereço de picking
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -466,6 +492,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
                 <span>
                   {rec.destino === "SEM_PICKING" && !pulmaoHabilitado ? "Bipe um endereço de picking para cadastrá-lo" : rec.motivo}
                   {rec.destino === "DIVIDIR" && ` Picking recebe ${rec.quantidade_picking}; ${rec.quantidade_pulmao} vão para o pulmão.`}
+                  {rec.destino === "PICKING" && qtdOutroPicking > 0 && ` Picking recebe ${rec.quantidade_picking.toLocaleString("pt-BR")}; ${qtdOutroPicking.toLocaleString("pt-BR")} vão para outro endereço de picking.`}
+                  {(rec.destino === "OUTRO_PICKING" || (outroEndereco && escolha === "PICKING")) && " Se o endereço ainda não for picking deste produto, informe o mínimo e o máximo dele ao armazenar."}
                 </span>
               </div>
             ) : null}
@@ -476,7 +504,7 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
       {tarefa && !loading && (
         <StickyFooter>
           <ActionButton onClick={semDestino ? () => setOcorrenciaAberta(true) : handleConfirm} variant={semDestino ? "warning" : "primary"} disabled={travado || loadingDestino || (!semDestino && !escolha)}>
-            {semDestino ? "REGISTRAR OCORRÊNCIA" : escolha === "PICKING" ? "SEGUIR PARA O PICKING" : escolha === "PULMAO" ? "SEGUIR PARA O PULMÃO" : "ESCOLHA O DESTINO"}
+            {semDestino ? "REGISTRAR OCORRÊNCIA" : escolha === "PICKING" ? (outroEndereco || pickingAtual?.mapeado === false ? "SEGUIR PARA OUTRO PICKING" : "SEGUIR PARA O PICKING") : escolha === "PULMAO" ? "SEGUIR PARA O PULMÃO" : "ESCOLHA O DESTINO"}
           </ActionButton>
         </StickyFooter>
       )}
