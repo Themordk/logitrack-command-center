@@ -28,14 +28,27 @@ Plano aprovado pelo dono em 09/12/2026 (doc "Plano · Armazenagem de entrada com
 | Ordem | Arquivo | QA |
 |---|---|---|
 | 1 | `migrations/20261209170000_armz_hu_base.sql` | aplicado em 09/12/2026 (`armz_hu_base`) |
-| 2 | `migrations/20261209170100_armz_hu_rpcs.sql` | aguardando aprovação para aplicar |
-| 3 | `migrations/20261209170200_armz_hu_destino_listas.sql` | aguardando aprovação para aplicar |
-| — | `qa_teste_armazenagem_hu.sql` | bateria `qa.fn_teste_armazenagem_hu()` — **só QA** |
+| 2 | `migrations/20261209170100_armz_hu_rpcs.sql` | aplicado em 11/12/2026 (`armz_hu_rpcs`) |
+| 3 | `migrations/20261209170200_armz_hu_destino_listas.sql` | aplicado em 11/12/2026 (`armz_hu_destino_listas`) |
+| — | `qa_teste_armazenagem_hu.sql` | bateria `qa.fn_teste_armazenagem_hu()` — **só QA**; 11/12/2026: 15/15 ok |
 | — | `99_reversao.sql` | definições antigas copiadas do QA antes dos itens 2 e 3 |
 
 Frontend: `ArmazenagemMovimentoPage` (rota `/coletor/armazenagem/itens` da entrada; cancelamentos seguem em
 `ArmazenagemItensPage`), `ArmazenagemHUPage` reescrita, painel e lista de movimentos com "N HUs · N itens soltos",
 pulmão indicado na execução do item e campo "Maior HU aceita" no cadastro de endereços.
+
+## Histórico no QA
+
+- 11/12/2026: antes de aplicar a parte 3, o destino (`rpc_coletor_armazenagem_destino`) já tinha mudado no QA pela
+  release de vários pickings (20261210170100, também em produção). A parte 3 foi refeita sobre essa versão
+  (mantém `OUTRO_PICKING`, `quantidade_outro_picking` e os endereços `NAO_MAPEADO`) e o `99_reversao.sql` volta para ela.
+- Destino, lista de movimentos e painel passaram a `SECURITY DEFINER`: usam `_fn_armz_qtd_em_hu`/`_fn_armz_sugerir_pulmao`,
+  fechadas ao `authenticated`; a checagem de tenant (`assert_tenant_access`) continua no início das três.
+- Bateria como o usuário Izaias (role authenticated): 15/15. Casos 14 (sem permissão) e 15 (outro tenant) rodaram na
+  forma reduzida: o QA não tem usuário sem permissão de armazenagem nem movimento/HU de outro tenant. Nada ficou gravado
+  (pulmões QA-PUL-*, picking de teste e reservas desfeitos; HU-000000113/114 seguem Fechadas).
+- Avisos de segurança: só os de sempre (RPC executável pelo `authenticated`, como as outras 400; `armz_reserva_endereco`
+  com RLS e sem política, de propósito: só as funções gravam).
 
 ## Produção
 

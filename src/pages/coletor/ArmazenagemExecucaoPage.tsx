@@ -4,7 +4,7 @@ import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
-import { Archive, MapPin, AlertTriangle, CircleCheck, Minus, Plus } from "lucide-react";
+import { Archive, MapPin, AlertTriangle, CircleCheck, Minus, Plus, Info } from "lucide-react";
 import { iniciarTarefas, markTarefaIniciadaByTarefa } from "@/lib/lmsTimestamp";
 import type { OcorrenciaContexto } from "@/components/ocorrencia/RegistrarOcorrenciaModal";
 import { EtapaIndicador } from "@/components/coletor/EtapaIndicador";
@@ -19,7 +19,8 @@ import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext
 import { CancelamentoOverlay } from "@/components/coletor/CancelamentoOverlay";
 import { useCancelamentoListener, documentoEntradaCancelado } from "@/hooks/useCancelamentoListener";
 import { lerOrigemArmazenagem, rotaListaItens } from "@/lib/armazenagemOrigem";
-import { finalizarArmazenagemCancelamento } from "@/lib/armazenagemService";
+import { finalizarArmazenagemCancelamento, CHAVE_PERMITE_OUTRO_PICKING, lerPulmaoHabilitado, tiposPickingDisponiveis, validarMinMaxPicking, ROTULO_TIPO_PICKING, type TipoPicking } from "@/lib/armazenagemService";
+import type { PickingNaoCadastradoDados } from "@/types/armazenagem";
 import { useFeedback } from "@/hooks/useFeedback";
 
 interface Props { onNavigate: (path: string) => void; }
@@ -41,6 +42,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const produtoSku = sessionStorage.getItem("coletor_armazenagem_produto_sku") || "";
   const qtdRestante = Number(sessionStorage.getItem("coletor_armazenagem_qtd_restante") || "0");
   const variosPickings = sessionStorage.getItem("coletor_armazenagem_varios_pickings") === "S";
+  // Vários pickings (decidido por rpc_coletor_armazenagem_destino): aceita outro endereço de picking
+  const permiteOutroPicking = sessionStorage.getItem(CHAVE_PERMITE_OUTRO_PICKING) === "S";
+  const pulmaoHabilitado = lerPulmaoHabilitado(localStorage.getItem("core_armazem_id"));
   const huCodigo = sessionStorage.getItem("coletor_armazenagem_hu_codigo") || "";
   const destinoTipo = sessionStorage.getItem("coletor_armazenagem_destino_tipo") === "PICKING" ? "PICKING" : "PULMAO";
   const pulmaoIndicado = destinoTipo === "PULMAO" ? sessionStorage.getItem("coletor_armazenagem_pulmao_indicado") || "" : "";
@@ -96,9 +100,13 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const [overlay, setOverlay] = useState<OverlayType>(null);
   const [overlayMsg, setOverlayMsg] = useState("");
   const [showCapModal, setShowCapModal] = useState(false);
-  const [capInfo, setCapInfo] = useState<{ maximo: number; saldoAtual: number; cabeMais: number } | null>(null);
+  const [capInfo, setCapInfo] = useState<{ maximo: number; saldoAtual: number; cabeMais: number; pickingNovo?: boolean } | null>(null);
   const [showPickingModal, setShowPickingModal] = useState(false);
-  const [pickingTipo, setPickingTipo] = useState<"FRACIONADO" | "MASTER" | "PDV">("FRACIONADO");
+  const [pickingTipo, setPickingTipo] = useState<TipoPicking>("FRACIONADO");
+  // Dados do PICKING_NAO_CADASTRADO (picking novo ou adicional, tipos aceitos, pickings que o produto já tem)
+  const [pickingNovo, setPickingNovo] = useState<PickingNaoCadastradoDados | null>(null);
+  // Picking novo informado e recusado por capacidade: reenviado ao armazenar a parte que cabe
+  const [pickingPendente, setPickingPendente] = useState<{ enderecoId: string; params: { p_picking_tipo: string; p_picking_est_minimo: number; p_picking_est_maximo: number } } | null>(null);
   const [pickingEstMinimo, setPickingEstMinimo] = useState("");
   const [pickingEstMaximo, setPickingEstMaximo] = useState("");
 
@@ -144,6 +152,16 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       titulo: "Quantidade excede o permitido",
       icone: "warning",
     },
+    PICKING_ENDERECO_OUTRO_PRODUTO: {
+      titulo: "Endereço é picking de outro produto",
+      icone: "warning",
+      instrucao: "Bipe outro endereço de picking.",
+    },
+    ENDERECO_COM_OUTRO_PRODUTO: {
+      titulo: "Endereço com outro produto",
+      icone: "warning",
+      instrucao: "Bipe outro endereço de picking.",
+    },
   };
 
   // Contexto rico para o ícone de ocorrência do ProdutoHeader
@@ -171,6 +189,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   };
 
   const handleAlterarEndereco = () => {
+    setPickingPendente(null);
     setEnderecoId(null);
     setEnderecoDesc("");
     setEnderecoScan("");
@@ -222,6 +241,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       }
     }
     setEnderecoScan(code);
+    setPickingPendente(null);
     setEnderecoId(null);
     setEnderecoDesc("");
     setEnderecoTipo("");
@@ -388,9 +408,22 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       }
       // Caso especial: Picking não cadastrado → abrir modal
       if (codigo === "PICKING_NAO_CADASTRADO") {
-        setPickingTipo("FRACIONADO");
+        const dadosPicking = dados as PickingNaoCadastradoDados;
+        setPickingNovo(dadosPicking);
+        setPickingTipo(tiposPickingDisponiveis(dadosPicking.tipos_disponiveis)[0] ?? "FRACIONADO");
         setPickingEstMinimo("");
         setPickingEstMaximo("");
+        setShowPickingModal(true);
+        return;
+      }
+
+      // Tipo ou mínimo/máximo recusados pelo banco: volta ao cadastro do picking com a mensagem
+      if (codigo === "PICKING_TIPO_JA_MAPEADO" || codigo === "PICKING_PARAMETROS_INVALIDOS") {
+        if (codigo === "PICKING_TIPO_JA_MAPEADO" && Array.isArray(dados.tipos_disponiveis)) {
+          setPickingNovo((atual) => ({ ...(atual ?? {}), tipos_disponiveis: dados.tipos_disponiveis }));
+          setPickingTipo(tiposPickingDisponiveis(dados.tipos_disponiveis)[0] ?? "FRACIONADO");
+        }
+        toast.error(response.mensagem || "Confira o tipo, o mínimo e o máximo do picking.");
         setShowPickingModal(true);
         return;
       }
@@ -401,13 +434,16 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           maximo: Number(dados.maximo) || 0,
           saldoAtual: Number(dados.saldo_atual) || 0,
           cabeMais: Number(dados.cabe_mais) || 0,
+          pickingNovo: !!dados.picking_novo,
         };
+        // Picking novo recusado por capacidade (nada foi cadastrado): guarda tipo/mín./máx. para reenviar
+        setPickingPendente(capDados.pickingNovo && pickingParams && enderecoId ? { enderecoId, params: pickingParams } : null);
         if (capDados.cabeMais > 0) {
           setCapInfo(capDados);
           setShowCapModal(true);
         } else {
           result.showWarning("Picking cheio", {
-            instruction: "Armazene em um endereço de pulmão.",
+            instruction: permiteOutroPicking ? "Bipe outro endereço de picking." : "Armazene em um endereço de pulmão.",
           });
         }
         return;
@@ -504,7 +540,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
 
     setSaving(true);
     try {
-      await executarArmazenagem();
+      await executarArmazenagem(pickingPendente && pickingPendente.enderecoId === enderecoId ? pickingPendente.params : undefined);
     } catch (err: any) {
       // Apenas exceções de infraestrutura (assert_tenant_match, rede, etc.)
       const msg = err.message || "Erro inesperado ao registrar armazenagem";
@@ -515,8 +551,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   };
 
   const handleConfirmComPicking = async () => {
-    if (!pickingEstMinimo || !pickingEstMaximo) {
-      toast.error("Preencha estoque mínimo e máximo.");
+    const erroMinMax = validarMinMaxPicking(pickingEstMinimo, pickingEstMaximo);
+    if (erroMinMax) {
+      toast.error(erroMinMax);
       return;
     }
     setShowPickingModal(false);
@@ -541,11 +578,15 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const qtdNum = Number(quantidade) || 0;
 
   let avisoTipo = "";
+  let infoDestino = "";
   if (enderecoId) {
     if (destinoTipo === "PICKING" && enderecoTipo !== "PICKING") avisoTipo = "Você escolheu picking, mas leu um endereço de pulmão.";
     else if (destinoTipo === "PULMAO" && enderecoTipo === "PICKING") avisoTipo = "Você escolheu pulmão, mas leu um endereço de picking.";
+    else if (destinoTipo === "PICKING" && permiteOutroPicking && enderecoId !== destinoEndId) infoDestino = "Outro endereço de picking deste produto. Se ele ainda não for picking do produto, você informa o mínimo e o máximo ao confirmar.";
     else if (destinoTipo === "PICKING" && destinoEndId && enderecoId !== destinoEndId) avisoTipo = "Endereço diferente do picking escolhido.";
   }
+  const pickingsExistentes = (pickingNovo?.pickings_existentes ?? []).map((p) => p.endereco).join(", ");
+  const tiposPicking = tiposPickingDisponiveis(pickingNovo?.tipos_disponiveis);
 
   return (
     <ColetorLayout title={cancelamentoOrigem ? "Armazenar Cancelamento" : "Armazenar"} onNavigate={onNavigate} showBack backPath={cancelamentoOrigem ? rotaListaItens(origem) : "/coletor/armazenagem/iniciar"}>
@@ -615,6 +656,12 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
             <span className={`font-mono font-bold leading-tight ${destinoTipo === "PICKING" && destinoEndDesc ? "text-[19px] text-[hsl(280,70%,70%)]" : "text-[14px] text-white"}`}>
               {destinoTipo === "PICKING" ? (destinoEndDesc || "Bipe o endereço de picking") : pulmaoIndicado ? `Pulmão indicado: ${pulmaoIndicado}` : "Bipe um endereço de pulmão"}
             </span>
+          )}
+          {infoDestino && (
+            <div className="w-full flex items-start gap-1.5 rounded-md bg-info/10 border border-info/25 px-2 py-1 text-left">
+              <Info size={14} className="text-info shrink-0 mt-0.5" aria-hidden />
+              <span className="text-sm text-foreground">{infoDestino}</span>
+            </div>
           )}
           {avisoTipo && (
             <div className="w-full flex items-center gap-1.5 rounded-lg bg-[hsl(45,93%,47%)]/12 border border-[hsl(45,93%,47%)]/35 px-2 py-1 text-left">
@@ -715,7 +762,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
               </div>
               <h3 className="text-lg font-bold text-white">Capacidade do Picking</h3>
               <p className="text-sm text-[hsl(213,31%,55%)]">
-                A quantidade excede o limite do endereço de picking.
+                {capInfo.pickingNovo
+                  ? "O máximo informado para o novo picking não comporta a quantidade. Nada foi cadastrado ainda."
+                  : "A quantidade excede o limite do endereço de picking."}
               </p>
             </div>
 
@@ -740,8 +789,13 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
                   ARMAZENAR {capInfo.cabeMais} UN. NO PICKING
                 </ActionButton>
               )}
+              {capInfo.pickingNovo && (
+                <ActionButton onClick={() => { setShowCapModal(false); setCapInfo(null); setPickingPendente(null); setShowPickingModal(true); }} variant="secondary">
+                  CORRIGIR MÍNIMO E MÁXIMO
+                </ActionButton>
+              )}
               <ActionButton onClick={handleAlterarEndereco} variant="secondary">
-                ALTERAR ENDEREÇO (PULMÃO)
+                {permiteOutroPicking || !pulmaoHabilitado ? "BIPAR OUTRO ENDEREÇO" : "ALTERAR ENDEREÇO (PULMÃO)"}
               </ActionButton>
             </div>
           </div>
@@ -756,28 +810,30 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
               <div className="w-14 h-14 rounded-full bg-[hsl(280,70%,55%)]/20 flex items-center justify-center">
                 <MapPin size={32} className="text-[hsl(280,70%,55%)]" />
               </div>
-              <h3 className="text-lg font-bold text-white">Cadastrar Picking</h3>
+              <h3 className="text-lg font-bold text-white">{pickingNovo?.adicional ? "Novo picking deste produto" : "Cadastrar Picking"}</h3>
               <p className="text-sm text-[hsl(213,31%,55%)]">
-                Este produto não possui endereço de picking cadastrado. Preencha os dados abaixo para continuar a armazenagem.
+                {pickingNovo?.adicional
+                  ? `${enderecoDesc || "Este endereço"} ainda não é picking deste produto${pickingsExistentes ? ` (já é picking em ${pickingsExistentes})` : ""}. Informe o tipo, o mínimo e o máximo deste endereço.`
+                  : "Este produto não possui endereço de picking cadastrado. Preencha os dados abaixo para continuar a armazenagem."}
               </p>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-[hsl(213,31%,55%)] mb-1">Tipo de Picking *</label>
+                <label htmlFor="picking-tipo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Tipo de Picking *</label>
                 <select
+                  id="picking-tipo"
                   value={pickingTipo}
-                  onChange={(e) => setPickingTipo(e.target.value as any)}
+                  onChange={(e) => setPickingTipo(e.target.value as TipoPicking)}
                   className="w-full h-10 px-3 rounded-lg border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,10%)] text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
                 >
-                  <option value="FRACIONADO">Fracionado</option>
-                  <option value="MASTER">Master</option>
-                  <option value="PDV">PDV</option>
+                  {tiposPicking.map((t) => <option key={t} value={t}>{ROTULO_TIPO_PICKING[t]}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Mínimo *</label>
+                <label htmlFor="picking-est-minimo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Mínimo *</label>
                 <input
+                  id="picking-est-minimo"
                   type="number"
                   inputMode="numeric"
                   value={pickingEstMinimo}
@@ -787,8 +843,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
                 />
               </div>
               <div>
-                <label className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Máximo *</label>
+                <label htmlFor="picking-est-maximo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Máximo *</label>
                 <input
+                  id="picking-est-maximo"
                   type="number"
                   inputMode="numeric"
                   value={pickingEstMaximo}
