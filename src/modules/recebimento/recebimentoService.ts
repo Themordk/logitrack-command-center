@@ -84,18 +84,19 @@ export async function iniciarConferencia(movimentoId: string): Promise<InicioCon
 export type ResultadoVolumes =
   | { situacao: "conferidos"; mensagem: string }
   | { situacao: "ja_confirmados"; mensagem: string }
-  | { situacao: "divergentes"; mensagem: string; esperados: number; contados: number };
+  /** Contagem cega: o coletor recebe só o que o operador informou, nunca o esperado da NF. */
+  | { situacao: "divergentes"; mensagem: string; contados: number };
 
 /** Grava e compara os volumes no banco. Volumes diferentes da NF param o movimento para o supervisor. */
 export async function confirmarVolumes(movimentoId: string, volumes: number, idOperacao: string): Promise<ResultadoVolumes> {
-  const r = await chamar<{ esperados: number; contados: number }>(
+  const r = await chamar<{ contados: number }>(
     "rpc_coletor_recebimento_confirmar_volumes",
     { p_movimento_entrada_id: movimentoId, p_volumes: volumes, p_id_operacao: idOperacao },
     "Não foi possível gravar os volumes. Tente de novo.",
   );
   const mensagem = r.mensagem ?? "";
   if (r.codigo === "VOLUMES_DIVERGENTES") {
-    return { situacao: "divergentes", mensagem, esperados: Number(r.dados?.esperados ?? 0), contados: Number(r.dados?.contados ?? volumes) };
+    return { situacao: "divergentes", mensagem, contados: Number(r.dados?.contados ?? volumes) };
   }
   if (r.codigo === "VOLUMES_JA_CONFIRMADOS") return { situacao: "ja_confirmados", mensagem };
   return { situacao: "conferidos", mensagem };

@@ -105,7 +105,10 @@ BEGIN
       'precisa_confirmar_volume', v_mov.confirma_volume AND v_mov.total_volume_conferido IS NULL));
 END $function$;
 
--- 2. Confirmar volumes: grava e compara no banco (contagem cega: o esperado só volta na divergência)
+-- 2. Confirmar volumes: grava e compara no banco. Contagem cega (dono, 11/12/2026): o esperado da NF nunca volta
+--    ao coletor, nem na divergência; a resposta traz só o que o operador informou (contados).
+--    Repetir o mesmo p_id_operacao (rede caiu na resposta) devolve o mesmo resultado sem gravar de novo.
+--    Volume diferente: o movimento espera o supervisor (liberar_recebimento_erro_transporte); o retorno ao ERP sai pelo gatilho.
 CREATE OR REPLACE FUNCTION public.rpc_coletor_recebimento_confirmar_volumes(
   p_movimento_entrada_id uuid, p_volumes numeric, p_id_operacao uuid DEFAULT NULL)
 RETURNS jsonb
@@ -136,14 +139,13 @@ BEGIN
   END IF;
   v_esperados := coalesce(v_mov.total_volume, 0);
 
-  -- Repetição da mesma operação (rede caiu na resposta): devolve o mesmo resultado sem gravar de novo
   IF p_id_operacao IS NOT NULL AND v_mov.total_volume_operacao_id = p_id_operacao THEN
     IF v_mov.total_volume_conferido = v_esperados THEN
       RETURN jsonb_build_object('sucesso', true, 'codigo', 'VOLUMES_CONFERIDOS', 'mensagem', 'Volumes conferidos. Siga para os itens.');
     END IF;
     RETURN jsonb_build_object('sucesso', true, 'codigo', 'VOLUMES_DIVERGENTES',
       'mensagem', 'Os volumes não batem com a NF. Um supervisor precisa liberar para continuar.',
-      'dados', jsonb_build_object('esperados', v_esperados, 'contados', v_mov.total_volume_conferido));
+      'dados', jsonb_build_object('contados', v_mov.total_volume_conferido));
   END IF;
 
   IF v_mov.status = 'ERRO_TRANSPORTADOR' THEN
@@ -169,11 +171,10 @@ BEGIN
     RETURN jsonb_build_object('sucesso', true, 'codigo', 'VOLUMES_CONFERIDOS', 'mensagem', 'Volumes conferidos. Siga para os itens.');
   END IF;
 
-  -- Não bate: o movimento espera o supervisor (liberar_recebimento_erro_transporte); o retorno ao ERP sai pelo gatilho
   UPDATE public.movimento_entrada SET status = 'ERRO_TRANSPORTADOR'::enum_status_mov_entrada WHERE id = v_mov.id;
   RETURN jsonb_build_object('sucesso', true, 'codigo', 'VOLUMES_DIVERGENTES',
     'mensagem', 'Os volumes não batem com a NF. Um supervisor precisa liberar para continuar.',
-    'dados', jsonb_build_object('esperados', v_esperados, 'contados', p_volumes));
+    'dados', jsonb_build_object('contados', p_volumes));
 END $function$;
 
 -- 3. Resumo da conferência: itens conferidos, grupos por HU (Sem HU no fim) e totais.

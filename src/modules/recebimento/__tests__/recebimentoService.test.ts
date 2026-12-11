@@ -11,15 +11,15 @@ const resp = (data: unknown) => Promise.resolve({ data, error: null });
 describe("recebimentoService", () => {
   beforeEach(() => mocks.rpc.mockReset());
 
-  it("confirmarVolumes manda a operação e devolve a divergência com esperados × contados", async () => {
+  it("confirmarVolumes manda a operação e devolve a divergência só com os contados (contagem cega)", async () => {
     mocks.rpc.mockReturnValue(resp({
       sucesso: true, codigo: "VOLUMES_DIVERGENTES", mensagem: "Os volumes não batem com a NF.",
-      dados: { esperados: 3, contados: 2 },
+      dados: { contados: 2 },
     }));
     const r = await confirmarVolumes("m1", 2, "op1");
     expect(mocks.rpc).toHaveBeenCalledWith("rpc_coletor_recebimento_confirmar_volumes",
       { p_movimento_entrada_id: "m1", p_volumes: 2, p_id_operacao: "op1" });
-    expect(r).toEqual({ situacao: "divergentes", mensagem: "Os volumes não batem com a NF.", esperados: 3, contados: 2 });
+    expect(r).toEqual({ situacao: "divergentes", mensagem: "Os volumes não batem com a NF.", contados: 2 });
   });
 
   it("confirmarVolumes trata volumes já confirmados como seguir em frente", async () => {

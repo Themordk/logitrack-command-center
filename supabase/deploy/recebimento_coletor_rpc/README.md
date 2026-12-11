@@ -36,3 +36,9 @@ Troca as gravações e leituras diretas das telas do recebimento por três RPCs.
   a pôr o movimento em EM_CONFERENCIA no arranjo (o 331 foi finalizado no teste do dono): 0 falhas.
 
 Não aplicar em produção sem "pode aplicar em produção" do dono.
+- 11/12/2026: contagem cega também nos volumes (decisão do dono): rpc_coletor_recebimento_confirmar_volumes não devolve
+  mais `esperados` na divergência, só `contados` (migration recebimento_coletor_volumes_cego no QA; o arquivo da migration
+  já tem a versão final). A tela de volumes divergentes mostra "Você informou N volumes". Bateria: 0 falhas.
+- 11/12/2026: HU-000000112 (movimento 331, aberta antes da regra de encerrar HUs) fechada no QA por
+  _fn_recebimento_encerrar_hus, com o mesmo evento da finalização (FECHADA, origem FINALIZAR_CONFERENCIA, em nome de quem finalizou).
+
