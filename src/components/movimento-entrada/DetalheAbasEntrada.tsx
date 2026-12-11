@@ -70,7 +70,7 @@ export function ItensEntradaAba({ itens, isMobile, skuDestaque, filtro, onFiltro
   );
   const ordenados = useMemo(() => ordenarItensEntrada(visiveis, ordem), [visiveis, ordem]);
   const sort = useTableSort(visiveis, "sku", {
-    status_item_movimento: (r: ItemDetalheEntrada) => seloStatusItem(r.status_item_movimento).rotulo,
+    status_item_movimento: (r: ItemDetalheEntrada) => seloStatusItem(r.status_item_movimento, r.qtd_armazenada).rotulo,
   });
 
   const chips = (
@@ -109,7 +109,7 @@ export function ItensEntradaAba({ itens, isMobile, skuDestaque, filtro, onFiltro
             <tbody>
               {sort.sortedRows.map((item) => {
                 const alertas = alertasItem(item);
-                const selo = seloStatusItem(item.status_item_movimento);
+                const selo = seloStatusItem(item.status_item_movimento, item.qtd_armazenada);
                 const dif = diferencaItem(item);
                 const hit = mesmaSku(item.sku, skuDestaque);
                 return (
@@ -180,7 +180,7 @@ export function ItensEntradaAba({ itens, isMobile, skuDestaque, filtro, onFiltro
 }
 
 function CartaoItemEntrada({ item, destaque, onAbrir }: { item: ItemDetalheEntrada; destaque: boolean; onAbrir: () => void }) {
-  const selo = seloStatusItem(item.status_item_movimento);
+  const selo = seloStatusItem(item.status_item_movimento, item.qtd_armazenada);
   const dif = diferencaItem(item);
   const alertas = alertasItem(item);
   return (
@@ -581,7 +581,7 @@ export function PainelItemEntrada({ item, onFechar, conferencias, armazenagens, 
   const sku = (item?.sku ?? "").trim().toLowerCase();
   const confs = conferencias.filter((c) => mesmaSku(c.sku, sku));
   const armz = armazenagens.filter((a) => mesmaSku(a.sku, sku));
-  const selo = item ? seloStatusItem(item.status_item_movimento) : null;
+  const selo = item ? seloStatusItem(item.status_item_movimento, item.qtd_armazenada) : null;
   const dif = item ? diferencaItem(item) : null;
   const alertas = item ? alertasItem(item) : [];
 

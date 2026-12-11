@@ -71,7 +71,19 @@ export const STATUS_ITEM_ENTRADA: Record<string, SeloStatus> = {
   CANCELADO: { rotulo: "Cancelado", tom: "neutral" },
 };
 
-export function seloStatusItem(status: string | null | undefined): SeloStatus {
+/** Armazenagem pela metade (11/12/2026). */
+export const SELO_ARMAZENAGEM_PARCIAL_ITEM: SeloStatus = { rotulo: "Armazenagem parcial", tom: "info" };
+
+/**
+ * O banco grava EM_ANDAMENTO tanto na conferência em andamento quanto na armazenagem parcial
+ * (finalizar_armazenagem com parte guardada). Com quantidade armazenada, é armazenagem parcial.
+ */
+export function emArmazenagemParcial(status: string | null | undefined, qtdArmazenada?: number | null): boolean {
+  return (status ?? "").trim().toUpperCase() === "EM_ANDAMENTO" && Number(qtdArmazenada ?? 0) > 0;
+}
+
+export function seloStatusItem(status: string | null | undefined, qtdArmazenada?: number | null): SeloStatus {
+  if (emArmazenagemParcial(status, qtdArmazenada)) return SELO_ARMAZENAGEM_PARCIAL_ITEM;
   const s = (status ?? "").trim().toUpperCase();
   return STATUS_ITEM_ENTRADA[s] ?? { rotulo: status || "—", tom: "neutral" };
 }
@@ -84,7 +96,8 @@ export type SituacaoItemEntrada =
   | "cancelado";
 
 /** Situação do item pelo status gravado no banco (status_item_movimento). */
-export function situacaoItemEntrada(status: string | null | undefined): SituacaoItemEntrada {
+export function situacaoItemEntrada(status: string | null | undefined, qtdArmazenada?: number | null): SituacaoItemEntrada {
+  if (emArmazenagemParcial(status, qtdArmazenada)) return "aguardando_armazenagem";
   switch ((status ?? "").trim().toUpperCase()) {
     case "DIVERGENTE":
       return "divergente";
@@ -96,7 +109,7 @@ export function situacaoItemEntrada(status: string | null | undefined): Situacao
     case "CANCELADO":
       return "cancelado";
     default:
-      // PENDENTE, EM_ANDAMENTO e qualquer valor novo: ainda falta conferir.
+      // PENDENTE, EM_ANDAMENTO sem nada armazenado e qualquer valor novo: ainda falta conferir.
       return "aguardando_conferencia";
   }
 }
@@ -128,8 +141,10 @@ export function alertasItem(item: Pick<ItemExibicaoEntrada, "sem_picking" | "sem
  * Diferença conferida − esperada, só depois que a conferência do item terminou
  * (antes disso "faltar" é só o que ainda não foi lido). null = não se aplica.
  */
-export function diferencaItem(item: Pick<ItemExibicaoEntrada, "qtd_esperada" | "qtd_conferida" | "status_item_movimento">): number | null {
-  const sit = situacaoItemEntrada(item.status_item_movimento);
+export function diferencaItem(
+  item: Pick<ItemExibicaoEntrada, "qtd_esperada" | "qtd_conferida" | "status_item_movimento"> & Partial<Pick<ItemExibicaoEntrada, "qtd_armazenada">>,
+): number | null {
+  const sit = situacaoItemEntrada(item.status_item_movimento, item.qtd_armazenada);
   if (sit === "aguardando_conferencia" || sit === "cancelado") return null;
   const d = Number(item.qtd_conferida ?? 0) - Number(item.qtd_esperada ?? 0);
   return d === 0 ? null : d;
@@ -155,13 +170,13 @@ export function itemAtendeFiltro(item: ItemExibicaoEntrada, filtro: FiltroItensE
     case "todos":
       return true;
     case "divergentes":
-      return situacaoItemEntrada(item.status_item_movimento) === "divergente";
+      return situacaoItemEntrada(item.status_item_movimento, item.qtd_armazenada) === "divergente";
     case "aguardando_conferencia":
-      return situacaoItemEntrada(item.status_item_movimento) === "aguardando_conferencia";
+      return situacaoItemEntrada(item.status_item_movimento, item.qtd_armazenada) === "aguardando_conferencia";
     case "aguardando_armazenagem":
-      return situacaoItemEntrada(item.status_item_movimento) === "aguardando_armazenagem";
+      return situacaoItemEntrada(item.status_item_movimento, item.qtd_armazenada) === "aguardando_armazenagem";
     case "com_alerta":
-      return itemTemAlerta(item) && situacaoItemEntrada(item.status_item_movimento) !== "cancelado";
+      return itemTemAlerta(item) && situacaoItemEntrada(item.status_item_movimento, item.qtd_armazenada) !== "cancelado";
   }
 }
 
@@ -219,7 +234,7 @@ export function ordenarItensEntrada<T extends ItemExibicaoEntrada>(itens: T[], o
     return copia.sort((a, b) => Math.abs(diferencaItem(b) ?? 0) - Math.abs(diferencaItem(a) ?? 0) || porSku(a, b));
   }
   return copia.sort((a, b) =>
-    PESO_SITUACAO[situacaoItemEntrada(a.status_item_movimento)] - PESO_SITUACAO[situacaoItemEntrada(b.status_item_movimento)]
+    PESO_SITUACAO[situacaoItemEntrada(a.status_item_movimento, a.qtd_armazenada)] - PESO_SITUACAO[situacaoItemEntrada(b.status_item_movimento, b.qtd_armazenada)]
     || Number(itemTemAlerta(b)) - Number(itemTemAlerta(a))
     || porSku(a, b));
 }
