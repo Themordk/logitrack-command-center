@@ -125,6 +125,8 @@ export interface ItemTarefa {
   hu: string | null;
   quantidade: number;
   entregue: number;
+  /** Peso variável ou METROS: aceita quantidade fracionada (decidido no banco). */
+  aceita_fracao?: boolean;
   unidade: UnidadeAbast;
   fator: number;
   caixas: number | null;

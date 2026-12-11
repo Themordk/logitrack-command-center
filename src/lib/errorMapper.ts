@@ -487,6 +487,8 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     instruction: "Peça ao supervisor para configurar o endereço de cancelamento.",
   },
 
+  // === Quantidade fracionada (gatilho em tarefa_execucao; vale para conferência, armazenagem, abastecimento) ===
+  QUANTIDADE_FRACIONADA: { title: "Este produto não aceita quantidade fracionada.", instruction: "Informe um número inteiro. Fração só para produto com Peso variável no cadastro." },
   // === Abastecimento ===
   // Abastecimento com HU (rpc_abastecimento_* / rpc_coletor_abast_*). A mensagem do banco vira o detalhe.
   ABASTECIMENTO_SEM_ORIGEM: { title: "Nenhum picking tem origem para abastecer agora.", instruction: "Confira os pickings sem origem: falta saldo no pulmão, a HU está em uso ou a mistura não permite." },

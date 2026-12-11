@@ -26,6 +26,8 @@ export type DestinoArmazenagem = {
   mensagem?: string;
   produto: {
     produto_id: string; sku: string; descricao: string; usa_picking: boolean; varios_pickings: boolean; fator_caixa: number;
+    /** Peso variável ou METROS: aceita quantidade fracionada (rpc_coletor_armazenagem_destino, 11/12/2026). */
+    aceita_fracao?: boolean;
     /** usa_picking e varios_pickings: aceita armazenar em outro endereço de picking (com mínimo e máximo). */
     permite_outro_picking?: boolean;
     /** EANs das embalagens ativas (11/12/2026): a tela confere o EAN bipado e guarda no aparelho. */

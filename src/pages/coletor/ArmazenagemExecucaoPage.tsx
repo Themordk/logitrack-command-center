@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
+import { erroFracao, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -234,6 +234,14 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
     const fator = fatorRaw ? Number(fatorRaw) : 1;
     const qtdFinal = Number(quantidade) * fator;
 
+    // Quantidade fracionada só para produto que aceita (peso variável/METROS); o banco recusa também (QUANTIDADE_FRACIONADA)
+    const erroQtd = erroFracao(qtdFinal, sessionStorage.getItem("coletor_armazenagem_aceita_fracao") === "S");
+    if (erroQtd) {
+      feedbackError();
+      result.showWarning(erroQtd, { instruction: "Fração só para produto com Peso variável no cadastro." });
+      return;
+    }
+
     // Validar endereço com as regras de armazenagem (somente PICKING) — pula quando offline
     if (enderecoTipo === "PICKING" && isOnline) {
       const validacao = await chamarRpcArmazenagem<{ valido: boolean; erros?: string[] } | null>("rpc_validar_endereco_picking", {
@@ -420,8 +428,8 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       await executarArmazenagem(pickingPendente && pickingPendente.enderecoId === enderecoId ? pickingPendente.params : undefined);
     } catch (err) {
       // Apenas exceções de infraestrutura (assert_tenant_match, rede, etc.)
-      const msg = (err instanceof Error && err.message) || "Erro inesperado ao registrar armazenagem";
-      result.showError(new Error(msg), { context: "armazenagem-execucao" });
+      // O errorMapper traduz os erros do banco (ex.: QUANTIDADE_FRACIONADA); o resto vira mensagem genérica
+      result.showError(err, { context: "armazenagem-execucao" });
     } finally {
       setSaving(false);
     }
@@ -453,6 +461,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const fatorCampo = Number(sessionStorage.getItem("coletor_armazenagem_fator") || "1") || 1;
   // Fator de caixa do produto (cadastro), para mostrar caixas + unidades; o fatorCampo é o da embalagem lida
   const fatorCaixaProduto = Number(sessionStorage.getItem("coletor_armazenagem_fator_caixa") || "0") || (fatorCampo > 1 ? fatorCampo : 1);
+  const aceitaFracaoProduto = sessionStorage.getItem("coletor_armazenagem_aceita_fracao") === "S";
   const qtdTudo = Math.floor(qtdSugerida / fatorCampo);
   const qtdNum = Number(quantidade) || 0;
   const n = (v: number) => Number(v || 0).toLocaleString("pt-BR");
@@ -574,7 +583,8 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
             <input
               id="qtd-armazenar"
               type="number"
-              inputMode="numeric"
+              inputMode={aceitaFracaoProduto ? "decimal" : "numeric"}
+              step={aceitaFracaoProduto ? "any" : 1}
               value={quantidade}
               onChange={(e) => setQuantidade(e.target.value)}
               placeholder="0"

@@ -295,6 +295,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     sessionStorage.setItem("coletor_armazenagem_pulmao_indicado", escolha === "PULMAO" ? (destino?.pulmao.sugerido?.endereco || recom?.pulmao_endereco || "") : "");
     // Fator de caixa do produto (não o da embalagem lida): a Armazenar mostra caixas + unidades
     sessionStorage.setItem("coletor_armazenagem_fator_caixa", String(destino?.produto.fator_caixa || tarefa?.fator_caixa || 1));
+    // Fração só para produto que aceita; sem a informação (sem sinal), a Armazenar exige inteiro e o banco confere
+    sessionStorage.setItem("coletor_armazenagem_aceita_fracao", destino?.produto.aceita_fracao ? "S" : "N");
     onNavigate("/coletor/armazenagem/execucao");
   };
 

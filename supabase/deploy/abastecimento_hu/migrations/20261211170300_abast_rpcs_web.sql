@@ -17,6 +17,7 @@ AS $function$
     'atual_endereco_id', a.endereco_atual_id, 'atual', ea.descricao,
     'hu_id', NULLIF(a.hu_id, public.hu_padrao()), 'hu', h.codigo_hu,
     'quantidade', a.quantidade_planejada, 'entregue', a.quantidade_entregue,
+    'aceita_fracao', COALESCE(p.peso_variavel, false) OR p.tipo_controle::text = 'METROS',
     'unidade', a.unidade, 'fator', a.fator,
     'caixas', CASE WHEN a.unidade = 'CAIXA' AND a.fator > 1 THEN floor(a.quantidade_planejada / a.fator) END,
     'caminho', a.caminho, 'modo_config', a.modo_config, 'modo_execucao', a.modo_execucao,

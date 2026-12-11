@@ -610,7 +610,8 @@ BEGIN
     x := x || jsonb_build_object('sem_permissao_coletor', rpc_coletor_abast_listar((f->>'armazem')::uuid)->>'codigo');
     PERFORM qa._abast_como(NULL);
     v_det := x;
-    v_ok := (v_det->'painel'->>'hus_staging')::int = 1 AND (v_det->'painel'->>'prontas')::int = 1 AND v_det->>'fila' = 'true'
+    -- >= 1: o armazém do QA pode ter abastecimentos de teste manual abertos (o painel é do armazém inteiro)
+    v_ok := (v_det->'painel'->>'hus_staging')::int >= 1 AND (v_det->'painel'->>'prontas')::int >= 1 AND v_det->>'fila' = 'true'
         AND (v_det->>'detalhe')::int = 1 AND v_det->>'outro_armazem' = 'ARMAZEM_NAO_ENCONTRADO'
         AND v_det->>'outro_doc' = 'ABASTECIMENTO_NAO_ENCONTRADO' AND v_det->>'sem_acao' = 'SEM_PERMISSAO'
         AND v_det->>'sem_permissao_coletor' = 'SEM_PERMISSAO';

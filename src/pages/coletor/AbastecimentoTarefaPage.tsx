@@ -32,7 +32,7 @@ import {
   ROTA_LISTA_ABAST, enderecoInicial, guardarTarefa, lerTarefa, limparTarefa, rotuloLeituraOrigem, type TarefaAberta,
 } from "@/modules/abastecimento/tarefaColetor";
 import { formatDate } from "@/utils/dateTime";
-import { decomporCaixas, textoCaixas, unidadesDeCaixas } from "@/lib/quantidadeCaixa";
+import { decomporCaixas, erroFracao, lerQuantidade, textoCaixas, unidadesDeCaixas } from "@/lib/quantidadeCaixa";
 
 interface Props { onNavigate: (path: string) => void; }
 
@@ -65,20 +65,31 @@ function Produto({ t }: { t: TarefaAberta }) {
   );
 }
 
-/** Campo de quantidade do coletor: − e + de 72 px e número grande. */
-function Contador({ id, rotulo, valor, onChange }: { id: string; rotulo: string; valor: number; onChange: (v: number) => void }) {
+/** Campo de quantidade do coletor: − e + de 72 px e número grande. Com `decimal`, aceita vírgula (peso variável). */
+function Contador({ id, rotulo, valor, onChange, decimal = false }: { id: string; rotulo: string; valor: number; onChange: (v: number) => void; decimal?: boolean }) {
+  const [texto, setTexto] = useState(String(valor).replace(".", ","));
+  useEffect(() => {
+    // Valor mudou por fora (− / + / Tudo): mostra o novo número
+    if (lerQuantidade(texto) !== valor) setTexto(String(valor).replace(".", ","));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valor]);
+  const digitar = (bruto: string) => {
+    const limpo = decimal ? bruto.replace(/[^\d,.]/g, "").replace(".", ",").replace(/,(?=.*,)/g, "") : bruto.replace(/\D/g, "");
+    setTexto(limpo);
+    const v = lerQuantidade(limpo);
+    onChange(Number.isFinite(v) ? v : 0);
+  };
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-body text-muted-foreground">{rotulo}</label>
       <div className="flex items-center gap-2">
-        <button type="button" aria-label={`Diminuir ${rotulo.toLowerCase()}`} onClick={() => onChange(Math.max(0, valor - 1))}
+        <button type="button" aria-label={`Diminuir ${rotulo.toLowerCase()}`} onClick={() => onChange(Math.max(0, Math.ceil(valor) - 1))}
           className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
           <Minus className="h-5 w-5" aria-hidden />
         </button>
-        <input id={id} inputMode="numeric" value={String(valor)}
-          onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, "")); onChange(Number.isFinite(v) ? v : 0); }}
+        <input id={id} inputMode={decimal ? "decimal" : "numeric"} value={texto} onChange={(e) => digitar(e.target.value)}
           className="h-[72px] min-w-0 flex-1 rounded-md border border-input bg-background text-center text-metric tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
-        <button type="button" aria-label={`Aumentar ${rotulo.toLowerCase()}`} onClick={() => onChange(valor + 1)}
+        <button type="button" aria-label={`Aumentar ${rotulo.toLowerCase()}`} onClick={() => onChange(Math.floor(valor) + 1)}
           className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
           <Plus className="h-5 w-5" aria-hidden />
         </button>
@@ -229,6 +240,8 @@ export function AbastecimentoTarefaPage({ onNavigate }: Props) {
     if (!codigoPicking.trim() || ocupado) return;
     setUltimoLido(codigoPicking);
     setRecusa(null);
+    const erroQtd = erroFracao(quantidadeUn, !!item.aceita_fracao);
+    if (erroQtd) { feedback.error(); setRecusa({ titulo: erroQtd, instrucao: "Fração só para produto com Peso variável no cadastro." }); return; }
     if (quantidadeUn <= 0) { feedback.error(); setRecusa({ titulo: "Informe a quantidade.", instrucao: temCaixa ? "Informe quantas caixas e unidades vai colocar no picking." : "Informe quantas unidades vai colocar no picking." }); return; }
     setOcupado(true);
     try {
@@ -399,7 +412,7 @@ export function AbastecimentoTarefaPage({ onNavigate }: Props) {
                   onChange={(v) => setEntrada((e) => ({ ...e, caixas: v }))} />
               )}
               <Contador id="abast-un" rotulo={temCaixa ? "Unidades soltas" : "Unidades"} valor={entrada.unidades}
-                onChange={(v) => setEntrada((e) => ({ ...e, unidades: v }))} />
+                decimal={!!item.aceita_fracao} onChange={(v) => setEntrada((e) => ({ ...e, unidades: v }))} />
               <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2">
                 <span className="text-body text-muted-foreground">Total</span>
                 <span className="text-heading-sm text-foreground tabular-nums">{n(quantidadeUn)} un.</span>

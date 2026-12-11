@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { textoCaixas, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
+import { aceitaFracao, erroFracao, textoCaixas, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -398,6 +398,13 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
 
   const handleConfirmQty = () => {
     if (!currentProduct) return;
+    // Quantidade fracionada só para produto com peso variável (ou METROS); o banco recusa também (QUANTIDADE_FRACIONADA)
+    const erro = erroFracao(Number(quantidade) * (currentProduct.fator || 1), aceitaFracao(currentProduct));
+    if (erro) {
+      feedbackError();
+      result.showWarning(erro, { instruction: "Fração só para produto com Peso variável no cadastro." });
+      return;
+    }
     const ctrl = currentProduct.tipo_controle;
     if (ctrl === "LOTE" || ctrl === "VALIDADE" || ctrl === "LOTE_SERIE") {
       setShowLoteModal(true);
@@ -676,7 +683,8 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
             <input
               id="conf-quantidade"
               type="number"
-              inputMode="numeric"
+              inputMode={aceitaFracao(currentProduct) ? "decimal" : "numeric"}
+              step={aceitaFracao(currentProduct) ? "any" : 1}
               value={quantidade}
               onChange={(e) => setQuantidade(e.target.value)}
               placeholder="0"

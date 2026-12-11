@@ -103,6 +103,25 @@ describe("Abastecimento no coletor", () => {
     expect(texto()).toContain("18 un. no total");
   });
 
+  it("fração: produto sem peso variável não aceita vírgula; com peso variável envia 1,5", async () => {
+    sessionStorage.setItem(CHAVE_TAREFA_ABAST, JSON.stringify({ etapa: "ABASTECER", tarefaId: "t1", huEmMaos: true, staging: null,
+      item: item({ quantidade: 5, fator: 1, unidade: "UNIDADE", caminho: "NO_LUGAR", aceita_fracao: false }) }));
+    await montar(<AbastecimentoTarefaPage onNavigate={mocks.navegar} />);
+    const un = document.getElementById("abast-un") as HTMLInputElement;
+    expect(un.getAttribute("inputmode")).toBe("numeric");
+    act(() => raiz?.unmount()); container.remove();
+
+    sessionStorage.setItem(CHAVE_TAREFA_ABAST, JSON.stringify({ etapa: "ABASTECER", tarefaId: "t1", huEmMaos: true, staging: null,
+      item: item({ quantidade: 5, fator: 1, unidade: "UNIDADE", caminho: "NO_LUGAR", aceita_fracao: true }) }));
+    await montar(<AbastecimentoTarefaPage onNavigate={mocks.navegar} />);
+    const un2 = document.getElementById("abast-un") as HTMLInputElement;
+    expect(un2.getAttribute("inputmode")).toBe("decimal");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(un2, "1,5"); un2.dispatchEvent(new Event("input", { bubbles: true })); });
+    await ler("R01-P01-N01-A01");
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_coletor_abast_entregar", expect.objectContaining({ p_quantidade: 1.5 }));
+  });
+
   it("lista por etapa com contagem; assumir abre a tarefa", async () => {
     await montar(<AbastecimentoListPage onNavigate={mocks.navegar} />);
     await esperar(() => texto().includes("R05-P01-N01-A01"));
