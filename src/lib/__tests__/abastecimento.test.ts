@@ -6,7 +6,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unkno
 import { AbastRpcError, abastecimentoService } from "../abastecimentoService";
 import {
   classificarSemOrigem, entradaInicial, textoCaixas, etapasVisiveis, resumoGeracao, textoRegras, seloEtapaTarefa, seloPrioridade, textoComoRetirar, textoQuantidade,
-  textoResponsavel, textoSaldoPicking, unidadesDaEntrada,
+  textoResponsavel, textoSaldoPicking,
 } from "../abastecimentoExibicao";
 import { parseError } from "../errorMapper";
 
@@ -60,24 +60,19 @@ describe("abastecimentoService", () => {
 });
 
 describe("abastecimentoExibicao", () => {
-  it("quantidade em caixas, HU inteira e unidades", () => {
-    expect(textoQuantidade({ quantidade: 36, unidade: "CAIXA", fator: 12, caixas: 3 })).toBe("3 cx (36 un.)");
-    expect(textoQuantidade({ quantidade: 40, unidade: "CAIXA", fator: 12 })).toBe("3 cx + 4 un. (40 un.)");
-    expect(textoQuantidade({ quantidade: 1200, unidade: "HU_INTEIRA", fator: 12 })).toBe("HU inteira · 100 cx (1.200 un.)");
-    expect(textoQuantidade({ quantidade: 18, unidade: "HU_INTEIRA", fator: 8 })).toBe("HU inteira · 2 cx + 2 un. (18 un.)");
-    expect(textoQuantidade({ quantidade: 18, unidade: "UNIDADE", fator: 8 })).toBe("2 cx + 2 un. (18 un.)");
-    expect(textoQuantidade({ quantidade: 7, unidade: "UNIDADE", fator: 1 })).toBe("7 un.");
+  it("quantidade em caixas + unidades e o total, inclusive na HU inteira (fator do cadastro)", () => {
+    expect(textoQuantidade({ quantidade: 36, unidade: "CAIXA", fator: 12, caixas: 3 })).toBe("3 cx · 36 un.");
+    expect(textoQuantidade({ quantidade: 40, unidade: "CAIXA", fator: 12 })).toBe("3 cx + 4 un. · 40 un.");
+    expect(textoQuantidade({ quantidade: 18, unidade: "HU_INTEIRA", fator: 8 })).toBe("HU inteira · 2 cx + 2 un. · 18 un.");
+    expect(textoQuantidade({ quantidade: 1200, unidade: "HU_INTEIRA", fator: 1 })).toBe("HU inteira · 1.200 un.");
     expect(textoQuantidade({ quantidade: 7, unidade: "UNIDADE", fator: 12 })).toBe("7 un.");
-    expect(textoCaixas(16, 8)).toBe("2 cx");
-    expect(textoCaixas(18, null)).toBe("18 un.");
+    expect(textoQuantidade({ quantidade: 7, unidade: "UNIDADE", fator: 1 })).toBe("7 un.");
   });
 
-  it("entrada em caixas vira unidades só quando a tarefa é em caixa", () => {
-    expect(unidadesDaEntrada(2, { unidade: "CAIXA", fator: 12 })).toBe(24);
-    expect(unidadesDaEntrada(5, { unidade: "UNIDADE", fator: 12 })).toBe(5);
-    expect(unidadesDaEntrada(-1, { unidade: "CAIXA", fator: 12 })).toBe(0);
-    expect(entradaInicial({ unidade: "CAIXA", fator: 12, quantidade: 36, entregue: 12 })).toBe(2);
-    expect(entradaInicial({ unidade: "UNIDADE", fator: 1, quantidade: 9, entregue: 0 })).toBe(9);
+  it("entrada começa no que falta, em caixas + unidades", () => {
+    expect(entradaInicial({ fator: 12, quantidade: 36, entregue: 12 })).toEqual({ caixas: 2, unidades: 0 });
+    expect(entradaInicial({ fator: 8, quantidade: 18, entregue: 0 })).toEqual({ caixas: 2, unidades: 2 });
+    expect(entradaInicial({ fator: 1, quantidade: 9, entregue: 0 })).toEqual({ caixas: 0, unidades: 9 });
   });
 
   it("cores por etapa: esperando = warning, executando = info, fim = success, cancelada = neutral", () => {

@@ -115,6 +115,8 @@ export interface ItemConferido {
   operador: string | null;
   codigo_hu: string | null;
   quantidade_executada: number;
+  /** produto.fator_caixa: o coletor mostra caixas + unidades (padrão de 11/12/2026). */
+  fator_caixa?: number | null;
   concluido_em: string | null;
   lote: string | null;
   status: string;
@@ -125,6 +127,7 @@ export interface ProdutoResumo {
   sku: string;
   descricao: string;
   quantidade: number;
+  fator_caixa?: number | null;
   lotes: string[];
   operadores: string[];
 }

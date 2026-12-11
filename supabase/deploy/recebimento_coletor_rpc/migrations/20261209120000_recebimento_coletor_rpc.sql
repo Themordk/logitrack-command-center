@@ -177,7 +177,8 @@ BEGIN
     'dados', jsonb_build_object('contados', p_volumes));
 END $function$;
 
--- 3. Resumo da conferência: itens conferidos, grupos por HU (Sem HU no fim) e totais.
+-- 3. Resumo da conferência: itens conferidos, grupos por HU (Sem HU no fim) e totais. Itens e produtos trazem
+--    produto.fator_caixa para o coletor mostrar caixas + unidades (padrão de 11/12/2026).
 --    Conferência cega: o coletor nunca recebe quantidade esperada nem quais itens divergiram. Só o número de
 --    produtos divergentes (status_item_movimento DIVERGENTE, o mesmo da tela Movimento de Entrada, inclusive os
 --    que ninguém leu), que a tela final mostra depois de finalizar. Por isso o status da tarefa vai só como
@@ -203,7 +204,7 @@ BEGIN
 
   WITH ex AS (
     SELECT te.id AS tarefa_execucao_id, t.id AS tarefa_id, t.status::text = 'CONCLUIDA' AS tarefa_concluida, p.id AS produto_id,
-           p.sku, p.descricao, u.nome AS operador, h.codigo_hu, coalesce(te.quantidade_executada, 0) AS quantidade,
+           p.sku, p.descricao, p.fator_caixa, u.nome AS operador, h.codigo_hu, coalesce(te.quantidade_executada, 0) AS quantidade,
            te.concluido_em, nullif(te.lote, '') AS lote, te.status::text AS status
       FROM public.tarefa t
       JOIN public.tipo_tarefa tt ON tt.id = t.tipo_tarefa_id AND tt.descricao = 'CONFERENCIA_ENTRADA'
@@ -214,16 +215,16 @@ BEGIN
       JOIN public.movimento_entrada_item mei ON mei.id = t.id_documento_origem AND mei.movimento_entrada_id = v_mov.id
      WHERE t.tenant_id = v_tenant
   ), por_produto AS (
-    SELECT e.codigo_hu, e.produto_id, e.sku, e.descricao, sum(e.quantidade) AS quantidade,
+    SELECT e.codigo_hu, e.produto_id, e.sku, e.descricao, e.fator_caixa, sum(e.quantidade) AS quantidade,
            coalesce(jsonb_agg(DISTINCT e.lote) FILTER (WHERE e.lote IS NOT NULL), '[]'::jsonb) AS lotes,
            coalesce(jsonb_agg(DISTINCT e.operador) FILTER (WHERE e.operador IS NOT NULL), '[]'::jsonb) AS operadores,
            min(e.concluido_em) AS primeiro
       FROM ex e
-     GROUP BY e.codigo_hu, e.produto_id, e.sku, e.descricao
+     GROUP BY e.codigo_hu, e.produto_id, e.sku, e.descricao, e.fator_caixa
   ), grupos AS (
     SELECT x.codigo_hu, min(x.primeiro) AS primeiro,
            jsonb_agg(jsonb_build_object('produto_id', x.produto_id, 'sku', x.sku, 'descricao', x.descricao,
-                                        'quantidade', x.quantidade, 'lotes', x.lotes, 'operadores', x.operadores)
+                                        'quantidade', x.quantidade, 'fator_caixa', x.fator_caixa, 'lotes', x.lotes, 'operadores', x.operadores)
                                         ORDER BY x.primeiro NULLS LAST, x.sku) AS produtos
       FROM por_produto x
      GROUP BY x.codigo_hu
@@ -238,7 +239,7 @@ BEGIN
     'movimento_id', v_mov.id, 'numero', v_mov.numero_movimento,
     'itens', (SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'tarefa_execucao_id', tarefa_execucao_id, 'tarefa_id', tarefa_id, 'tarefa_concluida', tarefa_concluida,
-                'produto_id', produto_id, 'sku', sku, 'descricao', descricao, 'operador', operador, 'codigo_hu', codigo_hu,
+                'produto_id', produto_id, 'sku', sku, 'descricao', descricao, 'fator_caixa', fator_caixa, 'operador', operador, 'codigo_hu', codigo_hu,
                 'quantidade_executada', quantidade, 'concluido_em', concluido_em, 'lote', lote, 'status', status)
                 ORDER BY concluido_em DESC NULLS FIRST, sku), '[]'::jsonb) FROM ex),
     'grupos', (SELECT coalesce(jsonb_agg(jsonb_build_object('codigo_hu', g.codigo_hu, 'produtos', g.produtos)

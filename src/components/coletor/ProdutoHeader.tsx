@@ -1,3 +1,4 @@
+import { decomporCaixas, textoCaixas } from "@/lib/quantidadeCaixa";
 import type { ReactNode } from "react";
 import type { OcorrenciaContexto } from "@/components/ocorrencia/RegistrarOcorrenciaModal";
 import { OcorrenciaIconButton } from "./OcorrenciaIconButton";
@@ -24,9 +25,9 @@ const n = (v: number) => v.toLocaleString("pt-BR");
  * descrição e detalhes na largura toda, e quanto falta em número grande e neutro embaixo (cor só para situação e ação).
  */
 export function ProdutoHeader({ sku, descricao, restante, fatorCaixa, linhas = 2, rotuloRestante = "Falta armazenar", detalhes, children, onOcorrencia }: Props) {
-  const fc = Number(fatorCaixa || 0);
-  const cx = fc > 1 ? Math.floor(restante / fc) : 0;
-  const resto = fc > 1 ? restante % fc : 0;
+  // Com fator de caixa: caixas + unidades em destaque e o total embaixo (padrão de 11/12/2026)
+  const d = decomporCaixas(restante, fatorCaixa);
+  const caixas = d && d.caixas > 0 ? textoCaixas(restante, fatorCaixa) : null;
   return (
     <section aria-label="Produto" className="flex shrink-0 flex-col gap-2 rounded-lg border border-border bg-card p-4">
       <div className="flex items-start gap-3">
@@ -40,9 +41,9 @@ export function ProdutoHeader({ sku, descricao, restante, fatorCaixa, linhas = 2
       {children}
       <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2">
         <span className="text-body text-muted-foreground">{rotuloRestante}</span>
-        <span className="text-right tabular-nums">
-          <span className="text-heading text-foreground">{n(restante)} un.</span>
-          {fc > 1 && <span className="ml-2 text-body text-muted-foreground">= {n(cx)} cx{resto > 0 ? ` + ${n(resto)} un.` : ""}</span>}
+        <span className="flex flex-col items-end text-right tabular-nums">
+          <span className="text-heading text-foreground">{caixas ?? `${n(restante)} un.`}</span>
+          {caixas && <span className="text-body text-muted-foreground">{n(restante)} un. no total</span>}
         </span>
       </div>
     </section>

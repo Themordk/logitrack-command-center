@@ -41,4 +41,7 @@ Não aplicar em produção sem "pode aplicar em produção" do dono.
   já tem a versão final). A tela de volumes divergentes mostra "Você informou N volumes". Bateria: 0 falhas.
 - 11/12/2026: HU-000000112 (movimento 331, aberta antes da regra de encerrar HUs) fechada no QA por
   _fn_recebimento_encerrar_hus, com o mesmo evento da finalização (FECHADA, origem FINALIZAR_CONFERENCIA, em nome de quem finalizou).
-
+- 11/12/2026: caixas + unidades no coletor. rpc_coletor_recebimento_resumo passa a trazer `fator_caixa` em itens e produtos
+  (arquivo 20261209120000 já com a versão final; aplicado no QA por troca de trecho) e a nova migration
+  `20261211180000_recebimento_fator_caixa.sql` acrescenta `fator_caixa` em fn_conferencia_buscar_produto_por_barcode
+  (função que já existe em produção: guardar o corpo atual no snapshot antes do deploy). Bateria do recebimento: 0 falhas.

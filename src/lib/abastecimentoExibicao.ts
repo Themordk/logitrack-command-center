@@ -4,6 +4,7 @@
  * erro = danger, saiu do fluxo = neutral.
  */
 import type { Tone } from "@/components/ds";
+import { decomporCaixas, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import type {
   Caminho, SemOrigem, EtapaAbastTarefa, EtapaColetor, ItemColetor, ItemSimulado, ItemTarefa, ModoAbast, Prioridade,
   StatusAbastecimento, TipoAbastecimento, UnidadeAbast,
@@ -86,12 +87,13 @@ export function textoCaixas(quantidade: number, fator: number | null | undefined
   return resto > 0 ? `${fmt(cx)} cx + ${fmt(resto)} un.` : `${fmt(cx)} cx`;
 }
 
-/** Quantidade como o operador conta, com o total em unidades: "2 cx + 2 un. (18 un.)", "HU inteira · 2 cx (16 un.)", "7 un.". */
+/**
+ * Quantidade como o operador conta (padrão de 11/12/2026): com fator de caixa, caixas + unidades e o total
+ * ("2 cx + 2 un. · 18 un."), inclusive na HU inteira; sem caixa, só "18 un.".
+ */
 export function textoQuantidade(p: { quantidade: number; unidade: UnidadeAbast; fator: number; caixas?: number | null }): string {
-  const q = Number(p.quantidade) || 0;
-  const emCaixas = Number(p.fator) > 1 && q >= Number(p.fator);
-  const base = emCaixas ? `${textoCaixas(q, p.fator)} (${fmt(q)} un.)` : `${fmt(q)} un.`;
-  return p.unidade === "HU_INTEIRA" ? `HU inteira · ${base}` : base;
+  const q = textoQuantidadeCaixas(Number(p.quantidade || 0), p.fator);
+  return p.unidade === "HU_INTEIRA" ? `HU inteira · ${q}` : q;
 }
 
 /** Como a HU sai do pulmão: com empilhadeira, inteira, ou retirada no lugar. */
@@ -124,16 +126,10 @@ export function textoLocalOrigem(i: Pick<ItemColetor, "origem_rua" | "origem_pre
   return partes.length ? partes.join(" · ") : null;
 }
 
-/** Quantas caixas o operador digita e quantas unidades isso dá. */
-export function unidadesDaEntrada(valor: number, item: Pick<ItemTarefa, "unidade" | "fator">): number {
-  if (!Number.isFinite(valor) || valor <= 0) return 0;
-  return item.unidade === "CAIXA" && item.fator > 1 ? valor * item.fator : valor;
-}
-
-/** Valor inicial da entrada (em caixas para CAIXA). */
-export function entradaInicial(item: Pick<ItemTarefa, "unidade" | "fator" | "quantidade" | "entregue">): number {
-  const falta = Math.max(item.quantidade - (item.entregue ?? 0), 0);
-  return item.unidade === "CAIXA" && item.fator > 1 ? Math.floor(falta / item.fator) : falta;
+/** Valor inicial da entrada: o que falta entregar, em caixas cheias + unidades soltas quando o produto tem caixa. */
+export function entradaInicial(item: Pick<ItemTarefa, "fator" | "quantidade" | "entregue">): { caixas: number; unidades: number } {
+  const falta = Math.max(Number(item.quantidade || 0) - Number(item.entregue ?? 0), 0);
+  return decomporCaixas(falta, item.fator) ?? { caixas: 0, unidades: falta };
 }
 
 /** Etapas que o coletor mostra para o perfil, na ordem do processo. */

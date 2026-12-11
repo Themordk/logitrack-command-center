@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -450,6 +451,8 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   };
 
   const fatorCampo = Number(sessionStorage.getItem("coletor_armazenagem_fator") || "1") || 1;
+  // Fator de caixa do produto (cadastro), para mostrar caixas + unidades; o fatorCampo é o da embalagem lida
+  const fatorCaixaProduto = Number(sessionStorage.getItem("coletor_armazenagem_fator_caixa") || "0") || (fatorCampo > 1 ? fatorCampo : 1);
   const qtdTudo = Math.floor(qtdSugerida / fatorCampo);
   const qtdNum = Number(quantidade) || 0;
   const n = (v: number) => Number(v || 0).toLocaleString("pt-BR");
@@ -507,7 +510,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           sku={produtoSku}
           descricao={produtoDesc}
           restante={qtdRestante}
-          fatorCaixa={fatorCampo}
+          fatorCaixa={fatorCaixaProduto}
           linhas={1}
           onOcorrencia={ocorrenciaCtx}
         >
@@ -583,12 +586,12 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
             </Button>
           </div>
           <span className="text-center text-body text-muted-foreground tabular-nums">
-            {fatorCampo > 1
-              ? (qtdNum > 0 ? `${n(qtdNum)} × ${n(fatorCampo)} = ${n(qtdNum * fatorCampo)} un.` : "embalagens")
-              : "un."}
+            {qtdNum > 0
+              ? `${fatorCampo > 1 ? `${n(qtdNum)} × ${n(fatorCampo)} = ` : ""}${textoQuantidadeCaixas(qtdNum * fatorCampo, fatorCaixaProduto)}`
+              : (fatorCampo > 1 ? "embalagens" : "un.")}
           </span>
           {qtdTudo > 0 && (
-            <ActionButton variant="secondary" onClick={() => setQuantidade(String(qtdTudo))}>Tudo ({n(qtdTudo)})</ActionButton>
+            <ActionButton variant="secondary" onClick={() => setQuantidade(String(qtdTudo))}>Tudo · {textoQuantidadeCaixas(qtdTudo * fatorCampo, fatorCaixaProduto)}</ActionButton>
           )}
         </div>
       </div>
@@ -627,7 +630,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
             </dl>
             <div className="flex flex-col gap-2">
               {capInfo.cabeMais > 0 && (
-                <ActionButton onClick={handleArmazenarParcial}>Armazenar {n(capInfo.cabeMais)} un. no picking</ActionButton>
+                <ActionButton onClick={handleArmazenarParcial}>Armazenar {textoQuantidadeCaixas(capInfo.cabeMais, fatorCaixaProduto)} no picking</ActionButton>
               )}
               {capInfo.pickingNovo && (
                 <ActionButton variant="secondary" onClick={() => { setShowCapModal(false); setCapInfo(null); setPickingPendente(null); setPickingErro(""); setShowPickingModal(true); }}>

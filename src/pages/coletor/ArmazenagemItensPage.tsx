@@ -211,6 +211,7 @@ export function ArmazenagemItensPage({ onNavigate, origem = "ENTRADA" }: Props) 
     sessionStorage.setItem("coletor_armazenagem_varios_pickings", item.varios_pickings ? "S" : "N");
     // Com EAN conferido na lista, vale o fator da embalagem lida (mesma regra da tela /iniciar).
     sessionStorage.setItem("coletor_armazenagem_fator", String(conferencia?.fator || item.fator_caixa || 1));
+    sessionStorage.setItem("coletor_armazenagem_fator_caixa", String(item.fator_caixa || 1));
     if (conferencia) registrarEanConfirmado(item.tarefa_id, conferencia.codigo);
     else limparEanConfirmado();
     sessionStorage.setItem("coletor_armazenagem_qtd_requerida", String(item.quantidade_requerida ?? 0));
@@ -473,40 +474,19 @@ export function ArmazenagemItensPage({ onNavigate, origem = "ENTRADA" }: Props) 
                 </div>
               )}
 
-              {/* Quantidades */}
-              <div className="grid grid-cols-3 gap-2 text-center pt-1 border-t border-[hsl(222,35%,22%)]">
-                <div>
-                  <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">A armazenar</span>
-                  <span className="text-base font-bold text-white">{item.quantidade_requerida} UN</span>
-                  {Number(item.fator_caixa) > 1 && (
-                    <span className="block text-[10px] text-[hsl(217,91%,70%)]">
-                      = {Math.floor(item.quantidade_requerida / Number(item.fator_caixa))} CX
-                      {(item.quantidade_requerida % Number(item.fator_caixa)) > 0
-                        ? ` + ${item.quantidade_requerida % Number(item.fator_caixa)} UN` : ""}
-                    </span>
-                  )}
+              {/* Quantidades: caixas + unidades e o total (padrão de 11/12/2026) */}
+              <div className="grid grid-cols-3 gap-2 border-t border-border pt-2 text-center">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-body text-muted-foreground">A armazenar</span>
+                  <QtdEmCaixa qtd={Number(item.quantidade_requerida || 0)} fatorCaixa={item.fator_caixa} size="sm" align="center" />
                 </div>
-                <div>
-                  <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">Armazenado</span>
-                  <span className="text-base font-bold text-[#22C55E]">{item.quantidade_executada} UN</span>
-                  {Number(item.fator_caixa) > 1 && (
-                    <span className="block text-[10px] text-[hsl(217,91%,70%)]">
-                      = {Math.floor(item.quantidade_executada / Number(item.fator_caixa))} CX
-                      {(item.quantidade_executada % Number(item.fator_caixa)) > 0
-                        ? ` + ${item.quantidade_executada % Number(item.fator_caixa)} UN` : ""}
-                    </span>
-                  )}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-body text-muted-foreground">Armazenado</span>
+                  <QtdEmCaixa qtd={Number(item.quantidade_executada || 0)} fatorCaixa={item.fator_caixa} size="sm" align="center" />
                 </div>
-                <div>
-                  <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">Restante</span>
-                  <span className="text-base font-bold text-[hsl(45,93%,47%)]">{item.qtd_restante} UN</span>
-                  {Number(item.fator_caixa) > 1 && (
-                    <span className="block text-[10px] text-[hsl(217,91%,70%)]">
-                      = {Math.floor(item.qtd_restante / Number(item.fator_caixa))} CX
-                      {(item.qtd_restante % Number(item.fator_caixa)) > 0
-                        ? ` + ${item.qtd_restante % Number(item.fator_caixa)} UN` : ""}
-                    </span>
-                  )}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-body text-muted-foreground">Restante</span>
+                  <QtdEmCaixa qtd={Number(item.qtd_restante || 0)} fatorCaixa={item.fator_caixa} size="sm" align="center" />
                 </div>
               </div>
             </div>

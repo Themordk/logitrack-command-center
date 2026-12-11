@@ -26,12 +26,13 @@ import {
   abastecimentoKeys, abastecimentoService, novoIdOperacao, type TamanhoHU,
 } from "@/lib/abastecimentoService";
 import {
-  ETAPA_COLETOR, entradaInicial, textoQuantidade, unidadesDaEntrada,
+  ETAPA_COLETOR, entradaInicial, textoQuantidade,
 } from "@/lib/abastecimentoExibicao";
 import {
   ROTA_LISTA_ABAST, enderecoInicial, guardarTarefa, lerTarefa, limparTarefa, rotuloLeituraOrigem, type TarefaAberta,
 } from "@/modules/abastecimento/tarefaColetor";
 import { formatDate } from "@/utils/dateTime";
+import { decomporCaixas, textoCaixas, unidadesDeCaixas } from "@/lib/quantidadeCaixa";
 
 interface Props { onNavigate: (path: string) => void; }
 
@@ -64,6 +65,28 @@ function Produto({ t }: { t: TarefaAberta }) {
   );
 }
 
+/** Campo de quantidade do coletor: − e + de 72 px e número grande. */
+function Contador({ id, rotulo, valor, onChange }: { id: string; rotulo: string; valor: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-body text-muted-foreground">{rotulo}</label>
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label={`Diminuir ${rotulo.toLowerCase()}`} onClick={() => onChange(Math.max(0, valor - 1))}
+          className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
+          <Minus className="h-5 w-5" aria-hidden />
+        </button>
+        <input id={id} inputMode="numeric" value={String(valor)}
+          onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, "")); onChange(Number.isFinite(v) ? v : 0); }}
+          className="h-[72px] min-w-0 flex-1 rounded-md border border-input bg-background text-center text-metric tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+        <button type="button" aria-label={`Aumentar ${rotulo.toLowerCase()}`} onClick={() => onChange(valor + 1)}
+          className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
+          <Plus className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function AbastecimentoTarefaPage({ onNavigate }: Props) {
   const queryClient = useQueryClient();
   const result = useResultDialog({ coletorMode: true });
@@ -77,7 +100,7 @@ export function AbastecimentoTarefaPage({ onNavigate }: Props) {
   const [feito, setFeito] = useState<Feito | null>(null);
   const [overlay, setOverlay] = useState<OverlayType>(null);
   const [overlayMsg, setOverlayMsg] = useState("");
-  const [entrada, setEntrada] = useState<number>(() => { const t = lerTarefa(); return t ? entradaInicial(t.item) : 0; });
+  const [entrada, setEntrada] = useState<{ caixas: number; unidades: number }>(() => { const t = lerTarefa(); return t ? entradaInicial(t.item) : { caixas: 0, unidades: 0 }; });
   const [modoDescida, setModoDescida] = useState<"STAGING" | "DIRETO" | null>(null);
   const [tamanho, setTamanho] = useState<TamanhoHU | null>(null);
   const idOperacao = useRef(novoIdOperacao());
@@ -195,15 +218,18 @@ export function AbastecimentoTarefaPage({ onNavigate }: Props) {
   };
 
   // ───── 2b. Abastecer ─────
-  const quantidadeUn = item.unidade === "HU_INTEIRA" ? Math.max(item.quantidade - (item.entregue ?? 0), 0) : unidadesDaEntrada(entrada, item);
-  const emCaixa = item.unidade === "CAIXA" && item.fator > 1;
-  const maximoEntrada = entradaInicial(item);
+  // Caixas + unidades soltas quando o produto tem fator de caixa (padrão de 11/12/2026); o banco recebe o total em unidades
+  const falta = Math.max(item.quantidade - (item.entregue ?? 0), 0);
+  const quantidadeUn = item.unidade === "HU_INTEIRA" ? falta : unidadesDeCaixas(entrada.caixas, entrada.unidades, item.fator);
+  const temCaixa = item.fator > 1;
+  const inicial = entradaInicial(item);
+  const noInicial = entrada.caixas === inicial.caixas && entrada.unidades === inicial.unidades;
 
   const entregar = async (codigoPicking: string) => {
     if (!codigoPicking.trim() || ocupado) return;
     setUltimoLido(codigoPicking);
     setRecusa(null);
-    if (quantidadeUn <= 0) { feedback.error(); setRecusa({ titulo: "Informe a quantidade.", instrucao: emCaixa ? "Digite quantas caixas vai colocar no picking." : "Digite quantas unidades vai colocar no picking." }); return; }
+    if (quantidadeUn <= 0) { feedback.error(); setRecusa({ titulo: "Informe a quantidade.", instrucao: temCaixa ? "Informe quantas caixas e unidades vai colocar no picking." : "Informe quantas unidades vai colocar no picking." }); return; }
     setOcupado(true);
     try {
       const r = await abastecimentoService.entregar({ tarefaId: tarefa.tarefaId, codigoPicking, quantidade: quantidadeUn, idOperacao: idOperacao.current });
@@ -362,34 +388,29 @@ export function AbastecimentoTarefaPage({ onNavigate }: Props) {
           {item.unidade === "HU_INTEIRA" ? (
             <section className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
               <span className="text-body text-muted-foreground">Quantidade</span>
-              <span className="text-metric text-foreground tabular-nums">{n(quantidadeUn)} un.</span>
+              <span className="text-metric text-foreground tabular-nums">{textoCaixas(quantidadeUn, item.fator) ?? `${n(quantidadeUn)} un.`}</span>
+              {decomporCaixas(quantidadeUn, item.fator) && <span className="text-body text-foreground tabular-nums">{n(quantidadeUn)} un. no total</span>}
               <span className="text-body text-muted-foreground">A HU <span className="font-mono">{item.hu}</span> vai inteira para o picking.</span>
             </section>
           ) : (
-            <section className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4" aria-label="Quantidade">
-              <label htmlFor="abast-qtd" className="text-body text-muted-foreground">
-                {emCaixa ? `Caixas de ${n(item.fator)} un.` : "Unidades"}
-              </label>
-              <div className="flex items-center gap-2">
-                <button type="button" aria-label="Diminuir" onClick={() => setEntrada((v) => Math.max(0, v - 1))}
-                  className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
-                  <Minus className="h-5 w-5" aria-hidden />
-                </button>
-                <input id="abast-qtd" inputMode="numeric" value={String(entrada)}
-                  onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, "")); setEntrada(Number.isFinite(v) ? v : 0); }}
-                  className="h-[72px] min-w-0 flex-1 rounded-md border border-input bg-background text-center text-metric tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
-                <button type="button" aria-label="Aumentar" onClick={() => setEntrada((v) => v + 1)}
-                  className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
-                  <Plus className="h-5 w-5" aria-hidden />
-                </button>
-              </div>
-              <span className="text-body text-muted-foreground tabular-nums">
-                {emCaixa ? `${n(quantidadeUn)} un. · ` : ""}planejado {textoQuantidade(item)}
-              </span>
-              {entrada !== maximoEntrada && (
-                <ActionButton variant="secondary" onClick={() => setEntrada(maximoEntrada)}>Tudo ({n(maximoEntrada)})</ActionButton>
+            <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4" aria-label="Quantidade">
+              {temCaixa && (
+                <Contador id="abast-cx" rotulo={`Caixas de ${n(item.fator)} un.`} valor={entrada.caixas}
+                  onChange={(v) => setEntrada((e) => ({ ...e, caixas: v }))} />
               )}
-              {entrada > maximoEntrada && <span className="text-body text-warning">Acima do planejado: o sistema confere a reserva ao gravar.</span>}
+              <Contador id="abast-un" rotulo={temCaixa ? "Unidades soltas" : "Unidades"} valor={entrada.unidades}
+                onChange={(v) => setEntrada((e) => ({ ...e, unidades: v }))} />
+              <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2">
+                <span className="text-body text-muted-foreground">Total</span>
+                <span className="text-heading-sm text-foreground tabular-nums">{n(quantidadeUn)} un.</span>
+              </div>
+              <span className="text-body text-muted-foreground tabular-nums">Planejado: {textoQuantidade(item)}</span>
+              {!noInicial && (
+                <ActionButton variant="secondary" onClick={() => setEntrada(inicial)}>
+                  Tudo · {textoCaixas(falta, item.fator) ?? `${n(falta)} un.`}
+                </ActionButton>
+              )}
+              {quantidadeUn > falta && <span className="text-body text-warning">Acima do planejado: o sistema confere a reserva ao gravar.</span>}
             </section>
           )}
 

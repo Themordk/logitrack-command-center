@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { textoCaixas, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
@@ -34,7 +35,10 @@ interface Props { onNavigate: (path: string) => void; }
 
 interface ProdutoInfo {
   ean: string;
+  /** Fator da embalagem lida (EAN): a quantidade digitada é em embalagens. */
   fator: number;
+  /** produto.fator_caixa, para mostrar o total em caixas + unidades. */
+  fator_caixa: number | null;
   descricao: string;
   sku: string;
   referencia: string;
@@ -56,6 +60,7 @@ interface ConferenciaItem {
   operador: string;
   codigo_hu: string | null;
   quantidade_executada: number;
+  fator_caixa: number | null;
   concluido_em: string | null;
   lote: string;
   status: string;
@@ -201,6 +206,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         operador: e.operador || "",
         codigo_hu: e.codigo_hu,
         quantidade_executada: e.quantidade_executada,
+        fator_caixa: e.fator_caixa ?? null,
         concluido_em: e.concluido_em,
         lote: e.lote || "",
         status: e.status,
@@ -230,6 +236,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     setCurrentProduct({
       ean: code,
       fator: prod.Fator_embalagem || prod.fator_embalagem || 1,
+      fator_caixa: prod.fator_caixa != null ? Number(prod.fator_caixa) : null,
       descricao: prod.descricao,
       sku: prod.sku,
       referencia: prod.referencia,
@@ -458,7 +465,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         }
       }
 
-      showOverlayMsg("success", `✔ ${quantidade} un. confirmadas`);
+      showOverlayMsg("success", `${textoQuantidadeCaixas(qtdFinal, currentProduct.fator_caixa)} confirmadas`);
 
       const produtoConfirmado = currentProduct;
       const qtdConfirmada = quantidade;
@@ -484,6 +491,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
             operador: "",
             codigo_hu: huConf.hu?.codigo ?? null,
             quantidade_executada: qtdFinal,
+            fator_caixa: produtoConfirmado.fator_caixa ?? null,
             concluido_em: new Date().toISOString(),
             lote: lote || "",
             status: "PENDENTE",
@@ -675,9 +683,10 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
               className="h-[72px] w-full rounded-lg border-2 border-input bg-card px-4 text-center text-metric text-foreground outline-none tabular-nums transition-colors focus:border-primary"
               autoFocus
             />
-            {currentProduct.fator > 1 && Number(quantidade) > 0 && (
+            {/* Total do que foi contado: embalagens × fator e, com caixa no cadastro, caixas + unidades */}
+            {Number(quantidade) > 0 && (currentProduct.fator > 1 || textoCaixas(Number(quantidade), currentProduct.fator_caixa)) && (
               <span className="text-center text-body text-muted-foreground tabular-nums">
-                {`${Number(quantidade).toLocaleString("pt-BR")} × ${currentProduct.fator} = ${(Number(quantidade) * currentProduct.fator).toLocaleString("pt-BR")} un.`}
+                {`${currentProduct.fator > 1 ? `${Number(quantidade).toLocaleString("pt-BR")} × ${currentProduct.fator} = ` : ""}${textoQuantidadeCaixas(Number(quantidade) * currentProduct.fator, currentProduct.fator_caixa)}`}
               </span>
             )}
           </div>
@@ -713,7 +722,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                       <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">
-                        {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.
+                        {textoQuantidadeCaixas(Number(item.quantidade_executada), item.fator_caixa)}
                       </span>
                     </div>
                     <span className="truncate text-body text-muted-foreground">{item.descricao}</span>
@@ -765,7 +774,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
           <>
             <p className="text-body text-foreground">
               Cancelar a conferência de{" "}
-              <strong className="tabular-nums">{Number(cancelConfirm.quantidade_executada).toLocaleString("pt-BR")} un.</strong> do produto{" "}
+              <strong className="tabular-nums">{textoQuantidadeCaixas(Number(cancelConfirm.quantidade_executada), cancelConfirm.fator_caixa)}</strong> do produto{" "}
               <span className="font-mono">{cancelConfirm.sku}</span> · {cancelConfirm.descricao}?
             </p>
             <p>
@@ -797,7 +806,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                 <span className="min-w-0 truncate text-body text-foreground">
                   <span className="font-mono font-medium">{currentProduct.sku}</span> · {currentProduct.descricao}
                 </span>
-                <span className="shrink-0 text-heading-sm text-foreground tabular-nums">{qtdUn.toLocaleString("pt-BR")} un.</span>
+                <span className="shrink-0 text-right text-heading-sm text-foreground tabular-nums">{textoQuantidadeCaixas(qtdUn, currentProduct.fator_caixa)}</span>
               </div>
               {needsLote && (
                 <div className="flex flex-col gap-1.5">

@@ -95,6 +95,14 @@ describe("Abastecimento no coletor", () => {
   });
   afterEach(() => { act(() => raiz?.unmount()); container?.remove(); document.body.innerHTML = ""; });
 
+  it("HU inteira com fator de caixa mostra caixas + unidades e o total", async () => {
+    sessionStorage.setItem(CHAVE_TAREFA_ABAST, JSON.stringify({ etapa: "ABASTECER", tarefaId: "t1", huEmMaos: true, staging: null,
+      item: item({ quantidade: 18, fator: 8, unidade: "HU_INTEIRA", caminho: "INTEIRA", caixas: null }) }));
+    await montar(<AbastecimentoTarefaPage onNavigate={mocks.navegar} />);
+    expect(texto()).toContain("2 cx + 2 un.");
+    expect(texto()).toContain("18 un. no total");
+  });
+
   it("lista por etapa com contagem; assumir abre a tarefa", async () => {
     await montar(<AbastecimentoListPage onNavigate={mocks.navegar} />);
     await esperar(() => texto().includes("R05-P01-N01-A01"));
@@ -102,7 +110,7 @@ describe("Abastecimento no coletor", () => {
     expect(texto()).toContain("Devolver(1)");
     expect(texto()).not.toContain("Descer");
     expect(texto()).toContain("Urgente");
-    expect(texto()).toContain("3 cx (36 un.)");
+    expect(texto()).toContain("3 cx · 36 un.");
     expect(texto()).toContain("Disponível para assumir");
     await clicar(botao(/4800094/));
     await clicar(botao(/^Abastecer$/));
@@ -111,7 +119,7 @@ describe("Abastecimento no coletor", () => {
     expect(JSON.parse(sessionStorage.getItem(CHAVE_TAREFA_ABAST) || "{}").tarefaId).toBe("t1");
   });
 
-  it("abastecer: origem recusada fica na tela; caixas viram unidades; depois devolve a HU", async () => {
+  it("abastecer: origem recusada fica na tela; caixas + unidades viram o total; depois devolve a HU", async () => {
     sessionStorage.setItem(CHAVE_TAREFA_ABAST, JSON.stringify({ etapa: "ABASTECER", tarefaId: "t1", item: item(), huEmMaos: false, staging: null }));
     await montar(<AbastecimentoTarefaPage onNavigate={mocks.navegar} />);
     expect(texto()).toContain("Vá até");
@@ -119,9 +127,11 @@ describe("Abastecimento no coletor", () => {
     expect(texto()).toContain("A HU HU-999 não pode substituir a da tarefa.");
     await ler("HU-000000113");
     expect(texto()).toContain("Leve para o picking");
-    const qtd = document.getElementById("abast-qtd") as HTMLInputElement;
-    expect(qtd.value).toBe("3");
-    await clicar(botao(/^Diminuir$/) ?? document.querySelector("button[aria-label=Diminuir]") ?? undefined);
+    const cx = document.getElementById("abast-cx") as HTMLInputElement;
+    expect(cx.value).toBe("3");
+    expect((document.getElementById("abast-un") as HTMLInputElement).value).toBe("0");
+    await clicar(document.querySelector('button[aria-label="Diminuir caixas de 12 un."]') ?? undefined);
+    expect(texto()).toContain("Total24 un.");
     await ler("R01-P01-N01-A01");
     expect(mocks.rpc).toHaveBeenCalledWith("rpc_coletor_abast_entregar", expect.objectContaining({ p_tarefa_id: "t1", p_codigo_picking: "R01-P01-N01-A01", p_quantidade: 24 }));
     expect(texto()).toContain("Faltaram 12 un.");

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { normalizarCodigoHU, pareceCodigoHU } from "@/lib/huService";
 import { CHAVE_HU_ARMAZENAGEM } from "./ArmazenagemHUPage";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
@@ -292,6 +293,8 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
     sessionStorage.setItem("coletor_armazenagem_recomendacao_endereco_id", recom?.endereco_id || "");
     // Pulmão livre indicado pelo banco (só sugestão: o operador pode ler outro pulmão)
     sessionStorage.setItem("coletor_armazenagem_pulmao_indicado", escolha === "PULMAO" ? (destino?.pulmao.sugerido?.endereco || recom?.pulmao_endereco || "") : "");
+    // Fator de caixa do produto (não o da embalagem lida): a Armazenar mostra caixas + unidades
+    sessionStorage.setItem("coletor_armazenagem_fator_caixa", String(destino?.produto.fator_caixa || tarefa?.fator_caixa || 1));
     onNavigate("/coletor/armazenagem/execucao");
   };
 
@@ -501,14 +504,14 @@ export function ArmazenagemIniciarPage({ onNavigate }: Props) {
                 <span className="self-start"><StatusPill tone="danger">Sem destino</StatusPill></span>
                 <p className="text-body text-foreground">{rec.motivo}</p>
                 <p className="text-body text-foreground tabular-nums">
-                  {n(rec.quantidade_sem_destino)} un. sem destino{fatorCaixa > 1 ? ` (= ${n(Math.floor(rec.quantidade_sem_destino / fatorCaixa))} cx${rec.quantidade_sem_destino % fatorCaixa > 0 ? ` + ${n(rec.quantidade_sem_destino % fatorCaixa)} un.` : ""})` : ""}.
+                  {textoQuantidadeCaixas(rec.quantidade_sem_destino, fatorCaixa)} sem destino.
                 </p>
               </section>
             ) : rec && rec.destino === "PICKING" && rec.quantidade_sem_destino > 0 ? (
               <section className="flex flex-col gap-1 rounded-lg border border-warning/40 bg-warning/10 p-4">
                 <span className="self-start"><StatusPill tone="warning">Parte sem destino</StatusPill></span>
                 <p className="text-body text-foreground tabular-nums">
-                  O picking recebe {n(rec.quantidade_picking)} un. {n(rec.quantidade_sem_destino)} un. ficam sem destino: registre uma ocorrência para o restante.
+                  O picking recebe {textoQuantidadeCaixas(rec.quantidade_picking, fatorCaixa)}. Ficam sem destino {textoQuantidadeCaixas(rec.quantidade_sem_destino, fatorCaixa)}: registre uma ocorrência para o restante.
                 </p>
               </section>
             ) : rec ? (

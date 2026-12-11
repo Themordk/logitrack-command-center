@@ -95,7 +95,7 @@ describe("Abastecimento na web", () => {
     expect(texto()).toContain("Sem saldo no pulmão1");
     expect(texto()).not.toContain("R02-P01-N01-A01");
     expect(texto()).toContain("1 picking não entra por regra do picking: 1 picking bloqueado.");
-    expect(texto()).toContain("3 cx (36 un.)");
+    expect(texto()).toContain("3 cx · 36 un.");
     const marcar = document.querySelector('[aria-label="Marcar PK-pk2"]') as HTMLButtonElement;
     await clicar(marcar);
     await clicar(botao(/^Gerar 1 tarefa$/));

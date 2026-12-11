@@ -4,6 +4,7 @@
  * picking do produto), por rpc_coletor_armazenagem_movimento. Ler a etiqueta da HU abre a tela da HU;
  * ler o EAN de um item solto abre a armazenagem do item. Cancelamentos continuam em ArmazenagemItensPage.
  */
+import { textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -46,13 +47,6 @@ interface SelecaoLeitura { codigo: string; tarefaIds: string[]; fatorPorProduto:
 
 const n = (v: number | null | undefined) => Number(v || 0).toLocaleString("pt-BR");
 
-/** "= 2 cx + 4 un." quando o produto tem caixa; vazio sem caixa. */
-function emCaixas(qtd: number, fator: number | null | undefined): string {
-  const f = Number(fator || 0);
-  if (f <= 1 || qtd < f) return "";
-  const resto = qtd % f;
-  return `= ${n(Math.floor(qtd / f))} cx${resto > 0 ? ` + ${n(resto)} un.` : ""}`;
-}
 
 export function ArmazenagemMovimentoPage({ onNavigate }: Props) {
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
@@ -126,6 +120,7 @@ export function ArmazenagemMovimentoPage({ onNavigate }: Props) {
     s("picking_sugerido", item.picking_endereco_desc || "");
     s("varios_pickings", item.varios_pickings ? "S" : "N");
     s("fator", String(conferencia?.fator || item.fator_caixa || 1));
+    s("fator_caixa", String(item.fator_caixa || 1));
     s("qtd_requerida", String(item.quantidade_requerida ?? 0));
     s("qtd_executada", String(item.quantidade_executada ?? 0));
     s("movimento_item_id", item.movimento_entrada_item_id || "");
@@ -340,7 +335,7 @@ function CartaoSolto({ item, destacado, onClick }: { item: ItemSolto; destacado:
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-heading-sm text-foreground">{item.sku}</span>
-          <span className="text-heading-sm text-foreground tabular-nums">{n(item.qtd_restante)} un.</span>
+          <span className="text-heading-sm text-foreground tabular-nums">{textoQuantidadeCaixas(Number(item.qtd_restante || 0), item.fator_caixa)}</span>
         </span>
         <span className="line-clamp-2 text-body text-foreground">{item.descricao}</span>
 
@@ -349,7 +344,6 @@ function CartaoSolto({ item, destacado, onClick }: { item: ItemSolto; destacado:
             ? <><span className="font-mono text-foreground">{item.picking_endereco_desc}</span><span>Picking</span></>
             : <span className="text-warning">Sem picking cadastrado</span>}
           {item.lote && <span>· Lote {item.lote}</span>}
-          {emCaixas(item.qtd_restante, item.fator_caixa) && <span className="tabular-nums">· {emCaixas(item.qtd_restante, item.fator_caixa)}</span>}
         </span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />

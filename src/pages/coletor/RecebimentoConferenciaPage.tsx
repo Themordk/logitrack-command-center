@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ interface ItemResumo {
   operador: string;
   codigo_hu: string | null;
   quantidade_executada: number;
+  fator_caixa?: number | null;
   concluido_em: string | null;
   lote: string;
   /** Produto, para abrir a consulta sem buscar pelo SKU. */
@@ -75,6 +77,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
             operador: "",
             codigo_hu: null,
             quantidade_executada: Number(t.conferido || 0),
+            fator_caixa: t.fator_caixa ?? null,
             concluido_em: null,
             lote: "",
           }));
@@ -98,6 +101,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
         operador: p.operadores.join(", "),
         codigo_hu: g.codigo_hu,
         quantidade_executada: p.quantidade,
+        fator_caixa: p.fator_caixa ?? null,
         concluido_em: null,
         lote: p.lotes.join(", "),
         produto_id: p.produto_id,
@@ -271,7 +275,7 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
                       )}
                       <span className="flex-1" />
                       <span className="text-body font-medium text-foreground tabular-nums">
-                        {Number(item.quantidade_executada).toLocaleString("pt-BR")} un.
+                        {textoQuantidadeCaixas(Number(item.quantidade_executada), item.fator_caixa)}
                       </span>
                     </div>
                     <span className="truncate text-body text-muted-foreground">{item.descricao}</span>
