@@ -24,6 +24,7 @@ export const EVENTO_HU_LABEL: Record<string, string> = {
   FECHADA: "Fechada", REABERTA: "Reaberta", ARMAZENADA: "Armazenada", MOVIDA: "Mudou de endereço",
   DESMONTADA: "Desmontada", EXPEDIDA: "Expedida", DESCARTADA: "Descartada", IMPRESSA: "Etiqueta enviada",
   VERIFICADA: "Local verificado", DIVIDIDA: "Dividida", JUNTADA: "Juntada",
+  ACIMA_DO_PALLET: "Passou do pallet do produto",
 };
 
 export interface CardResumoHU {

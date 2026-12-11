@@ -147,7 +147,8 @@ function ProdutoDetailModal({
 
   // Load embalagens when tab changes
   useEffect(() => {
-    if (tab === "embalagens" && produto?.id) loadEmbalagens();
+    // Embalagens também na aba Principal: o Empilhamento avisa quando a caixa diverge da embalagem CX
+    if ((tab === "embalagens" || tab === "cadastro") && produto?.id) loadEmbalagens();
     if (tab === "picking" && produto?.id) { loadPickings(); loadArmazens(); }
   }, [tab, produto?.id]);
 
@@ -212,6 +213,14 @@ function ProdutoDetailModal({
     // Number conversions
     ["preco_custo", "tolerancia", "peso_bruto", "peso_liquido", "dias_shelf", "shelf_entrada", "shelf_devolucao", "lastro", "camada", "fator_caixa"]
       .forEach((f) => { cleanData[f] = cleanData[f] ? Number(cleanData[f]) : null; });
+    // Empilhamento: o padrão do pallet (lastro × camada × caixa) só vale com inteiros maiores que zero
+    const empilhamentoInvalido = (["lastro", "camada", "fator_caixa"] as const).find(
+      (f) => cleanData[f] != null && (!Number.isInteger(cleanData[f]) || cleanData[f] <= 0),
+    );
+    if (empilhamentoInvalido) {
+      toast.error("Lastro, camada e fator caixa aceitam só números inteiros maiores que zero.");
+      return;
+    }
     // Null out empty selects / texts
     ["grupo_id", "subgrupo_id", "curva_venda", "curva_acesso", "url_imagem"].forEach((f) => {
       if (!cleanData[f]) cleanData[f] = null;
@@ -462,10 +471,11 @@ function ProdutoDetailModal({
             <div>
               <h3 className="text-sm font-semibold text-foreground mb-3">Empilhamento</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div><label className={labelClass}>Lastro{ind("lastro")}</label><input type="number" value={form.lastro ?? ""} onChange={(e) => set("lastro", e.target.value)} className={inputClass} disabled={lk("lastro")} /></div>
-                <div><label className={labelClass}>Camada{ind("camada")}</label><input type="number" value={form.camada ?? ""} onChange={(e) => set("camada", e.target.value)} className={inputClass} disabled={lk("camada")} /></div>
-                <div><label className={labelClass}>Fator Caixa{ind("fator_caixa")}</label><input type="number" value={form.fator_caixa ?? ""} onChange={(e) => set("fator_caixa", e.target.value)} className={inputClass} disabled={lk("fator_caixa")} /></div>
+                <div><label className={labelClass}>Lastro{ind("lastro")}</label><input type="number" min={1} step={1} value={form.lastro ?? ""} onChange={(e) => set("lastro", e.target.value)} className={inputClass} disabled={lk("lastro")} /><p className="mt-1 text-caption text-muted-foreground">Caixas por camada</p></div>
+                <div><label className={labelClass}>Camada{ind("camada")}</label><input type="number" min={1} step={1} value={form.camada ?? ""} onChange={(e) => set("camada", e.target.value)} className={inputClass} disabled={lk("camada")} /><p className="mt-1 text-caption text-muted-foreground">Camadas por pallet</p></div>
+                <div><label className={labelClass}>Fator Caixa{ind("fator_caixa")}</label><input type="number" min={1} step={1} value={form.fator_caixa ?? ""} onChange={(e) => set("fator_caixa", e.target.value)} className={inputClass} disabled={lk("fator_caixa")} /><p className="mt-1 text-caption text-muted-foreground">Unidades por caixa</p></div>
               </div>
+              <ResumoPallet lastro={form.lastro} camada={form.camada} fatorCaixa={form.fator_caixa} pesoBruto={form.peso_bruto} embalagens={embalagens} />
             </div>
 
             {/* Seção 5 — Expedição */}
@@ -1324,5 +1334,40 @@ export function ProdutosPage({ onNavigate }: { onNavigate?: (path: string) => vo
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+
+/**
+ * Padrão do pallet calculado no cadastro (plano "Lastro, camada e fator caixa na montagem da HU", 11/12/2026):
+ * lastro × camada caixas, × fator caixa unidades. Avisa quando a embalagem CX ativa tem outro fator.
+ */
+function ResumoPallet({ lastro, camada, fatorCaixa, pesoBruto, embalagens }: {
+  lastro: unknown; camada: unknown; fatorCaixa: unknown; pesoBruto: unknown;
+  embalagens: { embalagem?: string | null; fator?: number | string | null; ativo?: boolean | null }[];
+}) {
+  const l = Number(lastro), c = Number(camada), f = Number(fatorCaixa) > 0 ? Number(fatorCaixa) : 1, peso = Number(pesoBruto);
+  const temPadrao = Number.isInteger(l) && l > 0 && Number.isInteger(c) && c > 0;
+  const fatoresCx = Array.from(new Set(
+    embalagens
+      .filter((e) => e.ativo !== false && String(e.embalagem ?? "").trim().toUpperCase() === "CX" && Number(e.fator) > 1)
+      .map((e) => Number(e.fator)),
+  ));
+  const diverge = Number(fatorCaixa) > 0 && fatoresCx.length > 0 && fatoresCx.some((x) => x !== Number(fatorCaixa));
+  if (!temPadrao && !diverge) return null;
+  const nf = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  return (
+    <div className="mt-3 flex flex-col gap-1">
+      {temPadrao && (
+        <p className="text-body-sm text-foreground tabular-nums">
+          Pallet: {nf(l * c)} cx = {nf(l * c * f)} un.{peso > 0 ? ` · ${nf(l * c * f * peso)} kg` : ""}
+        </p>
+      )}
+      {diverge && (
+        <p className="text-body-sm text-warning">
+          A embalagem CX tem fator {fatoresCx.map(nf).join(" e ")}, diferente do fator caixa {nf(Number(fatorCaixa))}. O pallet usa o fator caixa.
+        </p>
+      )}
+    </div>
   );
 }

@@ -7,6 +7,14 @@ import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
 import { DestinoItensHU, FaixaHUEmUso, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
 import { ConfirmacaoSheet } from "@/components/coletor/ConfirmacaoSheet";
+import { AvisoPalletSheet, BlocoMontagemPallet } from "@/components/coletor/MontagemPallet";
+import {
+  avaliarMontagem,
+  buscarMontagem,
+  converterQuantidade,
+  registrarConfirmacaoLocal,
+  type MontagemHU,
+} from "@/modules/recebimento/montagemHU";
 import {
   buscarHUParaConferencia, conteudoHU, criarHURecebimento, fecharHU, rotuloHU, useHUConferencia,
 } from "@/modules/recebimento/huConferencia";
@@ -78,12 +86,13 @@ const ROTULO_CONTROLE: Record<string, string> = {
 };
 
 /** "Ref. P8-Z · EAN 789… · lastro 10 · camada 5 · controle por unidade" */
-function detalhesProduto(p: ProdutoInfo): string {
+function detalhesProduto(p: ProdutoInfo, semEmpilhamento = false): string {
   return [
     p.referencia ? `Ref. ${p.referencia}` : null,
     p.ean ? `EAN ${p.ean}` : null,
-    p.lastro ? `lastro ${p.lastro}` : null,
-    p.camada ? `camada ${p.camada}` : null,
+    // Com HU em uso, lastro e camada vão para o bloco "Como montar este pallet"
+    p.lastro && !semEmpilhamento ? `lastro ${p.lastro}` : null,
+    p.camada && !semEmpilhamento ? `camada ${p.camada}` : null,
     p.tipo_controle ? ROTULO_CONTROLE[p.tipo_controle] ?? p.tipo_controle.toLowerCase() : null,
   ].filter(Boolean).join(" · ");
 }
@@ -389,8 +398,34 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     setOverlayMsg(msg);
   };
 
-  const handleConfirmQty = () => {
+  // Montagem da HU pelo padrão do pallet (rpc_coletor_hu_montagem; sem sinal, a última guardada)
+  const [montagem, setMontagem] = useState<MontagemHU | null>(null);
+  const [carregandoMontagem, setCarregandoMontagem] = useState(false);
+  const [avisoPallet, setAvisoPallet] = useState(false);
+  const huMontagemId = huConf.hu?.id ?? null;
+  const produtoMontagemId = currentProduct?.produto_id ?? null;
+  useEffect(() => {
+    let vivo = true;
+    if (!produtoMontagemId) { setMontagem(null); return; }
+    setCarregandoMontagem(true);
+    buscarMontagem(huMontagemId, produtoMontagemId, isOnline)
+      .then((m) => { if (vivo) setMontagem(m); })
+      .catch(() => { if (vivo) setMontagem(null); })
+      .finally(() => { if (vivo) setCarregandoMontagem(false); });
+    return () => { vivo = false; };
+  }, [huMontagemId, produtoMontagemId, isOnline]);
+  const qtdDigitadaUn = currentProduct ? Number(quantidade || 0) * (currentProduct.fator || 1) : 0;
+  const avaliacaoPallet = avaliarMontagem(montagem, qtdDigitadaUn);
+  const conversaoQtd = montagem ? converterQuantidade(qtdDigitadaUn, montagem.produto) : "";
+
+  const handleConfirmQty = (acimaDoPalletConfirmado = false) => {
     if (!currentProduct) return;
+    // Decisão 1: passar do pallet só avisa; o banco registra ACIMA_DO_PALLET no histórico da HU
+    if (!acimaDoPalletConfirmado && avaliacaoPallet?.excede) {
+      feedbackError();
+      setAvisoPallet(true);
+      return;
+    }
     const ctrl = currentProduct.tipo_controle;
     if (ctrl === "LOTE" || ctrl === "VALIDADE" || ctrl === "LOTE_SERIE") {
       setShowLoteModal(true);
@@ -458,7 +493,10 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         }
       }
 
-      showOverlayMsg("success", `✔ ${quantidade} un. confirmadas`);
+      // Sem sinal: o aparelho soma na montagem guardada até o banco responder de novo
+      if (offlineResult.offline && montagem?.hu && montagem.hu.hu_id === huId) void registrarConfirmacaoLocal(montagem, qtdFinal);
+
+      showOverlayMsg("success", `${quantidade} un. confirmadas`);
 
       const produtoConfirmado = currentProduct;
       const qtdConfirmada = quantidade;
@@ -577,6 +615,14 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     <ColetorLayout title="Conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/iniciar">
       <StatusOverlay type={overlay} message={overlayMsg} onDone={() => setOverlay(null)} />
       <ResultDialog {...result.dialogProps} />
+      <AvisoPalletSheet
+        open={avisoPallet}
+        montagem={montagem}
+        avaliacao={avaliacaoPallet}
+        qtdUn={qtdDigitadaUn}
+        onCorrigir={() => { setAvisoPallet(false); document.getElementById("conf-quantidade")?.focus(); }}
+        onConfirmar={() => { setAvisoPallet(false); handleConfirmQty(true); }}
+      />
 
       {cancelamento && (
         <CancelamentoOverlay
@@ -654,8 +700,21 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
               <Printer className="h-5 w-5" aria-hidden />
             </Button>
           </div>
-          <p className="text-body text-muted-foreground">{detalhesProduto(currentProduct)}</p>
+          <p className="text-body text-muted-foreground">{detalhesProduto(currentProduct, !!huConf.hu)}</p>
         </section>
+      )}
+
+      {/* Padrão do pallet: só com HU em uso (decisão 7) */}
+      {currentProduct && huConf.hu && !showLoteModal && (
+        <BlocoMontagemPallet
+          montagem={montagem}
+          carregando={carregandoMontagem}
+          onVerProduto={() => {
+            sessionStorage.setItem("coletor_consulta_produto_id", currentProduct.produto_id);
+            sessionStorage.setItem("coletor_consulta_produto_back", "/coletor/recebimento/execucao");
+            onNavigate("/coletor/consulta/produto/detalhe");
+          }}
+        />
       )}
 
       {/* Quantidade */}
@@ -680,11 +739,14 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
                 {`${Number(quantidade).toLocaleString("pt-BR")} × ${currentProduct.fator} = ${(Number(quantidade) * currentProduct.fator).toLocaleString("pt-BR")} un.`}
               </span>
             )}
+            {conversaoQtd && (
+              <span className="text-center text-body text-foreground tabular-nums" data-testid="conversao-pallet">{conversaoQtd}</span>
+            )}
           </div>
           <p className="text-center text-body text-foreground">
             {huConf.hu ? <>Vai para <span className="font-mono font-medium">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
           </p>
-          <ActionButton onClick={handleConfirmQty} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="primary">
+          <ActionButton onClick={() => handleConfirmQty()} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="primary">
             Confirmar quantidade
           </ActionButton>
         </div>
