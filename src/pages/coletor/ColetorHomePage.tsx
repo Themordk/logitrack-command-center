@@ -19,12 +19,14 @@ interface ModuleCard {
   color: string;
   badgeKey?: string;
   permModulo?: string;
+  /** Outros módulos que também abrem o cartão (ex.: só o abastecimento dentro de Movimentos). */
+  permAlternativos?: string[];
 }
 
 const modules: ModuleCard[] = [
   { label: "Recebimento", icon: <ArrowDownToLine size={32} />, path: "/coletor/recebimento", color: "hsl(217,91%,50%)", permModulo: "coletor.recebimento", badgeKey: "recebimento" },
   { label: "Armazenagem", icon: <Package size={32} />, path: "/coletor/armazenagem", color: "hsl(142,76%,36%)", permModulo: "coletor.armazenagem", badgeKey: "armazenagem" },
-  { label: "Movimentos", icon: <Repeat size={32} />, path: "/coletor/movimentos", color: "hsl(45,93%,47%)", permModulo: "coletor.movimentos", badgeKey: "movimentos" },
+  { label: "Movimentos", icon: <Repeat size={32} />, path: "/coletor/movimentos", color: "hsl(45,93%,47%)", permModulo: "coletor.movimentos", permAlternativos: ["coletor.abastecimento"], badgeKey: "movimentos" },
   { label: "Separação", icon: <ArrowUpFromLine size={32} />, path: "/coletor/separacao/iniciar", color: "hsl(280,70%,55%)", permModulo: "coletor.separacao", badgeKey: "separacao" },
   { label: "Conferência", icon: <ClipboardCheck size={32} />, path: "/coletor/conferencia/iniciar", color: "hsl(200,80%,50%)", permModulo: "coletor.conferencia", badgeKey: "conferencia" },
   { label: "Embarque", icon: <Truck size={32} />, path: "/coletor/embarque", color: "hsl(25,95%,53%)", permModulo: "coletor.embarque", badgeKey: "embarque" },
@@ -83,7 +85,7 @@ export function ColetorHomePage({ onNavigate }: Props) {
 
   // Filter modules by permission
   const allowedModules = modules.filter(
-    (m) => !m.permModulo || can(m.permModulo, "READ") || can(m.permModulo, "EXECUTE")
+    (m) => !m.permModulo || [m.permModulo, ...(m.permAlternativos ?? [])].some((p) => can(p, "READ") || can(p, "EXECUTE"))
   );
 
   useEffect(() => {

@@ -488,6 +488,21 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   },
 
   // === Abastecimento ===
+  // Abastecimento com HU (rpc_abastecimento_* / rpc_coletor_abast_*). A mensagem do banco vira o detalhe.
+  ABASTECIMENTO_SEM_ORIGEM: { title: "Nenhum picking tem origem para abastecer agora.", instruction: "Confira os pickings sem origem: falta saldo no pulmão, a HU está em uso ou a mistura não permite." },
+  NADA_A_ABASTECER: { title: "Nenhum picking precisa de abastecimento agora.", instruction: "Os pickings estão acima do mínimo ou já têm abastecimento a caminho." },
+  ABASTECIMENTO_STATUS_INVALIDO: { title: "Este abastecimento já terminou.", instruction: "Atualize a lista." },
+  ABAST_STAGING_OBRIGATORIO: { title: "Este armazém não tem endereço de staging.", instruction: "Configure o staging em Armazéns › Configurações ou use o modo Direto ao picking." },
+  ABAST_STAGING_OUTRO_ARMAZEM: { title: "O staging precisa ser deste armazém.", instruction: "Escolha um endereço do mesmo armazém." },
+  ABAST_STAGING_PICKING: { title: "O staging não pode ser um endereço de picking.", instruction: "Escolha um pulmão ou área de apoio." },
+  ABAST_STAGING_REPETIDO: { title: "Este endereço já é usado para outra rotina.", instruction: "Escolha outro endereço para o staging." },
+  ABAST_HU_NO_STAGING: { title: "Ainda há HU no staging.", instruction: "Abasteça ou devolva as HUs do staging antes de mudar o modo." },
+  ABAST_SALDO_MUDOU: { title: "O saldo da origem mudou.", instruction: "Atualize a lista. Se faltar saldo, peça ao gestor para gerar de novo." },
+  ABAST_RESERVA_INSUFICIENTE: { title: "A quantidade é maior que a reservada para esta tarefa.", instruction: "Informe até a quantidade da tarefa." },
+  ABAST_ETAPA_INVALIDA: { title: "A tarefa já passou desta etapa.", instruction: "Volte à lista e atualize." },
+  ABAST_EM_EXECUCAO: { title: "Há tarefa em execução neste abastecimento.", instruction: "Peça ao operador para terminar ou sair da etapa e tente de novo." },
+  ABAST_DEVOLUCAO_OBRIGATORIA: { title: "A HU precisa voltar ao pulmão.", instruction: "Devolva a HU antes de encerrar." },
+  ABAST_HU_EM_MAOS: { title: "A HU está com você.", instruction: "Devolva a HU ao pulmão antes de sair da tarefa." },
   ABASTECIMENTO_NAO_ENCONTRADO: {
     title: "Abastecimento não encontrado.",
     instruction: "Atualize a lista e tente novamente.",

@@ -1,441 +1,341 @@
-import { useState, useEffect, useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { useTenant } from "@/contexts/TenantContext";
+import { useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { toast } from "sonner";
-import { Loader2, ArrowLeft, ArrowUpDown, Check } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EmptyState, KpiCard, PAINEL_CELULAR, PageHeader, SectionCard, StatusPill } from "@/components/ds";
+import { useTenant } from "@/contexts/TenantContext";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { parseError } from "@/lib/errorMapper";
-import { DescricaoCell } from "@/components/DescricaoCell";
-
-interface SimItem {
-  produto_id: string;
-  origem: string;
-  destino: string;
-  quantidade: number;
-  sku: string;
-  descricao: string;
-  endereco_origem_desc: string;
-  endereco_destino_desc: string;
-  saldo_picking: number;
-  saldo_pulmao: number;
-  est_minimo: number;
-  est_maximo: number;
-  em_separacao: number;
-  setor_id: string | null;
-  setor_descricao: string | null;
-}
-
-interface Usuario {
-  id: string;
-  login: string;
-  nome: string;
-}
+import {
+  abastecimentoKeys, abastecimentoService, novoIdOperacao, type ItemSimulado, type ResultadoGerar,
+} from "@/lib/abastecimentoService";
+import {
+  MODO, lerPedidoGeracao, resumoGeracao, seloPrioridade, textoComoRetirar, textoQuantidade, textoSaldoPicking,
+} from "@/lib/abastecimentoExibicao";
+import { formatDate } from "@/utils/dateTime";
 
 interface AbastecimentoGeracaoPageProps {
   onNavigate: (path: string) => void;
-  tipo: string;
-  armazemId: string;
 }
 
-type SortOrder = "asc" | "desc" | null;
+const SEM_OPERADOR = "nenhum";
+const fmt = (n: number | null | undefined) => (n == null ? "—" : Number(n).toLocaleString("pt-BR"));
 
-export function AbastecimentoGeracaoPage({ onNavigate, tipo, armazemId }: AbastecimentoGeracaoPageProps) {
-  const { tenantId, empresaId } = useTenant();
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState<SimItem[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [sortOrder, setSortOrder] = useState<SortOrder>(null);
-  const [filterSetor, setFilterSetor] = useState<string>("__all__");
-  const [generating, setGenerating] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
-  const [selectedUsuario, setSelectedUsuario] = useState<string>("");
+/**
+ * Gerar abastecimento: simula (rpc_abastecimento_simular), o gestor marca os pickings e gera
+ * (rpc_abastecimento_gerar). O banco recalcula na geração e devolve o que mudou desde a simulação.
+ */
+export function AbastecimentoGeracaoPage({ onNavigate }: AbastecimentoGeracaoPageProps) {
+  const { armazemId, armazemNome } = useTenant();
+  const isMobile = useIsMobile();
+  const queryClient = useQueryClient();
+  const pedido = useRef(lerPedidoGeracao()).current;
+  const [tipo, setTipo] = useState<"CORRETIVO" | "PREVENTIVO">(pedido.tipo);
+  const [filtroPickings, setFiltroPickings] = useState<string[]>(pedido.pickings);
+  const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set());
+  const [operador, setOperador] = useState(SEM_OPERADOR);
+  const [observacao, setObservacao] = useState("");
+  const [gerando, setGerando] = useState(false);
+  const [resultado, setResultado] = useState<ResultadoGerar | null>(null);
+  const idOperacao = useRef(novoIdOperacao());
 
-  // Load simulation data
-  useEffect(() => {
-    if (!tenantId || !empresaId || !armazemId) return;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const { data: result, error } = await (supabase as any).rpc("fn_gerar_abastecimento", {
-          p_tenant_id: tenantId,
-          p_empresa_id: empresaId,
-          p_armazem_id: armazemId,
-          p_tipo: tipo,
-          p_usuario_id: localStorage.getItem("core_usuario_id") || "",
-          p_simular: true,
-        });
-        if (error) throw error;
-        if (!result?.sucesso) {
-          toast.error(parseError(result, "simular-abastecimento").title);
-          return;
-        }
-        // dados contém o array de itens para simulação
-        const itensSimulacao = result.dados?.itens || result.dados || [];
-        const parsed: SimItem[] = (itensSimulacao).map((r: any) => ({
-          ...r,
-          quantidade: Number(r.quantidade),
-          saldo_picking: Number(r.saldo_picking),
-          saldo_pulmao: Number(r.saldo_pulmao),
-          est_minimo: Number(r.est_minimo),
-          est_maximo: Number(r.est_maximo),
-          em_separacao: Number(r.em_separacao),
-        }));
-        setItems(parsed);
-        // Select all by default
-        setSelected(new Set(parsed.map((_, i) => i)));
-      } catch (e: any) {
-        const parsed = parseError(e, "simular abastecimento");
-        const fallbackToRaw = !parsed.errorCode && parsed.title === "Ocorreu um erro inesperado.";
-        toast.error(fallbackToRaw ? "Erro na simulação." : parsed.title);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [tenantId, empresaId, armazemId, tipo]);
+  const sim = useQuery({
+    queryKey: ["abastecimento", "simular", armazemId, tipo, filtroPickings],
+    queryFn: () => abastecimentoService.simular({ armazemId: armazemId!, tipo, pickings: filtroPickings }),
+    enabled: !!armazemId,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const operadores = useQuery({ queryKey: abastecimentoKeys.operadores(), queryFn: abastecimentoService.operadores, staleTime: 60_000 });
 
-  // Load operators (escopo: tenant + empresa ativa)
-  useEffect(() => {
-    if (!tenantId || !empresaId) { setUsuarios([]); return; }
-    (supabase as any)
-      .from("usuario")
-      .select("id, login, nome")
-      .eq("tenant_id", tenantId)
-      .eq("empresa_id", empresaId)
-      .eq("ativo", true)
-      .order("nome")
-      .then(({ data: u }: any) => setUsuarios(u || []));
-  }, [tenantId, empresaId]);
+  const itens = useMemo(() => sim.data?.itens ?? [], [sim.data]);
+  const semOrigem = sim.data?.sem_origem ?? [];
+  const pickings = useMemo(() => {
+    const m = new Map<string, ItemSimulado[]>();
+    itens.forEach((i) => m.set(i.picking_endereco_id, [...(m.get(i.picking_endereco_id) ?? []), i]));
+    return m;
+  }, [itens]);
+  const marcados = [...pickings.keys()].filter((k) => !desmarcados.has(k));
+  const itensMarcados = itens.filter((i) => !desmarcados.has(i.picking_endereco_id));
+  const todos = pickings.size > 0 && desmarcados.size === 0;
 
-  // Unique sectors
-  const setores = useMemo(() => {
-    const map = new Map<string, string>();
-    items.forEach((i) => {
-      if (i.setor_id && i.setor_descricao) map.set(i.setor_id, i.setor_descricao);
-    });
-    return Array.from(map.entries());
-  }, [items]);
+  const alternar = (id: string) => setDesmarcados((s) => {
+    idOperacao.current = novoIdOperacao();
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const mudarTipo = (t: typeof tipo) => { setTipo(t); setDesmarcados(new Set()); idOperacao.current = novoIdOperacao(); };
+  const simularDeNovo = () => { setDesmarcados(new Set()); idOperacao.current = novoIdOperacao(); sim.refetch(); };
 
-  // Filtered + sorted items
-  const displayed = useMemo(() => {
-    let list = items.map((item, idx) => ({ item, idx }));
-    if (filterSetor !== "__all__") {
-      list = list.filter(({ item }) => item.setor_id === filterSetor);
-    }
-    if (sortOrder === "asc") {
-      list.sort((a, b) => a.item.saldo_picking - b.item.saldo_picking);
-    } else if (sortOrder === "desc") {
-      list.sort((a, b) => b.item.saldo_picking - a.item.saldo_picking);
-    }
-    return list;
-  }, [items, filterSetor, sortOrder]);
-
-  const allVisibleSelected = displayed.length > 0 && displayed.every(({ idx }) => selected.has(idx));
-
-  const toggleAll = () => {
-    if (allVisibleSelected) {
-      const newSet = new Set(selected);
-      displayed.forEach(({ idx }) => newSet.delete(idx));
-      setSelected(newSet);
-    } else {
-      const newSet = new Set(selected);
-      displayed.forEach(({ idx }) => newSet.add(idx));
-      setSelected(newSet);
-    }
-  };
-
-  const toggleItem = (idx: number) => {
-    const newSet = new Set(selected);
-    if (newSet.has(idx)) newSet.delete(idx);
-    else newSet.add(idx);
-    setSelected(newSet);
-  };
-
-  const selectedItems = items.filter((_, i) => selected.has(i));
-  const totalQtd = selectedItems.reduce((sum, i) => sum + i.quantidade, 0);
-
-  const cycleSortOrder = () => {
-    if (sortOrder === null) setSortOrder("asc");
-    else if (sortOrder === "asc") setSortOrder("desc");
-    else setSortOrder(null);
-  };
-
-  const handleConfirmGeneration = async () => {
-    if (selectedItems.length === 0) {
-      toast.error("Selecione ao menos um item");
-      return;
-    }
-    setAssignOpen(true);
-  };
-
-  const handleGenerate = async () => {
-    setAssignOpen(false);
-    setGenerating(true);
+  const gerar = async () => {
+    if (!armazemId || marcados.length === 0) return;
+    setGerando(true);
     try {
-      const p_itens = selectedItems.map((i) => ({
-        produto_id: i.produto_id,
-        origem: i.origem,
-        destino: i.destino,
-        quantidade: i.quantidade,
-      }));
-
-      const { data: result, error } = await (supabase as any).rpc("fn_gerar_abastecimento", {
-        p_tenant_id: tenantId,
-        p_empresa_id: empresaId,
-        p_armazem_id: armazemId,
-        p_tipo: tipo,
-        p_usuario_id: localStorage.getItem("core_usuario_id") || "",
-        p_simular: false,
-        p_itens: p_itens,
+      const esperado = [...pickings.entries()]
+        .filter(([k]) => !desmarcados.has(k))
+        .map(([k, l]) => ({ picking_endereco_id: k, quantidade: l.reduce((s, i) => s + Number(i.quantidade), 0) }));
+      const r = await abastecimentoService.gerar({
+        armazemId, tipo, pickings: marcados, idOperacao: idOperacao.current,
+        atribuirA: operador === SEM_OPERADOR ? null : operador, observacao, esperado,
       });
-      if (error) throw error;
-      if (!result?.sucesso) {
-        toast.error(parseError(result, "gerar-abastecimento").title);
-        return;
+      setResultado(r);
+      if (r.abastecimento_id) {
+        toast.success(resumoGeracao(r));
+        queryClient.invalidateQueries({ queryKey: abastecimentoKeys.todas });
       }
-
-      const abastId = result.dados?.abastecimento_id;
-      const totalTarefas = result.dados?.total_tarefas || selectedItems.length;
-
-      // If user assigned, create tarefa_atribuicao records
-      if (selectedUsuario && abastId) {
-        const { data: tarefas } = await (supabase as any)
-          .from("tarefa")
-          .select("id")
-          .eq("id_documento_origem", abastId);
-
-        if (tarefas && tarefas.length > 0) {
-          // Fase 1.1 (LMS): atribuição gravada pelo servidor
-          const { data: atrib, error: errAtrib } = await (supabase as any).rpc("rpc_tarefa_atribuir_gestor", {
-            p_tenant_id: tenantId,
-            p_tarefa_ids: tarefas.map((t: any) => t.id),
-            p_usuario_id: selectedUsuario,
-          });
-          if (errAtrib || !atrib?.sucesso) {
-            toast.warning(atrib?.mensagem || "Tarefas geradas, mas a atribuição ao operador falhou.");
-          }
-        }
-      }
-
-      toast.success(`${totalTarefas} tarefa(s) de abastecimento gerada(s)`);
-      onNavigate("/atividades/abastecimento");
-    } catch (e: any) {
-      const parsed = parseError(e, "gerar abastecimento");
-      const fallbackToRaw = !parsed.errorCode && parsed.title === "Ocorreu um erro inesperado.";
-      toast.error(fallbackToRaw ? "Erro ao gerar." : parsed.title);
+    } catch (e) {
+      const p = parseError(e, "abastecimento-gerar");
+      toast.error(p.title, { description: p.details || p.instruction });
     } finally {
-      setGenerating(false);
+      setGerando(false);
     }
   };
 
-  if (loading) {
+  const fecharResultado = () => {
+    const r = resultado;
+    setResultado(null);
+    idOperacao.current = novoIdOperacao();
+    if (r?.abastecimento_id) onNavigate(`/atividades/abastecimento/${r.abastecimento_id}/tarefas`);
+    else simularDeNovo();
+  };
+
+  if (!armazemId) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-        <Loader2 className="animate-spin text-primary" size={32} />
-        <p className="text-sm text-muted-foreground">Simulando abastecimento {tipo.toLowerCase()}...</p>
+      <div className="flex flex-col gap-6 px-6 py-6">
+        <PageHeader title="Gerar abastecimento" />
+        <EmptyState title="Escolha um armazém" description="O abastecimento é por armazém. Selecione o armazém no topo da tela." />
       </div>
     );
   }
 
-  return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => onNavigate("/atividades/abastecimento")}>
-          <ArrowLeft size={18} />
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-xl font-bold text-foreground">
-            Geração de Abastecimento
-            <Badge variant="outline" className="ml-2 text-xs">
-              {tipo}
-            </Badge>
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {items.length} item(ns) identificados para abastecimento
-          </p>
-        </div>
-      </div>
+  const resumo = sim.data?.resumo;
+  const config = sim.data?.config;
+  const erro = sim.error ? parseError(sim.error, "abastecimento-simular") : null;
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 bg-card border border-border rounded-lg px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">Setor:</span>
-          <Select value={filterSetor} onValueChange={setFilterSetor}>
-            <SelectTrigger className="w-[180px] h-8 text-sm">
-              <SelectValue placeholder="Todos" />
-            </SelectTrigger>
+  return (
+    <div className="flex flex-col gap-6 px-6 py-6">
+      <PageHeader
+        title="Gerar abastecimento"
+        description={[armazemNome, config ? `modo ${MODO[config.modo].toLowerCase()}` : null].filter(Boolean).join(" · ") || undefined}
+        actions={<Button variant="outline" size="sm" onClick={() => onNavigate("/atividades/abastecimento")}>Voltar</Button>}
+      />
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="abast-ger-tipo" className="text-body-sm font-medium">Abastecer pickings</Label>
+          <Select value={tipo} onValueChange={(v) => mudarTipo(v as typeof tipo)}>
+            <SelectTrigger id="abast-ger-tipo" className="h-9 w-64"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="__all__">Todos</SelectItem>
-              {setores.map(([id, desc]) => (
-                <SelectItem key={id} value={id}>{desc}</SelectItem>
-              ))}
+              <SelectItem value="CORRETIVO">No mínimo ou abaixo (corretivo)</SelectItem>
+              <SelectItem value="PREVENTIVO">Abaixo do máximo (preventivo)</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5 text-xs"
-          onClick={cycleSortOrder}
-        >
-          <ArrowUpDown size={14} />
-          Saldo Picking
-          {sortOrder === "asc" && " ↑"}
-          {sortOrder === "desc" && " ↓"}
+        {filtroPickings.length > 0 && (
+          <div className="flex h-9 items-center gap-2 text-body-sm">
+            <span className="text-muted-foreground">{filtroPickings.length === 1 ? "1 picking escolhido no painel" : `${fmt(filtroPickings.length)} pickings escolhidos no painel`}</span>
+            <Button variant="ghost" size="sm" onClick={() => { setFiltroPickings([]); setDesmarcados(new Set()); }}>Ver todos</Button>
+          </div>
+        )}
+        <Button variant="outline" size="sm" className="ml-auto" onClick={simularDeNovo} disabled={sim.isFetching}>
+          <RefreshCw className="h-4 w-4" aria-hidden />
+          Simular de novo
         </Button>
       </div>
 
-      {/* Table */}
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-          <p className="text-muted-foreground">Nenhuma necessidade de abastecimento identificada.</p>
-          <Button variant="outline" onClick={() => onNavigate("/atividades/abastecimento")}>
-            Voltar
-          </Button>
-        </div>
+      {erro ? (
+        <EmptyState title={erro.title} description={erro.details || erro.instruction || "Tente simular de novo."} />
       ) : (
         <>
-          <div className="rounded-lg border border-border bg-card overflow-auto max-h-[calc(100vh-320px)]">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <Checkbox
-                      checked={allVisibleSelected}
-                      onCheckedChange={toggleAll}
-                    />
-                  </TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>End. Origem</TableHead>
-                  <TableHead>End. Destino</TableHead>
-                  <TableHead className="text-right">Saldo Picking</TableHead>
-                  <TableHead className="text-right">Saldo Pulmão</TableHead>
-                  <TableHead className="text-right">Est. Mínimo</TableHead>
-                  <TableHead className="text-right">Est. Máximo</TableHead>
-                  <TableHead className="text-right">Em Separação</TableHead>
-                  <TableHead className="text-right">Qtd Abastecer</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {displayed.map(({ item, idx }) => (
-                  <TableRow
-                    key={idx}
-                    className={selected.has(idx) ? "bg-primary/5" : ""}
-                  >
-                    <TableCell>
-                      <Checkbox
-                        checked={selected.has(idx)}
-                        onCheckedChange={() => toggleItem(idx)}
-                      />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs whitespace-nowrap">{item.sku}</TableCell>
-                    <TableCell className="text-sm">
-                      <DescricaoCell text={item.descricao} />
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {item.endereco_origem_desc}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {item.endereco_destino_desc}
-                    </TableCell>
-                    <TableCell className="text-right text-sm font-mono">
-                      <span className={item.saldo_picking <= item.est_minimo ? "text-destructive font-bold" : ""}>
-                        {item.saldo_picking}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right text-sm font-mono">{item.saldo_pulmao}</TableCell>
-                    <TableCell className="text-right text-sm font-mono">{item.est_minimo}</TableCell>
-                    <TableCell className="text-right text-sm font-mono">{item.est_maximo}</TableCell>
-                    <TableCell className="text-right text-sm font-mono">{item.em_separacao}</TableCell>
-                    <TableCell className="text-right text-sm font-mono font-bold">{item.quantidade}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <KpiCard label="Pickings" value={fmt(resumo?.pickings)} loading={sim.isLoading} />
+            <KpiCard label="Tarefas" value={fmt(resumo?.tarefas)} loading={sim.isLoading} />
+            <KpiCard label="Unidades" value={fmt(resumo?.unidades)} loading={sim.isLoading} />
+            <KpiCard label="HU inteira ao picking" value={fmt(resumo?.hu_inteira)} context={resumo ? `${fmt(resumo.com_empilhadeira)} com empilhadeira` : undefined} loading={sim.isLoading} />
+            <KpiCard label="Sem origem" value={fmt(resumo?.sem_origem)} tone={resumo && resumo.sem_origem > 0 ? "danger" : undefined} context="não entram na geração" loading={sim.isLoading} />
           </div>
 
-          {/* Footer */}
-          <div className="flex items-center justify-between bg-card border border-border rounded-lg px-4 py-3">
-            <div className="flex gap-4 text-sm">
-              <span className="text-muted-foreground">
-                Selecionados: <strong className="text-foreground">{selectedItems.length}</strong> de {items.length}
-              </span>
-              <span className="text-muted-foreground">
-                Qtd Total: <strong className="text-foreground">{totalQtd}</strong>
-              </span>
+          <SectionCard
+            title="Tarefas sugeridas"
+            description="Desmarque os pickings que não quer abastecer agora. A origem e a quantidade são recalculadas ao gerar."
+            flush
+          >
+            {isMobile ? (
+              <div className="flex flex-col gap-2 p-4">
+                {sim.isLoading && Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-lg" />)}
+                {!sim.isLoading && itens.length === 0 && <EmptyState title="Nada a abastecer" description="Nenhum picking deste tipo tem origem no pulmão agora." />}
+                {[...pickings.entries()].map(([pk, lista]) => {
+                  const marcado = !desmarcados.has(pk);
+                  const prio = seloPrioridade(lista[0].prioridade);
+                  return (
+                    <button key={pk} type="button" onClick={() => alternar(pk)} aria-pressed={marcado}
+                      className={`rounded-lg border bg-card p-4 text-left ${marcado ? "border-primary" : "border-border opacity-60"}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-body font-medium">{lista[0].picking}</span>
+                        {prio && <StatusPill tone={prio.tone}>{prio.label}</StatusPill>}
+                      </div>
+                      <p className="mt-1 truncate text-body-sm"><span className="font-mono">{lista[0].sku}</span> · {lista[0].descricao}</p>
+                      {lista.map((i) => (
+                        <p key={`${i.ordem}`} className="mt-1 text-caption text-muted-foreground tabular-nums">
+                          De <span className="font-mono">{i.origem}</span>{i.hu ? <> · <span className="font-mono">{i.hu}</span></> : null} · {textoQuantidade(i)}
+                        </p>
+                      ))}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-10">
+                        <Checkbox checked={todos} onCheckedChange={() => setDesmarcados(todos ? new Set(pickings.keys()) : new Set())} aria-label="Marcar todos" disabled={pickings.size === 0} />
+                      </TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">Picking</TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">Produto</TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">Prioridade</TableHead>
+                      <TableHead className="text-right text-caption font-medium text-muted-foreground">Saldo (mín.–máx.)</TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">Origem</TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">HU · lote · validade</TableHead>
+                      <TableHead className="text-right text-caption font-medium text-muted-foreground">Quantidade</TableHead>
+                      <TableHead className="text-caption font-medium text-muted-foreground">Como retirar</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sim.isLoading && Array.from({ length: 6 }).map((_, i) => (
+                      <TableRow key={i}><TableCell colSpan={9}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                    ))}
+                    {!sim.isLoading && itens.length === 0 && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={9}><EmptyState title="Nada a abastecer" description="Nenhum picking deste tipo tem origem no pulmão agora." /></TableCell>
+                      </TableRow>
+                    )}
+                    {itens.map((i, idx) => {
+                      const primeiro = idx === 0 || itens[idx - 1].picking_endereco_id !== i.picking_endereco_id;
+                      const marcado = !desmarcados.has(i.picking_endereco_id);
+                      const prio = seloPrioridade(i.prioridade);
+                      return (
+                        <TableRow key={`${i.ordem}-${idx}`} className={`text-body-sm hover:bg-muted/50 ${marcado ? "" : "text-muted-foreground"}`}>
+                          <TableCell className="px-3 py-2">
+                            {primeiro && <Checkbox checked={marcado} onCheckedChange={() => alternar(i.picking_endereco_id)} aria-label={`Marcar ${i.picking}`} />}
+                          </TableCell>
+                          <TableCell className="px-3 py-2 font-mono">{primeiro ? i.picking : ""}</TableCell>
+                          <TableCell className="max-w-[280px] px-3 py-2">
+                            {primeiro && (<><span className="font-mono">{i.sku}</span><span className="block truncate text-muted-foreground">{i.descricao}</span></>)}
+                          </TableCell>
+                          <TableCell className="px-3 py-2">{primeiro && (prio ? <StatusPill tone={prio.tone}>{prio.label}</StatusPill> : <span className="text-muted-foreground">Normal</span>)}</TableCell>
+                          <TableCell className="px-3 py-2 text-right tabular-nums">{primeiro ? textoSaldoPicking(i.saldo_picking, i.est_minimo, i.est_maximo) : ""}</TableCell>
+                          <TableCell className="px-3 py-2">
+                            <span className="font-mono">{i.origem}</span>
+                            {i.origem_nivel != null && <span className="block text-caption text-muted-foreground">nível {i.origem_nivel}</span>}
+                          </TableCell>
+                          <TableCell className="px-3 py-2">
+                            <span className="font-mono">{i.hu || "Sem HU"}</span>
+                            {(i.lote || i.validade) && (
+                              <span className="block text-caption text-muted-foreground">{[i.lote ? `lote ${i.lote}` : null, i.validade ? `val. ${formatDate(i.validade)}` : null].filter(Boolean).join(" · ")}</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="px-3 py-2 text-right tabular-nums">{textoQuantidade(i)}</TableCell>
+                          <TableCell className="px-3 py-2">
+                            {textoComoRetirar(i)}
+                            {i.motivo && <span className="block text-caption text-muted-foreground">{i.motivo}</span>}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </SectionCard>
+
+          {semOrigem.length > 0 && (
+            <SectionCard title="Pickings sem origem" description="Não entram na geração. O motivo diz o que falta para abastecer.">
+              <ul className="divide-y divide-border">
+                {semOrigem.map((s) => (
+                  <li key={s.picking_endereco_id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-body-sm">
+                    <span className="font-mono">{s.picking}</span>
+                    <span className="font-mono">{s.sku}</span>
+                    <span className="tabular-nums text-muted-foreground">{fmt(s.quantidade)} un.</span>
+                    <span className="basis-full text-muted-foreground md:basis-auto">{s.motivo}</span>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          )}
+
+          <SectionCard title="Gerar">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="abast-ger-operador" className="text-body-sm font-medium">Atribuir a</Label>
+                <Select value={operador} onValueChange={(v) => { setOperador(v); idOperacao.current = novoIdOperacao(); }}>
+                  <SelectTrigger id="abast-ger-operador" className="h-9 w-64"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SEM_OPERADOR}>Ninguém (fica livre na fila)</SelectItem>
+                    {(operadores.data ?? []).map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-[240px] flex-1 space-y-1.5">
+                <Label htmlFor="abast-ger-obs" className="text-body-sm font-medium">Observação</Label>
+                <Input id="abast-ger-obs" className="h-9" value={observacao} maxLength={300} onChange={(e) => setObservacao(e.target.value)} />
+              </div>
+              <Button onClick={gerar} disabled={gerando || sim.isFetching || marcados.length === 0}>
+                {gerando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                {marcados.length > 0 ? `Gerar ${fmt(itensMarcados.length)} ${itensMarcados.length === 1 ? "tarefa" : "tarefas"}` : "Gerar tarefas"}
+              </Button>
             </div>
-            <Button
-              onClick={handleConfirmGeneration}
-              disabled={selectedItems.length === 0 || generating}
-              className="gap-2"
-            >
-              {generating ? (
-                <Loader2 className="animate-spin" size={16} />
-              ) : (
-                <Check size={16} />
-              )}
-              Confirmar Geração ({selectedItems.length} tarefas)
-            </Button>
-          </div>
+          </SectionCard>
         </>
       )}
 
-      {/* Assignment Dialog */}
-      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-        <DialogContent className="max-w-md">
+      <Dialog open={!!resultado} onOpenChange={(v) => { if (!v) fecharResultado(); }}>
+        <DialogContent className={PAINEL_CELULAR}>
           <DialogHeader>
-            <DialogTitle>Atribuir Abastecimento</DialogTitle>
-            <DialogDescription>
-              Opcionalmente, selecione um operador para atribuir as {selectedItems.length} tarefa(s).
-            </DialogDescription>
+            <DialogTitle className="text-heading-sm">{resultado?.abastecimento_id ? "Abastecimento gerado" : "Nenhuma tarefa gerada"}</DialogTitle>
+            <DialogDescription className="text-body-sm">{resultado ? resumoGeracao(resultado) : ""}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-foreground mb-1.5 block">
-                Operador (opcional)
-              </label>
-              <Select value={selectedUsuario} onValueChange={setSelectedUsuario}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Sem atribuição" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Sem atribuição</SelectItem>
-                  {usuarios.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.nome || u.login}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {resultado && resultado.mudancas.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-body-sm font-medium">Mudou desde a simulação</p>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {resultado.mudancas.map((m) => (
+                  <li key={m.picking_endereco_id} className="flex items-center justify-between gap-3 px-3 py-2 text-body-sm">
+                    <span className="font-mono">{m.picking}</span>
+                    <span className="tabular-nums text-muted-foreground">simulado {fmt(m.simulado)} · gerado {fmt(m.gerado)}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setAssignOpen(false)}>
-                Cancelar
-              </Button>
-              <Button
-                onClick={() => {
-                  if (selectedUsuario === "__none__") setSelectedUsuario("");
-                  handleGenerate();
-                }}
-              >
-                Confirmar e Gerar
-              </Button>
-            </DialogFooter>
-          </div>
+          )}
+          {resultado && resultado.sem_origem.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-body-sm font-medium">Sem origem</p>
+              <ul className="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border">
+                {resultado.sem_origem.map((s) => (
+                  <li key={s.picking_endereco_id} className="px-3 py-2 text-body-sm">
+                    <span className="font-mono">{s.picking}</span> · <span className="font-mono">{s.sku}</span>
+                    <span className="block text-muted-foreground">{s.motivo}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={fecharResultado}>{resultado?.abastecimento_id ? "Ver tarefas" : "Simular de novo"}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

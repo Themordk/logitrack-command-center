@@ -34,7 +34,7 @@ import { useTenantHasErp } from "@/hooks/useTenantHasErp";
 import { ACAO, usePodeExecutar, type CodigoAcao } from "@/lib/acoesOperacao";
 import { getRouteParam, clearRouteParam } from "@/lib/deepLinkParam";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
-import { quantidadeAbastecimento } from "@/lib/pendenciasPickingService";
+import { abastecimentoService, novoIdOperacao } from "@/lib/abastecimentoService";
 import type { AvisoLiberacao } from "@/lib/pendenciasPicking.types";
 import { ENTREGAS_ORDEM, VISUAL_ENTREGA, textoResumoEntregaOnda } from "@/lib/situacaoPedido";
 import { cn } from "@/lib/utils";
@@ -482,54 +482,69 @@ export function MovimentoSaidaPage() {
     }
   };
 
+  /**
+   * Pede ao banco o abastecimento da falta de um picking (tipo REATIVO). A origem (HU, lote, validade,
+   * empilhadeira) e a quantidade são decididas em rpc_abastecimento_gerar; a tela só informa o picking e a falta.
+   */
+  const pedirAbastecimento = async (item: OcorrenciaLiberacao | AvisoLiberacao, armazemAtual: string) => {
+    const faltante = Number(item.qtd_faltante ?? ("qtd_esperada" in item ? Math.max(0, Number(item.qtd_esperada || 0) - Number(item.saldo_picking || 0)) : 0));
+    return abastecimentoService.gerar({
+      armazemId: armazemAtual,
+      tipo: faltante > 0 ? "REATIVO" : "CORRETIVO",
+      pickings: [item.endereco_picking_id as string],
+      quantidadeMinima: faltante > 0 ? faltante : null,
+      idOperacao: novoIdOperacao(),
+      observacao: "Falta na liberação da onda",
+    });
+  };
+
+  const aposAbastecer = () => {
+    recarregarTudo();
+    if (liberarResult?.itens) void fetchSaldoPulmao(liberarResult.itens, "itens");
+    const pickingOcs = (liberarResult?.ocorrencias ?? []).filter((oc) => ehSaldoInsuficientePicking(oc.tipo) && oc.produto_id);
+    if (pickingOcs.length > 0) void fetchSaldoPulmao(pickingOcs, "ocorrencias");
+  };
+
   const handleAbastecimentoPreventivo = async () => {
-    if (!liberarMovId || !tenantId) return;
-    try {
-      const { data, error } = await supabase.rpc("gerar_abastecimento_preventivo" as any, { p_movimento_saida_id: liberarMovId, p_tenant_id: tenantId });
-      if (error) throw error;
-      const r = data as { sucesso?: boolean; mensagem?: string };
-      if (!r?.sucesso) { toast.error(parseError(r, "gerar-abastecimento-preventivo").title); return; }
-      toast.success(r.mensagem || "Abastecimento gerado para os itens.");
-      setLiberarDialogOpen(false);
-      recarregarTudo();
-    } catch (err) {
-      toast.error(parseError(err, "gerar-abastecimento-preventivo").title);
+    const armazemAtual = armazemId || localStorage.getItem("core_armazem_id");
+    if (!liberarMovId || !armazemAtual) { toast.warning("Selecione um armazém."); return; }
+    const itens = (liberarResult?.itens ?? []).filter((i) => i.produto_id && i.endereco_picking_id
+      && !abastecimentosGerados.has(`${liberarMovId}:${i.produto_id}`));
+    if (itens.length === 0) { toast.warning("Nenhum item com picking mapeado para abastecer."); return; }
+    let tarefas = 0; let semOrigem = 0;
+    for (const item of itens) {
+      try {
+        const r = await pedirAbastecimento(item, armazemAtual);
+        tarefas += r.total_tarefas;
+        if (r.abastecimento_id) setAbastecimentosGerados((prev) => new Set(prev).add(`${liberarMovId}:${item.produto_id}`));
+        else semOrigem += 1;
+      } catch (err) {
+        toast.error(`${item.sku ?? "Item"}: ${parseError(err, "gerar-abastecimento-onda").title}`);
+      }
     }
+    if (tarefas > 0) toast.success(`${tarefas} ${tarefas === 1 ? "tarefa gerada" : "tarefas geradas"}${semOrigem ? ` · ${semOrigem} sem origem no pulmão` : ""}.`);
+    else if (semOrigem > 0) toast.warning("Nenhum item tem origem no pulmão deste armazém.");
+    aposAbastecer();
   };
 
   const handleAbastecimentoItem = async (item: OcorrenciaLiberacao | AvisoLiberacao) => {
-    if (!liberarMovId || !tenantId || !item.produto_id || abastItemLoading) return;
-    const destino = item.endereco_picking_id;
+    if (!liberarMovId || !item.produto_id || abastItemLoading) return;
     const armazemAtual = armazemId || localStorage.getItem("core_armazem_id");
-    if (!destino || !armazemAtual) { toast.warning(!destino ? "Produto sem picking mapeado." : "Selecione um armazém."); return; }
+    if (!item.endereco_picking_id || !armazemAtual) { toast.warning(!item.endereco_picking_id ? "Produto sem picking mapeado." : "Selecione um armazém."); return; }
     setAbastItemLoading(item.produto_id);
     try {
-      const { data: origens, error: erroOrigem } = await supabase.from("estoque_geral")
-        .select("endereco_id, quantidade_disponivel, endereco:endereco_id!inner(tipo_endereco, situacao, armazem_id)")
-        .eq("tenant_id", tenantId).eq("empresa_id", empresaId || "").eq("produto_id", item.produto_id)
-        .eq("endereco.tipo_endereco", "PULMAO").eq("endereco.armazem_id", armazemAtual)
-        .in("endereco.situacao", ["LIVRE", "OCUPADO"]).gt("quantidade_disponivel", 0)
-        .order("data_validade", { ascending: true, nullsFirst: false }).order("atualizado_em", { ascending: true }).order("id").limit(1);
-      if (erroOrigem) throw erroOrigem;
-      const origem = origens?.[0];
-      const faltante = item.qtd_faltante ?? ("qtd_esperada" in item ? Math.max(0, Number(item.qtd_esperada || 0) - Number(item.saldo_picking || 0)) : 0);
-      const quantidade = quantidadeAbastecimento(Number(faltante), Number(origem?.quantidade_disponivel || 0));
-      if (!origem?.endereco_id || quantidade <= 0) { toast.warning("Sem saldo disponível no pulmão deste armazém."); return; }
-      const { data, error } = await supabase.rpc("fn_gerar_abastecimento" as any, {
-        p_tenant_id: tenantId, p_empresa_id: empresaId, p_armazem_id: armazemAtual, p_tipo: "CORRETIVO", p_usuario_id: usuarioId,
-        p_simular: false, p_itens: [{ produto_id: item.produto_id, origem: origem.endereco_id, destino, quantidade }],
-      });
-      if (error) throw error;
-      const r = data as { sucesso?: boolean; mensagem?: string };
-      if (!r?.sucesso) { toast.error(parseError(r, "gerar-abastecimento-item").title); return; }
+      const r = await pedirAbastecimento(item, armazemAtual);
+      if (!r.abastecimento_id) {
+        const motivo = r.sem_origem[0]?.motivo;
+        toast.warning(r.codigo === "NADA_A_ABASTECER" ? "Este picking já tem abastecimento a caminho." : "Sem origem no pulmão deste armazém.", { description: motivo });
+        return;
+      }
       toast.success(r.mensagem || "Abastecimento gerado para o item.");
       setAbastecimentosGerados((prev) => new Set(prev).add(`${liberarMovId}:${item.produto_id}`));
-      recarregarTudo();
-      if (liberarResult?.itens) void fetchSaldoPulmao(liberarResult.itens, "itens");
-      const pickingOcs = (liberarResult?.ocorrencias ?? []).filter((oc) => ehSaldoInsuficientePicking(oc.tipo) && oc.produto_id);
-      if (pickingOcs.length > 0) void fetchSaldoPulmao(pickingOcs, "ocorrencias");
+      aposAbastecer();
     } catch (err) {
-      toast.error(parseError(err, "movimento-saida-page").title);
+      const p = parseError(err, "gerar-abastecimento-item");
+      toast.error(p.title, { description: p.details || p.instruction || undefined });
     } finally {
       setAbastItemLoading(null);
     }

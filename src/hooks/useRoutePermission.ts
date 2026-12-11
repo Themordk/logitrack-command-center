@@ -69,6 +69,8 @@ const coletorModuleMap: Record<string, string> = {
   "/coletor/armazenagem/itens": "coletor.armazenagem",
   "/coletor/armazenagem/cancelamentos/itens": "coletor.armazenagem",
   "/coletor/movimentos": "coletor.movimentos",
+  "/coletor/movimentos/abastecimento": "coletor.abastecimento",
+  "/coletor/movimentos/abastecimento/tarefa": "coletor.abastecimento",
   "/coletor/separacao/iniciar": "coletor.separacao",
   "/coletor/conferencia/iniciar": "coletor.conferencia",
   "/coletor/embarque": "coletor.embarque",

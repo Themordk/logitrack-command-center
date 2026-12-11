@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Loader2, Save, Trash2, MapPin, Settings2, ShieldCheck, BarChart3, Info, Clock, Scissors } from "lucide-react";
+import { Loader2, Save, Trash2, MapPin, Settings2, ShieldCheck, BarChart3, Info, Clock, Scissors, ArrowDownToLine } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
@@ -13,6 +13,9 @@ import { Label } from "@/components/ui/label";
 import { prazoCancelamentoValido } from "@/lib/armazenagemOrigem";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MODO, MODO_DESCRICAO } from "@/lib/abastecimentoExibicao";
+import type { ModoAbast } from "@/lib/abastecimentoService";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -97,6 +100,13 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
   const [corteExigeAutorizacao, setCorteExigeAutorizacao] = useState(false);
   const [corteTokenValidadeSeg, setCorteTokenValidadeSeg] = useState(180);
 
+  // Abastecimento de picking com HU
+  const [abastModo, setAbastModo] = useState<ModoAbast>("DIRETO");
+  const [enderecoStagingId, setEnderecoStagingId] = useState<string | null>(null);
+  const [abastPrazoStagingMin, setAbastPrazoStagingMin] = useState(60);
+  const [abastNivelSemEmpilhadeira, setAbastNivelSemEmpilhadeira] = useState(1);
+  const [abastToleranciaHuPct, setAbastToleranciaHuPct] = useState(10);
+
   useEffect(() => {
     if (!open || !armazem || !tenantId) return;
     let cancelled = false;
@@ -105,7 +115,7 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
       const [cfgRes, regRes] = await Promise.all([
         (supabase as any)
           .from("armazem_config")
-          .select("id, endereco_cancelamento_id, endereco_avaria_id, endereco_quarentena_id, endereco_armazenagem_automatica_id, corte_exige_autorizacao, corte_token_validade_seg, gerar_tarefa_retirada, prazo_endereco_cancelamento_horas")
+          .select("id, endereco_cancelamento_id, endereco_avaria_id, endereco_quarentena_id, endereco_armazenagem_automatica_id, corte_exige_autorizacao, corte_token_validade_seg, gerar_tarefa_retirada, prazo_endereco_cancelamento_horas, abast_modo, endereco_staging_id, abast_prazo_staging_min, abast_nivel_sem_empilhadeira, abast_tolerancia_hu_pct")
           .eq("armazem_id", armazem.id)
           .eq("tenant_id", tenantId)
           .maybeSingle(),
@@ -130,6 +140,11 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
       setEnderecoArmazenagemAutomaticaId(cfg?.endereco_armazenagem_automatica_id ?? null);
       setCorteExigeAutorizacao(!!cfg?.corte_exige_autorizacao);
       setCorteTokenValidadeSeg(cfg?.corte_token_validade_seg ?? 180);
+      setAbastModo((cfg?.abast_modo as ModoAbast) ?? "DIRETO");
+      setEnderecoStagingId(cfg?.endereco_staging_id ?? null);
+      setAbastPrazoStagingMin(Number(cfg?.abast_prazo_staging_min ?? 60));
+      setAbastNivelSemEmpilhadeira(Number(cfg?.abast_nivel_sem_empilhadeira ?? 1));
+      setAbastToleranciaHuPct(Number(cfg?.abast_tolerancia_hu_pct ?? 10));
 
       const reg = regRes.data;
       setRegra(reg ? { ...REGRA_DEFAULTS, ...reg } : { ...REGRA_DEFAULTS });
@@ -146,6 +161,10 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
   const handleSave = async () => {
     if (!armazem || !tenantId) return;
     if (!prazoCancelamentoValido(prazoCancelamentoHoras)) { toast.error("O prazo deve ser um número inteiro de pelo menos 1 hora."); return; }
+    if (abastModo !== "DIRETO" && !enderecoStagingId) { toast.error("Escolha o endereço de staging ou use o modo Direto ao picking."); return; }
+    if (!Number.isInteger(abastPrazoStagingMin) || abastPrazoStagingMin < 1) { toast.error("O prazo no staging deve ser um número inteiro de pelo menos 1 minuto."); return; }
+    if (!Number.isInteger(abastNivelSemEmpilhadeira) || abastNivelSemEmpilhadeira < 0) { toast.error("O nível sem empilhadeira deve ser um número inteiro a partir de 0."); return; }
+    if (!(abastToleranciaHuPct >= 0 && abastToleranciaHuPct <= 100)) { toast.error("A tolerância deve ficar entre 0% e 100%."); return; }
     if (geracaoOriginal && (!gerarTarefaRetirada || !enderecoCancelamentoId) && !desligamentoConfirmado) { setConfirmarDesligar(true); return; }
     setSaving(true);
     try {
@@ -162,6 +181,11 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
         endereco_armazenagem_automatica_id: enderecoArmazenagemAutomaticaId,
         corte_exige_autorizacao: corteExigeAutorizacao,
         corte_token_validade_seg: Math.min(900, Math.max(30, Math.round(corteTokenValidadeSeg || 180))),
+        abast_modo: abastModo,
+        endereco_staging_id: abastModo === "DIRETO" ? null : enderecoStagingId,
+        abast_prazo_staging_min: abastPrazoStagingMin,
+        abast_nivel_sem_empilhadeira: abastNivelSemEmpilhadeira,
+        abast_tolerancia_hu_pct: abastToleranciaHuPct,
         ativo: true,
         updated_by: usuarioId,
       };
@@ -212,7 +236,7 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
       onClose();
     } catch (err: any) {
       const p = parseError(err, "armazem-config-modal");
-      toast.error((!p.errorCode && p.title === "Ocorreu um erro inesperado.") ? "Erro ao salvar configuração." : p.title);
+      toast.error((!p.errorCode && p.title === "Ocorreu um erro inesperado.") ? "Erro ao salvar configuração." : p.title, { description: p.details || p.instruction || undefined });
     } finally {
       setSaving(false);
     }
@@ -249,6 +273,11 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
       setEnderecoAvariaId(null);
       setEnderecoQuarentenaId(null);
       setEnderecoArmazenagemAutomaticaId(null);
+      setAbastModo("DIRETO");
+      setEnderecoStagingId(null);
+      setAbastPrazoStagingMin(60);
+      setAbastNivelSemEmpilhadeira(1);
+      setAbastToleranciaHuPct(10);
       setRegra({ ...REGRA_DEFAULTS });
       setConfirmRemove(false);
       onClose();
@@ -331,6 +360,60 @@ export function ArmazemConfigModal({ open, onClose, armazem }: Props) {
                       armazemId={armazem?.id ?? null}
                       tenantId={tenantId}
                     />
+                  </div>
+                </section>
+
+                <Separator />
+
+                {/* Abastecimento de picking com HU */}
+                <section>
+                  <SectionTitle
+                    icon={<ArrowDownToLine size={14} className="text-primary" />}
+                    title="Abastecimento de picking"
+                    subtitle="Como a HU sai do pulmão até o picking e quando precisa de empilhadeira."
+                  />
+                  <div className="space-y-4">
+                    <div className="space-y-1.5 max-w-xs">
+                      <Label htmlFor="abast-modo" className="text-body-sm font-medium">Modo</Label>
+                      <Select value={abastModo} onValueChange={(v) => setAbastModo(v as ModoAbast)}>
+                        <SelectTrigger id="abast-modo" className="h-9"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {(Object.keys(MODO) as ModoAbast[]).map((m) => <SelectItem key={m} value={m}>{MODO[m]}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-caption text-muted-foreground">{MODO_DESCRICAO[abastModo]}</p>
+                    </div>
+                    {abastModo !== "DIRETO" && (
+                      <div className="space-y-1.5">
+                        <EnderecoSearchInput
+                          label="Endereço de staging"
+                          value={enderecoStagingId}
+                          onChange={(id) => setEnderecoStagingId(id)}
+                          armazemId={armazem?.id ?? null}
+                          tenantId={tenantId}
+                        />
+                        <p className="text-caption text-muted-foreground">Onde a HU espera depois de descer. Não pode ser picking nem um dos endereços acima.</p>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      {abastModo !== "DIRETO" && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="abast-prazo" className="text-body-sm font-medium">Prazo no staging (min)</Label>
+                          <Input id="abast-prazo" type="number" min={1} step={1} className="h-9" value={abastPrazoStagingMin} onChange={(e) => setAbastPrazoStagingMin(Number(e.target.value))} />
+                          <p className="text-caption text-muted-foreground">Acima disso a HU aparece como atrasada.</p>
+                        </div>
+                      )}
+                      <div className="space-y-1.5">
+                        <Label htmlFor="abast-nivel" className="text-body-sm font-medium">Nível sem empilhadeira</Label>
+                        <Input id="abast-nivel" type="number" min={0} step={1} className="h-9" value={abastNivelSemEmpilhadeira} onChange={(e) => setAbastNivelSemEmpilhadeira(Number(e.target.value))} />
+                        <p className="text-caption text-muted-foreground">Pulmões até este nível são retirados no lugar.</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="abast-tolerancia" className="text-body-sm font-medium">Tolerância para HU inteira (%)</Label>
+                        <Input id="abast-tolerancia" type="number" min={0} max={100} step={1} className="h-9" value={abastToleranciaHuPct} onChange={(e) => setAbastToleranciaHuPct(Number(e.target.value))} />
+                        <p className="text-caption text-muted-foreground">Leva a HU inteira mesmo passando do que falta, até este % do máximo.</p>
+                      </div>
+                    </div>
                   </div>
                 </section>
 

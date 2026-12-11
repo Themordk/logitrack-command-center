@@ -14,7 +14,9 @@ Depende da release de armazenagem com HU (produção ainda não tem HU).
 | `migrations/20261211170300_abast_rpcs_web.sql` | `_fn_abast_gerar` e as RPCs da web; reativo da separação; `fn_gerar_abastecimento` vira casca do núcleo novo (tela antiga continua funcionando) |
 | `migrations/20261211170400_abast_rpcs_coletor.sql` | RPCs do coletor (listar, assumir, sair, conferir origem, descer, entregar, devolver) e a coleta/entrega antigas pelo mesmo núcleo |
 | `migrations/20261211170500_abast_grants_limpeza.sql` | `EXECUTE` só para usuário logado nas RPCs (nada para `anon`/`PUBLIC`); remove `fn_gerar_abastecimento_old` |
+| `migrations/20261211170600_abast_apoio_front.sql` | Apoio às telas: `rpc_abastecimento_gerar` aceita `REATIVO` com `p_quantidade_minima` (falta pedida na liberação da onda); `rpc_abastecimento_operadores` (quem pode receber tarefa) |
 | `qa_teste_abastecimento_hu.sql` | **Só QA.** Massa (`qa._abast_fixture`) e bateria `qa.fn_teste_abastecimento_hu()` |
+| `qa_teste_abastecimento_hu_telas.sql` | **Só QA.** Bateria `qa.fn_teste_abastecimento_hu_telas()` (usa a massa do arquivo acima) |
 | `99_reversao.sql` | Volta tudo (ver condições no topo do arquivo) |
 
 Antes do deploy em produção, guardar os corpos atuais para a reversão:
@@ -48,7 +50,8 @@ Salvar o resultado em `00_snapshot_producao.sql` (o `99_reversao.sql` o inclui).
 
 Web (permissão `web.atividades.abastecimento` READ; gerar/cancelar com as ações próprias):
 - `rpc_abastecimento_simular(p_armazem_id, p_tipo, p_produtos?, p_pickings?)` → `dados.itens[]`, `dados.sem_origem[]` (com `motivo`), `dados.resumo`, `dados.config`
-- `rpc_abastecimento_gerar(p_armazem_id, p_tipo, p_pickings?, p_id_operacao?, p_atribuir_a?, p_observacao?, p_esperado?)` → recalcula, reserva e devolve `dados.itens`, `dados.sem_origem` e `dados.mudancas` (simulado × gerado por picking)
+- `rpc_abastecimento_gerar(p_armazem_id, p_tipo, p_pickings?, p_id_operacao?, p_atribuir_a?, p_observacao?, p_esperado?, p_quantidade_minima?)` → recalcula, reserva e devolve `dados.itens`, `dados.sem_origem` e `dados.mudancas` (simulado × gerado por picking). `REATIVO` exige um picking e `p_quantidade_minima` (completa até o máximo, nunca menos que a falta)
+- `rpc_abastecimento_operadores()` → usuários ativos com Descer HU ou Abastecer (para "Atribuir a")
 - `rpc_abastecimento_fila(p_armazem_id, p_tipo?, p_busca?, p_limit?, p_offset?)` → fila paginada por picking
 - `rpc_abastecimento_painel(p_armazem_id, p_status?, p_tipo?, p_data_de?, p_data_ate?, p_limit?, p_offset?)` → `indicadores` + `documentos` (data local America/Fortaleza)
 - `rpc_abastecimento_detalhe(p_abastecimento_id)` → documento, tarefas (com descer/devolver, responsável e execuções)
@@ -76,8 +79,9 @@ Eventos novos da HU (para `huExibicao`): `RETIRADA_ABASTECIMENTO`, `DESCIDA_STAG
 
 ## Histórico no QA (11/12/2026)
 
-Migrations aplicadas, nesta ordem: `abast_enum_reativo`, `abast_estrutura`, `abast_funcoes_base`, `abast_sugerir_hu_unica`, `abast_sugerir_disponibilidade_hu`, `abast_rpcs_web`, `abast_rpcs_coletor_a`, `abast_rpcs_coletor_b`, `abast_hu_evento_novos`, `abast_ajustes_status_conferir`, `abast_ajustes_mover_reativo_permissao`, `abast_gerar_permissao_contexto`, `abast_painel_necessidades`, `abast_grants_limpeza`. Os ajustes intermediários já estão dentro dos arquivos acima (os 50 corpos de função dos arquivos conferem com o QA).
+Migrations aplicadas, nesta ordem: `abast_enum_reativo`, `abast_estrutura`, `abast_funcoes_base`, `abast_sugerir_hu_unica`, `abast_sugerir_disponibilidade_hu`, `abast_rpcs_web`, `abast_rpcs_coletor_a`, `abast_rpcs_coletor_b`, `abast_hu_evento_novos`, `abast_ajustes_status_conferir`, `abast_ajustes_mover_reativo_permissao`, `abast_gerar_permissao_contexto`, `abast_painel_necessidades`, `abast_grants_limpeza`, `abast_apoio_front` (telas). Os ajustes intermediários já estão dentro dos arquivos acima (os 50 corpos de função dos arquivos conferem com o QA).
 
+- Bateria `qa.fn_teste_abastecimento_hu_telas()`: **1/1** (reativo e operadores). Depois da `abast_apoio_front`, `qa.fn_teste_abastecimento_hu()` continua 20/20.
 - Bateria `qa.fn_teste_abastecimento_hu()`: **20/20**, como usuário autenticado (administrador, empilhador e abastecedor com perfis separados, operador sem permissão), tudo desfeito no fim.
 - `rpc_validar_endereco_picking`: resposta idêntica à anterior em 1.896 combinações.
 - Regressão: `fn_teste_armz_varios_pickings`, `fn_teste_armz_leituras`, `fn_teste_hu`, `fn_teste_hu_h4h5`, `fn_teste_hu_montagem`, `fn_teste_recebimento_encerrar_hus` OK. `fn_teste_armazenagem_hu`, `fn_teste_hu_h2`, `fn_teste_hu_h7h9` e `fn_teste_recebimento_liberar_armz` falham por massa do QA (pulmão R05 com as 5 posições ocupadas; movimento 333 mudou de situação), não pelo abastecimento.
@@ -89,3 +93,9 @@ Migrations aplicadas, nesta ordem: `abast_enum_reativo`, `abast_estrutura`, `aba
 - HU armazenada costuma ficar `RESERVADA` desde a conferência (a armazenagem não volta para `DISPONIVEL`). O abastecimento aceita `RESERVADA`; só `EM_MOVIMENTO`, `BLOQUEADA` e `DESCARTADA` ficam fora.
 - O lançamento (`estoque_movimento.hu_id`) guarda a HU de origem; o picking é creditado sem HU.
 - Linhas de outros produtos da mesma HU movidas na descida/devolução ficam com execução de sistema (não contam produtividade).
+
+## Telas (front-end, mesmo branch)
+
+- Web: `AbastecimentoPage` (indicadores, pickings para abastecer, documentos), `AbastecimentoGeracaoPage` (simular → desmarcar pickings → gerar com `p_esperado`), `AbastecimentoDetalhePage` (tarefas por etapa, histórico, cancelar). Configuração do modo, staging, prazo, nível e tolerância em Armazéns › Configurações.
+- Liberação de onda: "Abastecer" e "Gerar abastecimento de todos" chamam `rpc_abastecimento_gerar` tipo `REATIVO` (a tela não lê mais `estoque_geral`).
+- Coletor: Movimentos › Abastecimento (lista por etapa) e `/coletor/movimentos/abastecimento/tarefa` (Descer, Abastecer, Devolver). As telas antigas de coleta e entrega saíram; os endereços antigos abrem a lista.

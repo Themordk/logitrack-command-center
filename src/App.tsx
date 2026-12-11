@@ -143,8 +143,7 @@ import { MudancaPickingListaPage } from "./pages/coletor/MudancaPickingListaPage
 import { MudancaPickingDestinoPage } from "./pages/coletor/MudancaPickingDestinoPage";
 import { MudancaPickingConcluidoPage } from "./pages/coletor/MudancaPickingConcluidoPage";
 import { AbastecimentoListPage } from "./pages/coletor/AbastecimentoListPage";
-import { AbastecimentoColetaPage } from "./pages/coletor/AbastecimentoColetaPage";
-import { AbastecimentoDestinoPage } from "./pages/coletor/AbastecimentoDestinoPage";
+import { AbastecimentoTarefaPage } from "./pages/coletor/AbastecimentoTarefaPage";
 import { RecebimentoVolumesPage } from "./pages/coletor/RecebimentoVolumesPage";
 import { SeparacaoIniciarPage } from "./pages/coletor/SeparacaoIniciarPage";
 import { SeparacaoCancelamentoEntregaPage } from "./pages/coletor/SeparacaoCancelamentoEntregaPage";
@@ -445,10 +444,7 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
       }
       // Dynamic route: /atividades/abastecimento/gerar
       if (path.startsWith("/atividades/abastecimento/gerar")) {
-        const params = new URLSearchParams(queryString || "");
-        const tipo = params.get("tipo") || "PREVENTIVO";
-        const armazemId = params.get("armazem") || "";
-        return <AbastecimentoGeracaoPage onNavigate={onNavigate} tipo={tipo} armazemId={armazemId} />;
+        return <AbastecimentoGeracaoPage onNavigate={onNavigate} />;
       }
       // Dynamic route: /atividades/abastecimento/:id/tarefas
       const abastDetalheMatch = path.match(/^\/atividades\/abastecimento\/([^/]+)\/tarefas/);
@@ -585,8 +581,10 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/movimentos/mudanca-picking/destino": return <MudancaPickingDestinoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/mudanca-picking/concluido": return <MudancaPickingConcluidoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/abastecimento": return <AbastecimentoListPage onNavigate={onNavigate} />;
-    case "/coletor/movimentos/abastecimento/coleta": return <AbastecimentoColetaPage onNavigate={onNavigate} />;
-    case "/coletor/movimentos/abastecimento/destino": return <AbastecimentoDestinoPage onNavigate={onNavigate} />;
+    case "/coletor/movimentos/abastecimento/tarefa": return <AbastecimentoTarefaPage onNavigate={onNavigate} />;
+    // Endereços antigos (coleta e entrega da versão sem HU) voltam para a lista.
+    case "/coletor/movimentos/abastecimento/coleta":
+    case "/coletor/movimentos/abastecimento/destino": return <AbastecimentoListPage onNavigate={onNavigate} />;
     case "/coletor/separacao/iniciar": return <SeparacaoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/separacao/cancelamento-entrega": return <SeparacaoCancelamentoEntregaPage onNavigate={onNavigate} />;
 
