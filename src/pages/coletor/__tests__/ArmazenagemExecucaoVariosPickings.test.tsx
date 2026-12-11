@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { render, fireEvent, screen, waitFor, cleanup, act } from "@testing-library/react";
-const m = vi.hoisted(() => ({ rpc: vi.fn(), offline: vi.fn(), navegar: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), erro: vi.fn(), toastErro: vi.fn() }));
+const m = vi.hoisted(() => ({ overlay: vi.fn(), rpc: vi.fn(), offline: vi.fn(), navegar: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), erro: vi.fn(), toastErro: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   rpc: m.rpc,
   from: (tabela: string) => {
@@ -18,13 +18,13 @@ vi.mock("@/hooks/useResultDialog", () => ({ useResultDialog: () => ({ showWarnin
 vi.mock("@/contexts/OcorrenciaColetorContext", () => ({ useOcorrenciaColetorContext: () => ({ setFabVisivel: vi.fn() }) }));
 vi.mock("@/components/coletor/ColetorLayout", () => ({ ColetorLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/coletor/ProdutoHeader", () => ({ ProdutoHeader: () => null }));
-vi.mock("@/components/coletor/StatusOverlay", () => ({ StatusOverlay: () => null }));
+vi.mock("@/components/coletor/StatusOverlay", () => ({ StatusOverlay: (p: { type: string | null; message?: string }) => { m.overlay(p); return null; } }));
 vi.mock("@/components/coletor/CancelamentoOverlay", () => ({ CancelamentoOverlay: () => null }));
 vi.mock("@/components/feedback/ResultDialog", () => ({ ResultDialog: () => null }));
 vi.mock("@/components/coletor/ScanField", () => ({ ScanField: ({ onScan }: { onScan: (v: string) => void }) => <button onClick={() => onScan("101")}>Bipar destino</button> }));
 vi.mock("@/lib/lmsTimestamp", () => ({ markTarefaIniciadaByTarefa: vi.fn(), iniciarTarefas: vi.fn() }));
 vi.mock("@/lib/offlineEnderecoCache", () => ({ getEnderecoFromCache: vi.fn(), saveEnderecoToCache: () => Promise.resolve() }));
-vi.mock("@/hooks/useFeedback", () => ({ useFeedback: () => ({ error: vi.fn() }) }));
+vi.mock("@/hooks/useFeedback", () => ({ useFeedback: () => ({ error: vi.fn(), success: vi.fn() }) }));
 import { ArmazenagemExecucaoPage } from "../ArmazenagemExecucaoPage";
 
 const naoCadastrado = { sucesso: false, codigo: "PICKING_NAO_CADASTRADO", mensagem: "Este endereço ainda não é picking deste produto.",
@@ -38,8 +38,8 @@ function respostas(...lista: unknown[]) {
     error: null,
   }));
 }
-const bipar = async () => { fireEvent.click(screen.getByText("Bipar destino")); await waitFor(() => expect(screen.getByText("CONFIRMAR ARMAZENAGEM")).not.toBeDisabled()); };
-const confirmar = async () => { await act(async () => { fireEvent.click(screen.getByText("CONFIRMAR ARMAZENAGEM")); }); };
+const bipar = async () => { fireEvent.click(screen.getByText("Bipar destino")); await waitFor(() => expect(screen.getByText("Confirmar armazenagem")).not.toBeDisabled()); };
+const confirmar = async () => { await act(async () => { fireEvent.click(screen.getByText("Confirmar armazenagem")); }); };
 
 describe("execução: novo picking de produto com vários pickings", () => {
   beforeEach(() => {
@@ -51,7 +51,7 @@ describe("execução: novo picking de produto com vários pickings", () => {
       canc_origem_id: "origem", destino_tipo: "PICKING", destino_endereco_id: "", varios_pickings: "S", permite_outro_picking: "S" })
       .forEach(([k, v]) => sessionStorage.setItem(`coletor_armazenagem_${k}`, v));
     render(<ArmazenagemExecucaoPage onNavigate={m.navegar} />);
-    fireEvent.change(screen.getByLabelText("Quantidade"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText(/^Quantidade/), { target: { value: "8" } });
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -59,11 +59,11 @@ describe("execução: novo picking de produto com vários pickings", () => {
     respostas(naoCadastrado, { sucesso: true, picking_registrado: true });
     await bipar(); await confirmar();
     await waitFor(() => expect(screen.getByText("Novo picking deste produto")).toBeInTheDocument());
-    expect(screen.getByText(/já é picking em R5000-P01-N01-A01/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Estoque Mínimo/), { target: { value: "1" } });
-    fireEvent.change(screen.getByLabelText(/Estoque Máximo/), { target: { value: "10" } });
-    await act(async () => { fireEvent.click(screen.getByText("CONFIRMAR E ARMAZENAR")); });
-    await waitFor(() => expect(m.sucesso).toHaveBeenCalled());
+    expect(screen.getByRole("dialog").textContent).toMatch(/já é picking em R5000-P01-N01-A01/);
+    fireEvent.change(screen.getByLabelText(/^Mínimo/), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText(/^Máximo/), { target: { value: "10" } });
+    await act(async () => { fireEvent.click(screen.getByText("Salvar e armazenar")); });
+    await waitFor(() => expect(m.overlay).toHaveBeenCalledWith(expect.objectContaining({ type: "success", message: expect.stringMatching(/registrada|devolvido/) })));
     expect(finalizarChamadas().at(-1)).toEqual({ p_tenant_id: "tenant", p_tarefa_id: "t1", p_usuario: "operador", p_quantidade: 8, p_endereco_destino_id: "novo",
       p_picking_tipo: "FRACIONADO", p_picking_est_minimo: 1, p_picking_est_maximo: 10 });
   });
@@ -72,19 +72,19 @@ describe("execução: novo picking de produto com vários pickings", () => {
     respostas(naoCadastrado);
     await bipar(); await confirmar();
     await waitFor(() => expect(screen.getByText("Novo picking deste produto")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText(/Estoque Mínimo/), { target: { value: "5" } });
-    fireEvent.change(screen.getByLabelText(/Estoque Máximo/), { target: { value: "2" } });
-    await act(async () => { fireEvent.click(screen.getByText("CONFIRMAR E ARMAZENAR")); });
-    expect(m.toastErro).toHaveBeenCalledWith("O mínimo não pode ser maior que o máximo.");
+    fireEvent.change(screen.getByLabelText(/^Mínimo/), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText(/^Máximo/), { target: { value: "2" } });
+    await act(async () => { fireEvent.click(screen.getByText("Salvar e armazenar")); });
+    expect(screen.getByRole("alert")).toHaveTextContent("O mínimo não pode ser maior que o máximo.");
     expect(finalizarChamadas()).toHaveLength(1);
   });
 
   it("só oferece os tipos que o banco aceita", async () => {
     respostas({ ...naoCadastrado, dados: { ...naoCadastrado.dados, adicional: false, tipos_disponiveis: ["MASTER", "PDV"] } });
     await bipar(); await confirmar();
-    await waitFor(() => expect(screen.getByLabelText(/Tipo de Picking/)).toBeInTheDocument());
-    const opcoes = Array.from((screen.getByLabelText(/Tipo de Picking/) as HTMLSelectElement).options).map(o => o.value);
-    expect(opcoes).toEqual(["MASTER", "PDV"]);
+    await waitFor(() => expect(screen.getByRole("group", { name: "Tipo" })).toBeInTheDocument());
+    const opcoes = Array.from(screen.getByRole("group", { name: "Tipo" }).querySelectorAll("button")).map(b => b.textContent);
+    expect(opcoes).toEqual(["Master", "PDV"]);
   });
 
   it("máximo informado não comporta tudo: armazena a parte que cabe reenviando o cadastro", async () => {
@@ -93,15 +93,15 @@ describe("execução: novo picking de produto com vários pickings", () => {
       { sucesso: true, picking_registrado: true });
     await bipar(); await confirmar();
     await waitFor(() => expect(screen.getByText("Novo picking deste produto")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText(/Estoque Mínimo/), { target: { value: "1" } });
-    fireEvent.change(screen.getByLabelText(/Estoque Máximo/), { target: { value: "5" } });
-    await act(async () => { fireEvent.click(screen.getByText("CONFIRMAR E ARMAZENAR")); });
+    fireEvent.change(screen.getByLabelText(/^Mínimo/), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText(/^Máximo/), { target: { value: "5" } });
+    await act(async () => { fireEvent.click(screen.getByText("Salvar e armazenar")); });
     await waitFor(() => expect(screen.getByText(/Nada foi cadastrado ainda/)).toBeInTheDocument());
-    expect(screen.getByText("BIPAR OUTRO ENDEREÇO")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("ARMAZENAR 5 UN. NO PICKING"));
-    expect(screen.getByLabelText("Quantidade")).toHaveValue(5);
+    expect(screen.getByText("Bipar outro endereço")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Armazenar 5 un. no picking"));
+    expect(screen.getByLabelText(/^Quantidade/)).toHaveValue(5);
     await confirmar();
-    await waitFor(() => expect(m.sucesso).toHaveBeenCalled());
+    await waitFor(() => expect(m.overlay).toHaveBeenCalledWith(expect.objectContaining({ type: "success", message: expect.stringMatching(/registrada|devolvido/) })));
     expect(finalizarChamadas().at(-1)).toEqual(expect.objectContaining({ p_quantidade: 5, p_picking_tipo: "FRACIONADO", p_picking_est_minimo: 1, p_picking_est_maximo: 5 }));
   });
 

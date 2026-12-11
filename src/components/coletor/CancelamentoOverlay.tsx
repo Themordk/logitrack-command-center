@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { X } from "lucide-react";
+import { StatusPill } from "@/components/ds";
+import { ActionButton } from "./ActionButton";
 import { useFeedback } from "@/hooks/useFeedback";
 
 export interface CancelamentoOverlayProps {
@@ -20,7 +21,7 @@ export function CancelamentoOverlay({
   titulo,
   mensagem,
   detalhes,
-  textoBotao = "ENTENDIDO",
+  textoBotao = "Entendi",
   redirectPath,
   onNavigate,
 }: CancelamentoOverlayProps) {
@@ -40,76 +41,38 @@ export function CancelamentoOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-4 px-6"
-      style={{ backgroundColor: "rgba(15, 17, 23, 0.92)" }}
+      className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-background/95 px-4"
       role="alertdialog"
       aria-modal="true"
       aria-label={titulo}
     >
-      <div
-        className="flex items-center justify-center"
-        style={{
-          width: 64,
-          height: 64,
-          borderRadius: "50%",
-          backgroundColor: "rgba(239, 83, 80, 0.12)",
-          border: "1px solid rgba(239, 83, 80, 0.35)",
-        }}
-      >
-        <X size={32} color="#ef5350" strokeWidth={3} />
-      </div>
-
-      <h2 className="text-[18px] font-bold text-white text-center">{titulo}</h2>
-
-      <p className="text-[13px] text-center" style={{ color: "#7a8899", maxWidth: 260 }}>
-        {detalhes.numeroNota
-          ? mensagem.split(detalhes.numeroNota).flatMap((parte, i) =>
-              i === 0
-                ? [parte]
-                : [
-                    <b key={`nf-${i}`} className="text-white font-mono">
-                      {detalhes.numeroNota}
-                    </b>,
-                    parte,
-                  ],
-            )
-          : mensagem}
-      </p>
-
-      <div
-        className="w-full"
-        style={{
-          maxWidth: 280,
-          backgroundColor: "#1a1e2a",
-          border: "1px solid #2a3346",
-          borderRadius: 6,
-          padding: "10px 14px",
-        }}
-      >
-        {linhas.map((l) => (
-          <div key={l.label} className="flex items-start justify-between gap-3 py-1">
-            <span className="text-[12px]" style={{ color: "#7a8899" }}>
-              {l.label}
-            </span>
-            <span className="text-[12px] font-mono text-right" style={{ color: "#e8ecf2" }}>
-              {l.valor}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <button
-        onClick={() => onNavigate(redirectPath)}
-        className="w-full font-bold uppercase text-white"
-        style={{
-          maxWidth: 280,
-          minHeight: 48,
-          backgroundColor: "#ef5350",
-          borderRadius: 8,
-        }}
-      >
-        {textoBotao}
-      </button>
+      <section className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-danger/40 bg-card p-4 shadow-overlay">
+        <span className="self-start"><StatusPill tone="danger">Documento cancelado</StatusPill></span>
+        <h2 className="text-heading-sm text-foreground">{titulo}</h2>
+        <p className="text-body text-muted-foreground">
+          {detalhes.numeroNota
+            ? mensagem.split(detalhes.numeroNota).flatMap((parte, i) =>
+                i === 0
+                  ? [parte]
+                  : [
+                      <span key={`nf-${i}`} className="font-mono font-medium text-foreground">
+                        {detalhes.numeroNota}
+                      </span>,
+                      parte,
+                    ],
+              )
+            : mensagem}
+        </p>
+        <dl className="flex flex-col divide-y divide-border rounded-lg border border-border px-3">
+          {linhas.map((l) => (
+            <div key={l.label} className="flex items-start justify-between gap-3 py-2">
+              <dt className="text-body text-muted-foreground">{l.label}</dt>
+              <dd className="text-right font-mono text-body text-foreground">{l.valor}</dd>
+            </div>
+          ))}
+        </dl>
+        <ActionButton onClick={() => onNavigate(redirectPath)}>{textoBotao}</ActionButton>
+      </section>
     </div>
   );
 }

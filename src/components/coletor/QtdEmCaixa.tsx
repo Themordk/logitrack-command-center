@@ -7,9 +7,9 @@ interface Props {
 }
 
 const sizeMap = {
-  sm: { main: "text-sm", sub: "text-[10px]" },
-  md: { main: "text-base", sub: "text-[11px]" },
-  lg: { main: "text-lg", sub: "text-xs" },
+  sm: { main: "text-body font-semibold", sub: "text-body" },
+  md: { main: "text-heading-sm", sub: "text-body" },
+  lg: { main: "text-heading", sub: "text-body" },
 };
 
 export function QtdEmCaixa({ qtd, fatorCaixa, size = "md", align = "right", showZero = true }: Props) {
@@ -24,9 +24,9 @@ export function QtdEmCaixa({ qtd, fatorCaixa, size = "md", align = "right", show
 
   return (
     <div className={alignClass}>
-      <p className={`${s.main} font-bold text-white leading-tight`}>{qtd} UN</p>
+      <p className={`${s.main} text-foreground tabular-nums`}>{qtd} UN</p>
       {showCx && (
-        <p className={`${s.sub} text-[hsl(217,91%,70%)] leading-tight`}>
+        <p className={`${s.sub} text-muted-foreground tabular-nums`}>
           = {cx} CX{resto > 0 ? ` + ${resto} UN` : ""}
         </p>
       )}

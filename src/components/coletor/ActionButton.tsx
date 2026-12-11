@@ -10,12 +10,13 @@ interface ActionButtonProps {
   className?: string;
 }
 
+/** Cores só dos tokens do design system (seguem o tema); ação principal = primary. */
 const variantStyles: Record<string, string> = {
-  primary: "bg-[hsl(217,91%,50%)] active:bg-[hsl(217,91%,40%)] text-white",
-  success: "bg-[#22C55E] active:bg-[#16a34a] text-white",
-  danger: "bg-[#E02424] active:bg-[#b91c1c] text-white",
-  warning: "bg-[#F59E0B] active:bg-[#d97706] text-white",
-  secondary: "bg-[hsl(222,35%,20%)] active:bg-[hsl(222,35%,16%)] text-[hsl(213,31%,91%)] border border-[hsl(222,35%,28%)]",
+  primary: "bg-primary text-primary-foreground active:bg-primary/85",
+  success: "bg-success text-success-foreground active:bg-success/85",
+  danger: "bg-danger text-danger-foreground active:bg-danger/85",
+  warning: "bg-warning text-warning-foreground active:bg-warning/85",
+  secondary: "bg-secondary text-secondary-foreground border border-border active:bg-muted",
 };
 
 export function ActionButton({ children, onClick, disabled, loading, variant = "primary", type = "button", className = "" }: ActionButtonProps) {
@@ -24,9 +25,9 @@ export function ActionButton({ children, onClick, disabled, loading, variant = "
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
-      className={`w-full h-[52px] rounded-xl font-bold text-base flex items-center justify-center gap-2 transition-all duration-100 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100 ${variantStyles[variant]} ${className}`}
+      className={`w-full h-[52px] rounded-lg font-semibold text-base flex items-center justify-center gap-2 transition-colors duration-150 disabled:opacity-40 ${variantStyles[variant]} ${className}`}
     >
-      {loading ? <Loader2 size={20} className="animate-spin" /> : children}
+      {loading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : children}
     </button>
   );
 }

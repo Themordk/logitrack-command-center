@@ -10,10 +10,11 @@ interface StatusOverlayProps {
   duration?: number;
 }
 
+/** Feedback de tela cheia do coletor (junto com som e vibração), só com os tons do design system. */
 const config = {
-  success: { bg: "rgba(34,197,94,0.25)", icon: Check, color: "#22C55E", defaultMsg: "Confirmado!" },
-  error: { bg: "rgba(224,36,36,0.25)", icon: X, color: "#E02424", defaultMsg: "Erro!" },
-  warning: { bg: "rgba(245,158,11,0.25)", icon: AlertTriangle, color: "#F59E0B", defaultMsg: "Atenção!" },
+  success: { fundo: "bg-success/25", texto: "text-success", icon: Check, defaultMsg: "Confirmado" },
+  error: { fundo: "bg-danger/25", texto: "text-danger", icon: X, defaultMsg: "Erro" },
+  warning: { fundo: "bg-warning/25", texto: "text-warning", icon: AlertTriangle, defaultMsg: "Atenção" },
 };
 
 export function StatusOverlay({ type, message, onDone, duration = 800 }: StatusOverlayProps) {
@@ -31,9 +32,9 @@ export function StatusOverlay({ type, message, onDone, duration = 800 }: StatusO
   const Icon = c.icon;
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center pointer-events-none animate-in fade-in duration-150" style={{ backgroundColor: c.bg }}>
-      <Icon size={72} color={c.color} strokeWidth={3} />
-      <span className="mt-3 text-2xl font-bold" style={{ color: c.color }}>{message || c.defaultMsg}</span>
+    <div role="status" className={`fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 pointer-events-none animate-in fade-in duration-150 ${c.fundo} ${c.texto}`}>
+      <Icon size={72} strokeWidth={3} aria-hidden="true" />
+      <span className="mt-3 text-center text-metric">{message || c.defaultMsg}</span>
     </div>
   );
 }

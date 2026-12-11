@@ -344,6 +344,12 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   TRANSFERENCIA_ORIGEM_CANCELAMENTO_BLOQUEADA: { title: "A retirada deste endereço é feita pela Armazenagem.", instruction: "Use Armazenagem > Armazenar Cancelamentos." },
   DESTINO_IGUAL_ORIGEM: { title: "O destino não pode ser o endereço de cancelamento.", instruction: "Escaneie um endereço de picking ou pulmão." },
   PARAMETRO_OBRIGATORIO: { title: "Dados obrigatórios ausentes.", instruction: "Volte à lista e selecione o item novamente." },
+  // Armazenagem no coletor (finalizar_armazenagem): antes ficavam num catálogo dentro da tela Armazenar
+  TAREFA_CONCLUIDA: { title: "Tarefa já concluída.", instruction: "Esta tarefa já foi finalizada. Selecione outra na lista." },
+  PICKING_FIXO_INVALIDO: { title: "Endereço de picking inválido.", instruction: "Este produto tem picking fixo. Armazene no picking cadastrado ou no pulmão." },
+  PICKING_ENDERECO_DIVERGENTE: { title: "Picking já cadastrado em outro endereço.", instruction: "Armazene no picking cadastrado ou num endereço de pulmão." },
+  PICKING_ENDERECO_OUTRO_PRODUTO: { title: "Endereço é picking de outro produto.", instruction: "Bipe outro endereço de picking." },
+  ENDERECO_COM_OUTRO_PRODUTO: { title: "Endereço com outro produto.", instruction: "Bipe outro endereço de picking." },
   // === Estoque / Endereço ===
   ESTOQUE_INSUFICIENTE: {
     title: "Estoque insuficiente para esta operação.",

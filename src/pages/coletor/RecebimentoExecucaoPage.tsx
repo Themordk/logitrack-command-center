@@ -580,7 +580,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
 
       {cancelamento && (
         <CancelamentoOverlay
-          titulo="DOCUMENTO CANCELADO"
+          titulo="Não confira este movimento"
           mensagem={`A NF ${cancelamento.numeroNota} foi cancelada pelo ERP. Pare a conferência imediatamente.`}
           detalhes={{
             numeroNota: cancelamento.numeroNota,

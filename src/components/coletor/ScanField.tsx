@@ -12,7 +12,7 @@ interface ScanFieldProps {
   onError?: () => void;
   /** Suppress virtual keyboard for hardware scanners */
   suppressKeyboard?: boolean;
-  /** Versão compacta (52px) em linha */
+  /** Versão compacta (60px) em linha */
   compact?: boolean;
   /** Borda verde sólida (somente no modo compact) */
   confirmado?: boolean;
@@ -80,15 +80,15 @@ export function ScanField({
   if (compact) {
     return (
       <div
-        className={`relative h-[52px] shrink-0 rounded-[10px] border-2 px-3 flex items-center gap-2.5 cursor-text bg-card ${
-          confirmado ? "border-solid border-[#22C55E]" : "border-dashed border-primary/40"
+        className={`relative flex h-[60px] shrink-0 cursor-text items-center gap-3 rounded-lg border-2 bg-card px-3 ${
+          confirmado ? "border-solid border-success" : "border-dashed border-primary/40"
         }`}
         onClick={() => inputRef.current?.focus()}
       >
-        <ScanLine size={22} className={confirmado ? "text-[#22C55E] shrink-0" : "text-primary shrink-0"} />
+        <ScanLine className={`h-5 w-5 shrink-0 ${confirmado ? "text-success" : "text-primary"}`} aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold text-foreground leading-tight truncate">{label}</p>
-          <p className={`text-[10.5px] leading-tight truncate ${lastScanned ? "font-mono text-muted-foreground" : "text-muted-foreground/60"}`}>
+          <p className="truncate text-body font-medium text-foreground">{label}</p>
+          <p className={`truncate text-body ${lastScanned ? "font-mono text-muted-foreground" : "text-muted-foreground"}`}>
             {lastScanned || placeholder}
           </p>
         </div>

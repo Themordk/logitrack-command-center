@@ -4,7 +4,7 @@ import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ScanField } from "@/components/coletor/ScanField";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
-import { Archive, MapPin, AlertTriangle, CircleCheck, Minus, Plus, Info } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { iniciarTarefas, markTarefaIniciadaByTarefa } from "@/lib/lmsTimestamp";
 import type { OcorrenciaContexto } from "@/components/ocorrencia/RegistrarOcorrenciaModal";
 import { EtapaIndicador } from "@/components/coletor/EtapaIndicador";
@@ -22,6 +22,8 @@ import { lerOrigemArmazenagem, rotaListaItens } from "@/lib/armazenagemOrigem";
 import { finalizarArmazenagemCancelamento, CHAVE_PERMITE_OUTRO_PICKING, lerPulmaoHabilitado, tiposPickingDisponiveis, validarMinMaxPicking, ROTULO_TIPO_PICKING, type TipoPicking } from "@/lib/armazenagemService";
 import type { PickingNaoCadastradoDados } from "@/types/armazenagem";
 import { useFeedback } from "@/hooks/useFeedback";
+import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ds";
 
 interface Props { onNavigate: (path: string) => void; }
 
@@ -60,7 +62,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const [documentoEntradaId, setDocumentoEntradaId] = useState<string | null>(null);
   const [docCanceladoInline, setDocCanceladoInline] = useState(false);
   const { cancelamento } = useCancelamentoListener(cancelamentoOrigem ? null : documentoEntradaId, tenantId);
-  const { error: feedbackError } = useFeedback();
+  const { error: feedbackError, success: feedbackSuccess } = useFeedback();
 
   // LMS (Fase 2): a tarefa abre depois do bipe do produto/item na origem (doca ou endereço
   // de cancelamento); o deslocamento até o destino faz parte da execução (putaway).
@@ -109,60 +111,10 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const [pickingPendente, setPickingPendente] = useState<{ enderecoId: string; params: { p_picking_tipo: string; p_picking_est_minimo: number; p_picking_est_maximo: number } } | null>(null);
   const [pickingEstMinimo, setPickingEstMinimo] = useState("");
   const [pickingEstMaximo, setPickingEstMaximo] = useState("");
-
-  // Catálogo de mensagens para erros de negócio da armazenagem
-  const ERRO_ARMAZENAGEM: Record<string, {
-    titulo: string;
-    icone: "warning" | "error" | "info";
-    instrucao?: string;
-  }> = {
-    DESTINO_IGUAL_ORIGEM: { titulo: "O destino não pode ser o endereço de cancelamento", icone: "warning", instrucao: "Escaneie um endereço de picking ou pulmão." },
-    ENDERECO_OUTRO_ARMAZEM: { titulo: "Endereço de outro armazém", icone: "warning", instrucao: "Escaneie um endereço deste armazém." },
-    PARAMETRO_OBRIGATORIO: { titulo: "Dados obrigatórios ausentes", icone: "error", instrucao: "Volte à lista e selecione o item novamente." },
-    TAREFA_NAO_ENCONTRADA: {
-      titulo: "Tarefa não encontrada",
-      icone: "error",
-      instrucao: "Volte para a lista de tarefas e tente novamente.",
-    },
-    TAREFA_CONCLUIDA: {
-      titulo: "Tarefa já concluída",
-      icone: "warning",
-      instrucao: "Esta tarefa já foi finalizada. Selecione outra tarefa.",
-    },
-    ENDERECO_NAO_ENCONTRADO: {
-      titulo: "Endereço não encontrado",
-      icone: "error",
-      instrucao: "Verifique o código do endereço e escaneie novamente.",
-    },
-    ENDERECO_BLOQUEADO: {
-      titulo: "Endereço bloqueado",
-      icone: "warning",
-      instrucao: "Movimentações não são permitidas neste endereço. Procure a supervisão.",
-    },
-    PICKING_FIXO_INVALIDO: {
-      titulo: "Endereço de picking inválido",
-      icone: "warning",
-      instrucao: "Este produto possui picking fixo. Armazene no endereço de picking cadastrado ou no pulmão.",
-    },
-    PICKING_ENDERECO_DIVERGENTE: {
-      titulo: "Picking já cadastrado em outro endereço",
-      icone: "warning",
-    },
-    QUANTIDADE_EXCEDIDA: {
-      titulo: "Quantidade excede o permitido",
-      icone: "warning",
-    },
-    PICKING_ENDERECO_OUTRO_PRODUTO: {
-      titulo: "Endereço é picking de outro produto",
-      icone: "warning",
-      instrucao: "Bipe outro endereço de picking.",
-    },
-    ENDERECO_COM_OUTRO_PRODUTO: {
-      titulo: "Endereço com outro produto",
-      icone: "warning",
-      instrucao: "Bipe outro endereço de picking.",
-    },
-  };
+  // Erro do painel do picking novo (mín./máx. ou recusa do banco), mostrado embaixo dos campos
+  const [pickingErro, setPickingErro] = useState("");
+  // Depois de gravar: o overlay some e a tela vai para Concluído
+  const [irParaConcluido, setIrParaConcluido] = useState(false);
 
   // Contexto rico para o ícone de ocorrência do ProdutoHeader
   const ocorrenciaCtx: OcorrenciaContexto = {
@@ -372,11 +324,8 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
 
     // Offline: ação enfileirada, sucesso imediato
     if (offlineResult.offline) {
-      toast.info("Ação salva. Será enviada quando a conexão retornar.");
-      result.showSuccess("Armazenagem registrada", {
-        details: "Os dados serão sincronizados quando a conexão retornar.",
-        onClose: () => onNavigate("/coletor/armazenagem/concluido"),
-      });
+      toast.info("Armazenagem salva no aparelho. Será enviada quando a conexão voltar.");
+      concluir("Armazenagem salva");
       return;
     }
 
@@ -413,6 +362,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
         setPickingTipo(tiposPickingDisponiveis(dadosPicking.tipos_disponiveis)[0] ?? "FRACIONADO");
         setPickingEstMinimo("");
         setPickingEstMaximo("");
+        setPickingErro("");
         setShowPickingModal(true);
         return;
       }
@@ -423,7 +373,7 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           setPickingNovo((atual) => ({ ...(atual ?? {}), tipos_disponiveis: dados.tipos_disponiveis }));
           setPickingTipo(tiposPickingDisponiveis(dados.tipos_disponiveis)[0] ?? "FRACIONADO");
         }
-        toast.error(response.mensagem || "Confira o tipo, o mínimo e o máximo do picking.");
+        setPickingErro(response.mensagem || "Confira o tipo, o mínimo e o máximo do picking.");
         setShowPickingModal(true);
         return;
       }
@@ -460,32 +410,15 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
 
       // Caso especial: Quantidade excedida → mostrar restante
       if (codigo === "QUANTIDADE_EXCEDIDA") {
-        const catItem = ERRO_ARMAZENAGEM[codigo];
-        result.showWarning(catItem?.titulo || response.mensagem, {
-          details: `Restante permitido: ${dados.restante}`,
-          instruction: "Ajuste a quantidade e tente novamente.",
+        result.showWarning("A quantidade passa do permitido", {
+          details: `Restante permitido: ${Number(dados.restante ?? 0).toLocaleString("pt-BR")} un.`,
+          instruction: "Ajuste a quantidade e confirme de novo.",
         });
         return;
       }
 
-      // Demais erros catalogados
-      const catItem = ERRO_ARMAZENAGEM[codigo];
-      if (catItem) {
-        if (catItem.icone === "error") {
-          result.showError({ codigo, mensagem: response.mensagem || catItem.titulo }, { context: "armazenagem-execucao" });
-        } else {
-          result.showWarning(catItem.titulo, {
-            details: response.mensagem,
-            instruction: catItem.instrucao,
-          });
-        }
-        return;
-      }
-
-      // Código desconhecido — fallback genérico
-      result.showError(new Error(response.mensagem || "Erro desconhecido na armazenagem."), {
-        context: "armazenagem-execucao",
-      });
+      // Demais códigos: título e instrução vêm do errorMapper; a mensagem do banco vira o detalhe
+      result.showError({ codigo, mensagem: response.mensagem || "Não foi possível registrar a armazenagem." }, { context: "armazenagem-execucao" });
       return;
     }
 
@@ -514,14 +447,19 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
 
     // Mensagem de sucesso diferenciada quando picking foi registrado inline
     const msgSucesso = cancelamentoOrigem
-      ? (response?.picking_registrado ? "Picking cadastrado e item devolvido ao estoque!" : "Item devolvido ao estoque!")
+      ? (response?.picking_registrado ? "Picking cadastrado e item devolvido ao estoque" : "Item devolvido ao estoque")
       : response?.picking_registrado
-      ? "Picking cadastrado e armazenagem registrada!"
-      : "Armazenagem registrada com sucesso!";
+      ? "Picking cadastrado e armazenagem registrada"
+      : "Armazenagem registrada";
+    concluir(msgSucesso);
+  };
 
-    result.showSuccess(msgSucesso, {
-      onClose: () => onNavigate("/coletor/armazenagem/concluido"),
-    });
+  /** Fim da armazenagem: overlay + som + vibração e direto para a tela de concluído (sem diálogo a mais). */
+  const concluir = (mensagem: string) => {
+    feedbackSuccess();
+    setOverlayMsg(mensagem);
+    setOverlay("success");
+    setIrParaConcluido(true);
   };
 
   const handleConfirm = async () => {
@@ -553,9 +491,10 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   const handleConfirmComPicking = async () => {
     const erroMinMax = validarMinMaxPicking(pickingEstMinimo, pickingEstMaximo);
     if (erroMinMax) {
-      toast.error(erroMinMax);
+      setPickingErro(erroMinMax);
       return;
     }
+    setPickingErro("");
     setShowPickingModal(false);
     setSaving(true);
     try {
@@ -573,9 +512,9 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   };
 
   const fatorCampo = Number(sessionStorage.getItem("coletor_armazenagem_fator") || "1") || 1;
-  const unidadeCampo = fatorCampo > 1 ? "CX" : "UN";
   const qtdTudo = Math.floor(qtdSugerida / fatorCampo);
   const qtdNum = Number(quantidade) || 0;
+  const n = (v: number) => Number(v || 0).toLocaleString("pt-BR");
 
   let avisoTipo = "";
   let infoDestino = "";
@@ -587,16 +526,25 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
   }
   const pickingsExistentes = (pickingNovo?.pickings_existentes ?? []).map((p) => p.endereco).join(", ");
   const tiposPicking = tiposPickingDisponiveis(pickingNovo?.tipos_disponiveis);
+  const rotuloTipo = destinoTipo === "PICKING" ? "Picking" : "Pulmão";
+  const semSetas = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+  const campo = (erro: boolean) => `h-12 w-full rounded-md border bg-background px-3 text-body text-foreground outline-none tabular-nums focus:ring-2 focus:ring-ring ${semSetas} ${erro ? "border-2 border-danger" : "border-input"}`;
+  const botaoQtd = "h-[72px] w-16 shrink-0 hover:bg-card hover:text-foreground";
 
   return (
-    <ColetorLayout title={cancelamentoOrigem ? "Armazenar Cancelamento" : "Armazenar"} onNavigate={onNavigate} showBack backPath={cancelamentoOrigem ? rotaListaItens(origem) : "/coletor/armazenagem/iniciar"}>
-      <StatusOverlay type={overlay} message={overlayMsg} onDone={() => setOverlay(null)} />
+    <ColetorLayout title={cancelamentoOrigem ? "Armazenar cancelamento" : "Armazenar"} onNavigate={onNavigate} showBack backPath={cancelamentoOrigem ? rotaListaItens(origem) : "/coletor/armazenagem/iniciar"}>
+      <StatusOverlay
+        type={overlay}
+        message={overlayMsg}
+        onDone={() => { setOverlay(null); if (irParaConcluido) onNavigate("/coletor/armazenagem/concluido"); }}
+        duration={irParaConcluido ? 1100 : 800}
+      />
       <ResultDialog {...result.dialogProps} />
       <EtapaIndicador etapa={3} />
 
       {cancelamento && (
         <CancelamentoOverlay
-          titulo="NÃO ARMAZENE"
+          titulo="Não armazene"
           mensagem="O documento deste item foi cancelado. Retorne o item ao box de recebimento."
           detalhes={{
             numeroNota: cancelamento.numeroNota,
@@ -609,30 +557,14 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
       )}
 
       {docCanceladoInline && !cancelamento && (
-        <div
-          className="space-y-2"
-          style={{
-            backgroundColor: "rgba(239, 83, 80, 0.12)",
-            border: "1px solid rgba(239, 83, 80, 0.3)",
-            borderRadius: 6,
-            padding: 12,
-          }}
-        >
-          <p className="text-[14px] font-bold" style={{ color: "#ef5350" }}>✕ DOCUMENTO CANCELADO</p>
-          <p className="text-[12px]" style={{ color: "#7a8899" }}>
-            O documento deste item foi cancelado. Não armazene.
-          </p>
-          <button
-            onClick={() => onNavigate("/coletor/armazenagem")}
-            className="w-full font-bold uppercase text-[13px]"
-            style={{ minHeight: 48, borderRadius: 8, border: "1px solid #ef5350", color: "#ef5350" }}
-          >
-            Voltar à armazenagem
-          </button>
-        </div>
+        <section role="alert" className="flex flex-col gap-2 rounded-lg border border-danger/40 bg-danger/10 p-4">
+          <span className="self-start"><StatusPill tone="danger">Documento cancelado</StatusPill></span>
+          <p className="text-body text-foreground">O documento deste item foi cancelado. Não armazene: volte o item ao box de recebimento.</p>
+          <ActionButton variant="secondary" onClick={() => onNavigate("/coletor/armazenagem")}>Voltar à armazenagem</ActionButton>
+        </section>
       )}
 
-      <div className="flex flex-col gap-2 -mt-1">
+      <div className="flex flex-col gap-3">
         <ProdutoHeader
           sku={produtoSku}
           descricao={produtoDesc}
@@ -640,83 +572,64 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           fatorCaixa={fatorCampo}
           linhas={1}
           onOcorrencia={ocorrenciaCtx}
-        />
-
-        {/* Card de destino */}
-        <div className="rounded-[10px] border-[1.5px] border-[hsl(217,91%,60%)] bg-[hsl(217,91%,50%)]/10 px-2.5 py-2 text-center flex flex-col items-center gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-[hsl(213,31%,70%)]">
-            Destino escolhido · {destinoTipo === "PICKING" ? "Picking" : "Pulmão"}
-          </span>
-          {enderecoId ? (
-            <>
-              <span className="font-mono text-[19px] font-bold text-white leading-tight">{enderecoDesc}</span>
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-[#22C55E]"><CircleCheck size={12} /> endereço lido ✓</span>
-            </>
-          ) : (
-            <span className={`font-mono font-bold leading-tight ${destinoTipo === "PICKING" && destinoEndDesc ? "text-[19px] text-[hsl(280,70%,70%)]" : "text-[14px] text-white"}`}>
-              {destinoTipo === "PICKING" ? (destinoEndDesc || "Bipe o endereço de picking") : pulmaoIndicado ? `Pulmão indicado: ${pulmaoIndicado}` : "Bipe um endereço de pulmão"}
+        >
+          {(huCodigo || variosPickings) && (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              {huCodigo && <span className="text-body text-muted-foreground">HU <span className="font-mono text-foreground">{huCodigo}</span></span>}
+              {variosPickings && <StatusPill tone="neutral">Produto com vários pickings</StatusPill>}
             </span>
           )}
-          {infoDestino && (
-            <div className="w-full flex items-start gap-1.5 rounded-md bg-info/10 border border-info/25 px-2 py-1 text-left">
-              <Info size={14} className="text-info shrink-0 mt-0.5" aria-hidden />
-              <span className="text-sm text-foreground">{infoDestino}</span>
-            </div>
+        </ProdutoHeader>
+
+        {/* Destino: escolhido na etapa anterior; depois da leitura, o endereço lido */}
+        <section aria-label="Destino" className="flex flex-col gap-1 rounded-lg border-2 border-primary bg-card p-4">
+          <span className="flex items-center gap-2">
+            <span className="text-body text-muted-foreground">{enderecoId ? "Destino" : "Leve para"}</span>
+            <StatusPill tone="neutral" dot={false}>{rotuloTipo}</StatusPill>
+          </span>
+          {enderecoId ? (
+            <span className="break-all font-mono text-heading text-foreground">{enderecoDesc}</span>
+          ) : destinoTipo === "PICKING" ? (
+            destinoEndDesc
+              ? <span className="break-all font-mono text-heading text-foreground">{destinoEndDesc}</span>
+              : <span className="text-heading-sm text-foreground">Bipe o endereço de picking</span>
+          ) : pulmaoIndicado ? (
+            <>
+              <span className="break-all font-mono text-heading text-foreground">{pulmaoIndicado}</span>
+              <span className="text-body text-muted-foreground">Pulmão indicado. Pode ler outro pulmão.</span>
+            </>
+          ) : (
+            <span className="text-heading-sm text-foreground">Bipe um endereço de pulmão</span>
           )}
-          {avisoTipo && (
-            <div className="w-full flex items-center gap-1.5 rounded-lg bg-[hsl(45,93%,47%)]/12 border border-[hsl(45,93%,47%)]/35 px-2 py-1 text-left">
-              <AlertTriangle size={12} className="text-[hsl(45,93%,55%)] shrink-0" />
-              <span className="text-[11px] text-[hsl(45,93%,80%)]">{avisoTipo}</span>
-            </div>
-          )}
-          {(huCodigo || variosPickings) && (
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {huCodigo && (
-                <span className="flex items-center gap-1 rounded-md bg-[hsl(45,93%,47%)]/10 border border-[hsl(45,93%,47%)]/30 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[hsl(45,93%,80%)]">
-                  <Archive size={10} /> HU: {huCodigo}
-                </span>
-              )}
-              {variosPickings && (
-                <span className="flex items-center gap-1 rounded-md bg-[hsl(45,93%,47%)]/10 border border-[hsl(45,93%,47%)]/30 px-1.5 py-0.5 text-[10px] text-[hsl(45,93%,80%)]">
-                  <AlertTriangle size={10} /> Múltiplos pickings
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+          {infoDestino && <span className="text-body text-muted-foreground">{infoDestino}</span>}
+        </section>
+
+        {avisoTipo && (
+          <section className="flex flex-col gap-1 rounded-lg border border-warning/40 bg-warning/10 p-4">
+            <span className="self-start"><StatusPill tone="warning">Diferente do escolhido</StatusPill></span>
+            <p className="text-body text-foreground">{avisoTipo}</p>
+          </section>
+        )}
 
         <ScanField
           compact
           confirmado={!!enderecoId}
-          label="Bipe o endereço destino"
+          label={enderecoId ? "Endereço lido" : "Bipe o endereço destino"}
           lastScanned={enderecoDesc || enderecoScan}
           onScan={handleScanEndereco}
           placeholder="Leia o código do endereço"
         />
 
         {/* Quantidade */}
-        <div className="flex items-center justify-between">
-          <label htmlFor="qtd-armazenar" className="text-[10px] font-semibold uppercase tracking-wide text-[hsl(213,31%,55%)]">Quantidade</label>
-          {qtdTudo > 0 && (
-            <button
-              type="button"
-              onClick={() => setQuantidade(String(qtdTudo))}
-              className="min-h-[32px] px-2 rounded-md text-[12px] font-semibold text-[hsl(217,91%,65%)] border border-[hsl(217,91%,60%)]/35"
-            >
-              Tudo ({qtdTudo})
-            </button>
-          )}
-        </div>
-        <div className="flex items-start gap-2">
-          <button
-            type="button"
-            aria-label="Diminuir quantidade"
-            onClick={() => setQuantidade(String(Math.max(0, qtdNum - 1)))}
-            className="w-[52px] h-[52px] shrink-0 rounded-[10px] bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] text-white flex items-center justify-center active:bg-[hsl(222,35%,16%)]"
-          >
-            <Minus size={20} />
-          </button>
-          <div className="flex-1 min-w-0">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="qtd-armazenar" className="text-body font-medium text-foreground">
+            {fatorCampo > 1 ? `Quantidade (embalagens com ${n(fatorCampo)})` : "Quantidade"}
+          </label>
+          <div className="flex items-stretch gap-2">
+            <Button type="button" variant="outline" aria-label="Diminuir quantidade" className={botaoQtd}
+              onClick={() => setQuantidade(String(Math.max(0, qtdNum - 1)))}>
+              <Minus className="h-5 w-5" aria-hidden="true" />
+            </Button>
             <input
               id="qtd-armazenar"
               type="number"
@@ -724,20 +637,21 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
               value={quantidade}
               onChange={(e) => setQuantidade(e.target.value)}
               placeholder="0"
-              className="w-full h-[52px] px-2 rounded-[10px] border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] text-2xl font-bold text-white text-center outline-none focus:border-[hsl(217,91%,50%)]"
+              className={`h-[72px] min-w-0 flex-1 rounded-lg border-2 border-input bg-card px-2 text-center text-metric text-foreground outline-none tabular-nums transition-colors focus:border-primary ${semSetas}`}
             />
-            <p className="text-center text-[11px] text-[hsl(213,31%,60%)] leading-tight mt-0.5">
-              {unidadeCampo}{fatorCampo > 1 && qtdNum > 0 ? ` = ${qtdNum * fatorCampo} UN` : ""}
-            </p>
+            <Button type="button" variant="outline" aria-label="Aumentar quantidade" className={botaoQtd}
+              onClick={() => setQuantidade(String(qtdNum + 1))}>
+              <Plus className="h-5 w-5" aria-hidden="true" />
+            </Button>
           </div>
-          <button
-            type="button"
-            aria-label="Aumentar quantidade"
-            onClick={() => setQuantidade(String(qtdNum + 1))}
-            className="w-[52px] h-[52px] shrink-0 rounded-[10px] bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] text-white flex items-center justify-center active:bg-[hsl(222,35%,16%)]"
-          >
-            <Plus size={20} />
-          </button>
+          <span className="text-center text-body text-muted-foreground tabular-nums">
+            {fatorCampo > 1
+              ? (qtdNum > 0 ? `${n(qtdNum)} × ${n(fatorCampo)} = ${n(qtdNum * fatorCampo)} un.` : "embalagens")
+              : "un."}
+          </span>
+          {qtdTudo > 0 && (
+            <ActionButton variant="secondary" onClick={() => setQuantidade(String(qtdTudo))}>Tudo ({n(qtdTudo)})</ActionButton>
+          )}
         </div>
       </div>
 
@@ -746,130 +660,102 @@ export function ArmazenagemExecucaoPage({ onNavigate }: Props) {
           onClick={handleConfirm}
           disabled={saving || !quantidade || Number(quantidade) <= 0 || !enderecoId || (!cancelamentoOrigem && !movimentoEntradaId)}
           loading={saving}
-          variant="success"
         >
-          CONFIRMAR ARMAZENAGEM
+          Confirmar armazenagem
         </ActionButton>
       </StickyFooter>
 
-      {/* Modal de capacidade excedida */}
+      {/* Capacidade do picking (painel preso à base) */}
       {showCapModal && capInfo && (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] p-5 space-y-4">
-            <div className="flex flex-col items-center gap-2 text-center">
-              <div className="w-14 h-14 rounded-full bg-[hsl(45,93%,47%)]/20 flex items-center justify-center">
-                <AlertTriangle size={32} className="text-[hsl(45,93%,47%)]" />
-              </div>
-              <h3 className="text-lg font-bold text-white">Capacidade do Picking</h3>
-              <p className="text-sm text-[hsl(213,31%,55%)]">
+        <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="O picking não comporta tudo">
+          <div className="absolute inset-0 bg-background/80" onClick={() => { setShowCapModal(false); setCapInfo(null); }} />
+          <div className="relative flex max-h-[92vh] w-full flex-col gap-4 overflow-y-auto rounded-t-lg border-t border-border bg-card p-4 shadow-overlay">
+            <div className="flex flex-col gap-2">
+              <h2 className="text-heading-sm text-foreground">O picking não comporta tudo</h2>
+              <span className="self-start"><StatusPill tone="warning">Capacidade excedida</StatusPill></span>
+              <p className="text-body text-foreground">
                 {capInfo.pickingNovo
-                  ? "O máximo informado para o novo picking não comporta a quantidade. Nada foi cadastrado ainda."
-                  : "A quantidade excede o limite do endereço de picking."}
+                  ? "O máximo informado para o picking novo não comporta a quantidade. Nada foi cadastrado ainda."
+                  : "A quantidade passa do máximo do endereço de picking."}
               </p>
             </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-lg bg-[hsl(222,35%,16%)] p-2">
-                <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">Máximo</span>
-                <span className="text-xl font-bold text-white">{capInfo.maximo}</span>
-              </div>
-              <div className="rounded-lg bg-[hsl(222,35%,16%)] p-2">
-                <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">Saldo atual</span>
-                <span className="text-xl font-bold text-[hsl(217,91%,60%)]">{capInfo.saldoAtual}</span>
-              </div>
-              <div className="rounded-lg bg-[hsl(222,35%,16%)] p-2">
-                <span className="text-[10px] text-[hsl(213,31%,55%)] uppercase block">Cabe mais</span>
-                <span className="text-xl font-bold text-[hsl(45,93%,47%)]">{capInfo.cabeMais}</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
+            <dl className="grid grid-cols-3 gap-2">
+              {([["Máximo", capInfo.maximo], ["Saldo atual", capInfo.saldoAtual], ["Cabe mais", capInfo.cabeMais]] as const).map(([rotulo, valor]) => (
+                <div key={rotulo} className="flex flex-col items-center rounded-lg border border-border px-2 py-3 text-center">
+                  <dt className="text-body text-muted-foreground">{rotulo}</dt>
+                  <dd className="text-heading-sm text-foreground tabular-nums">{n(valor)}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-col gap-2">
               {capInfo.cabeMais > 0 && (
-                <ActionButton onClick={handleArmazenarParcial} variant="primary">
-                  ARMAZENAR {capInfo.cabeMais} UN. NO PICKING
-                </ActionButton>
+                <ActionButton onClick={handleArmazenarParcial}>Armazenar {n(capInfo.cabeMais)} un. no picking</ActionButton>
               )}
               {capInfo.pickingNovo && (
-                <ActionButton onClick={() => { setShowCapModal(false); setCapInfo(null); setPickingPendente(null); setShowPickingModal(true); }} variant="secondary">
-                  CORRIGIR MÍNIMO E MÁXIMO
+                <ActionButton variant="secondary" onClick={() => { setShowCapModal(false); setCapInfo(null); setPickingPendente(null); setPickingErro(""); setShowPickingModal(true); }}>
+                  Corrigir mínimo e máximo
                 </ActionButton>
               )}
-              <ActionButton onClick={handleAlterarEndereco} variant="secondary">
-                {permiteOutroPicking || !pulmaoHabilitado ? "BIPAR OUTRO ENDEREÇO" : "ALTERAR ENDEREÇO (PULMÃO)"}
+              <ActionButton variant="secondary" onClick={handleAlterarEndereco}>
+                {permiteOutroPicking || !pulmaoHabilitado ? "Bipar outro endereço" : "Bipar um pulmão"}
               </ActionButton>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal de picking não cadastrado */}
+      {/* Picking novo ou adicional (painel preso à base) */}
       {showPickingModal && (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] p-5 space-y-4">
-            <div className="flex flex-col items-center gap-2 text-center">
-              <div className="w-14 h-14 rounded-full bg-[hsl(280,70%,55%)]/20 flex items-center justify-center">
-                <MapPin size={32} className="text-[hsl(280,70%,55%)]" />
-              </div>
-              <h3 className="text-lg font-bold text-white">{pickingNovo?.adicional ? "Novo picking deste produto" : "Cadastrar Picking"}</h3>
-              <p className="text-sm text-[hsl(213,31%,55%)]">
+        <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={pickingNovo?.adicional ? "Novo picking deste produto" : "Cadastrar picking"}>
+          <div className="absolute inset-0 bg-background/80" onClick={() => !saving && setShowPickingModal(false)} />
+          <div className="relative flex max-h-[92vh] w-full flex-col gap-4 overflow-y-auto rounded-t-lg border-t border-border bg-card p-4 shadow-overlay">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-heading-sm text-foreground">{pickingNovo?.adicional ? "Novo picking deste produto" : "Cadastrar picking"}</h2>
+              <p className="text-body text-muted-foreground">
                 {pickingNovo?.adicional
-                  ? `${enderecoDesc || "Este endereço"} ainda não é picking deste produto${pickingsExistentes ? ` (já é picking em ${pickingsExistentes})` : ""}. Informe o tipo, o mínimo e o máximo deste endereço.`
-                  : "Este produto não possui endereço de picking cadastrado. Preencha os dados abaixo para continuar a armazenagem."}
+                  ? <><span className="font-mono text-foreground">{enderecoDesc || "Este endereço"}</span> ainda não é picking deste produto{pickingsExistentes ? <> (já é picking em <span className="font-mono text-foreground">{pickingsExistentes}</span>)</> : null}. Informe o tipo, o mínimo e o máximo.</>
+                  : "Este produto ainda não tem picking cadastrado. Informe o tipo, o mínimo e o máximo para continuar."}
               </p>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="picking-tipo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Tipo de Picking *</label>
-                <select
-                  id="picking-tipo"
-                  value={pickingTipo}
-                  onChange={(e) => setPickingTipo(e.target.value as TipoPicking)}
-                  className="w-full h-10 px-3 rounded-lg border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,10%)] text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
-                >
-                  {tiposPicking.map((t) => <option key={t} value={t}>{ROTULO_TIPO_PICKING[t]}</option>)}
-                </select>
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1.5 text-body font-medium text-foreground">Tipo</legend>
+              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(tiposPicking.length, 1)}, minmax(0, 1fr))` }}>
+                {tiposPicking.map((t) => (
+                  <Button
+                    key={t}
+                    type="button"
+                    variant="outline"
+                    aria-pressed={pickingTipo === t}
+                    onClick={() => setPickingTipo(t)}
+                    className={`h-12 text-body hover:text-foreground ${pickingTipo === t ? "border-2 border-primary bg-primary/10 font-semibold hover:bg-primary/10" : "bg-card font-normal hover:bg-card"}`}
+                  >
+                    {ROTULO_TIPO_PICKING[t]}
+                  </Button>
+                ))}
               </div>
-              <div>
-                <label htmlFor="picking-est-minimo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Mínimo *</label>
-                <input
-                  id="picking-est-minimo"
-                  type="number"
-                  inputMode="numeric"
-                  value={pickingEstMinimo}
-                  onChange={(e) => setPickingEstMinimo(e.target.value)}
-                  placeholder="0"
-                  className="w-full h-10 px-3 rounded-lg border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,10%)] text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
-                />
+            </fieldset>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="picking-est-minimo" className="text-body font-medium text-foreground">Mínimo</label>
+                <input id="picking-est-minimo" type="number" inputMode="numeric" value={pickingEstMinimo} placeholder="0"
+                  onChange={(e) => { setPickingEstMinimo(e.target.value); setPickingErro(""); }}
+                  aria-invalid={!!pickingErro} className={campo(false)} />
               </div>
-              <div>
-                <label htmlFor="picking-est-maximo" className="block text-xs text-[hsl(213,31%,55%)] mb-1">Estoque Máximo *</label>
-                <input
-                  id="picking-est-maximo"
-                  type="number"
-                  inputMode="numeric"
-                  value={pickingEstMaximo}
-                  onChange={(e) => setPickingEstMaximo(e.target.value)}
-                  placeholder="0"
-                  className="w-full h-10 px-3 rounded-lg border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,10%)]  text-sm text-white outline-none focus:border-[hsl(217,91%,50%)]"
-                />
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="picking-est-maximo" className="text-body font-medium text-foreground">Máximo</label>
+                <input id="picking-est-maximo" type="number" inputMode="numeric" value={pickingEstMaximo} placeholder="0"
+                  onChange={(e) => { setPickingEstMaximo(e.target.value); setPickingErro(""); }}
+                  aria-invalid={!!pickingErro} aria-describedby={pickingErro ? "picking-erro" : undefined}
+                  className={campo(!!pickingErro)} />
               </div>
             </div>
+            {pickingErro && <p id="picking-erro" role="alert" className="text-body text-danger">{pickingErro}</p>}
 
-            <div className="space-y-2">
-              <ActionButton
-                onClick={handleConfirmComPicking}
-                loading={saving}
-                variant="success"
-              >
-                CONFIRMAR E ARMAZENAR
-              </ActionButton>
-              <ActionButton
-                onClick={() => setShowPickingModal(false)}
-                variant="secondary"
-              >
-                CANCELAR
-              </ActionButton>
+            <div className="flex flex-col gap-2">
+              <ActionButton onClick={handleConfirmComPicking} loading={saving}>Salvar e armazenar</ActionButton>
+              <ActionButton variant="secondary" onClick={() => setShowPickingModal(false)} disabled={saving}>Voltar</ActionButton>
             </div>
           </div>
         </div>
