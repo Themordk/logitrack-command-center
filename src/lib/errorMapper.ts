@@ -624,6 +624,35 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Quantidade de volumes inválida.",
     instruction: "Informe um número inteiro maior que zero.",
   },
+  // Liberar armazenagem pelo coletor (rpc_coletor_recebimento_liberar_armazenagem): o banco refaz a regra no toque
+  LIBERAR_SEM_PERMISSAO: {
+    title: "Seu perfil não libera armazenagem pelo coletor.",
+    instruction: "O supervisor libera no Movimento de Entrada.",
+  },
+  LIBERAR_COM_DIVERGENCIA: {
+    title: "O movimento ficou diferente da NF.",
+    instruction: "O supervisor revisa no Movimento de Entrada.",
+  },
+  LIBERAR_VOLUMES_DIVERGENTES: {
+    title: "Os volumes não bateram com a NF.",
+    instruction: "O supervisor revisa no Movimento de Entrada.",
+  },
+  LIBERAR_JA_LIBERADO: {
+    title: "A armazenagem deste movimento já foi liberada.",
+    instruction: "Siga para a armazenagem ou confira outro movimento.",
+  },
+  LIBERAR_AUTOMATICA: {
+    title: "Este tipo de entrada armazena sozinho.",
+    instruction: "A armazenagem começa ao finalizar a conferência; não precisa liberar.",
+  },
+  LIBERAR_STATUS_INVALIDO: {
+    title: "O movimento não pode ser liberado agora.",
+    instruction: "Atualize a lista e confira o status do movimento.",
+  },
+  LIBERAR_FALHOU: {
+    title: "Não foi possível liberar a armazenagem.",
+    instruction: "O supervisor libera no Movimento de Entrada.",
+  },
   SESSAO_SEM_TENANT: {
     title: "Sessão sem empresa válida.",
     instruction: "Saia e entre novamente no sistema.",

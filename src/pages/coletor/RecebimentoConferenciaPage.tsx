@@ -125,16 +125,22 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
 
   /**
    * Vai para a tela final levando o que foi conferido e o que o banco respondeu.
-   * Com divergência, relê o resumo depois de finalizar para saber quantos produtos ficaram diferentes da NF
-   * (inclusive os que ninguém leu): só o número, a conferência é cega.
+   * Relê o resumo depois de finalizar: com divergência, para saber quantos produtos ficaram diferentes da NF
+   * (inclusive os que ninguém leu; só o número, a conferência é cega); sem divergência, para saber se o
+   * operador pode liberar a armazenagem pelo coletor (decidido só no banco).
    */
   const irParaFim = async (p: { divergente: boolean; armazenagemAutomatica: boolean; offline: boolean }) => {
     let divergentes = 0;
-    if (p.divergente) {
+    let podeLiberarArmazenagem = false;
+    let podeArmazenar = false;
+    if (!p.offline) {
       try {
-        divergentes = (await buscarResumoConferencia(movimentoId)).totais.divergentes;
+        const depois = await buscarResumoConferencia(movimentoId);
+        if (p.divergente) divergentes = depois.totais.divergentes;
+        podeLiberarArmazenagem = !p.divergente && depois.liberarArmazenagem.pode;
+        podeArmazenar = depois.podeArmazenar;
       } catch {
-        // sem o resumo novo, a tela final mostra o aviso sem o número
+        // sem o resumo novo, a tela final mostra o aviso sem o número e sem o botão de liberar
       }
     }
     // A HU em uso foi fechada pelo banco na finalização: a próxima conferência deste movimento começa sem HU
@@ -152,6 +158,8 @@ export function RecebimentoConferenciaPage({ onNavigate }: Props) {
       husDescartadas: p.offline ? 0 : husAbertas.vazias,
       armazenagemAutomatica: p.armazenagemAutomatica,
       offline: p.offline,
+      podeLiberarArmazenagem,
+      podeArmazenar,
     });
     onNavigate("/coletor/recebimento/concluido");
   };

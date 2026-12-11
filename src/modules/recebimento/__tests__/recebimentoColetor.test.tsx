@@ -4,12 +4,18 @@ import { createRoot, type Root } from "react-dom/client";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 import {
-  gravarContextoMovimento, lerContextoMovimento, linhaParceiroNF, textoEncerrarHUs, textoTotais, totaisResumo,
+  gravarContextoMovimento, lerContextoMovimento, linhaParceiroNF, textoEncerrarHUs, textoTarefasLiberadas, textoTotais, totaisResumo,
 } from "@/modules/recebimento/recebimentoColetor";
 import { MovimentoEntradaCard, seloPrioridade } from "@/components/coletor/MovimentoEntradaCard";
 
 describe("contexto e totais do recebimento no coletor", () => {
   beforeEach(() => sessionStorage.clear());
+
+  it("descreve as tarefas criadas ao liberar pelo coletor", () => {
+    expect(textoTarefasLiberadas(3)).toBe("3 tarefas de armazenagem criadas.");
+    expect(textoTarefasLiberadas(1)).toBe("1 tarefa de armazenagem criada.");
+    expect(textoTarefasLiberadas(0)).toBe("A armazenagem foi liberada.");
+  });
 
   it("descreve o encerramento das HUs antes e depois de finalizar", () => {
     expect(textoEncerrarHUs(0, 0)).toBe("");

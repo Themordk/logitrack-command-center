@@ -141,11 +141,26 @@ export interface ResumoConferencia {
   totais: { produtos: number; unidades: number; hus: number; divergentes: number };
   /** HUs Abertas do recebimento que a finalização vai encerrar: com itens = fechadas, vazias = descartadas. */
   husAbertas: { comItens: number; vazias: number };
+  /** Se o operador pode liberar a armazenagem pelo coletor (decidido só no banco) e, se não, por quê. */
+  liberarArmazenagem: LiberacaoArmazenagem;
+  /** O operador tem a armazenagem do coletor (para oferecer "Armazenar agora"). */
+  podeArmazenar: boolean;
+}
+
+export interface LiberacaoArmazenagem {
+  pode: boolean;
+  /** OK ou LIBERAR_* (SEM_PERMISSAO, COM_DIVERGENCIA, VOLUMES_DIVERGENTES, JA_LIBERADO, AUTOMATICA, STATUS_INVALIDO). */
+  codigo: string;
+  mensagem: string | null;
 }
 
 /** Itens conferidos, grupos por HU (Sem HU por último) e totais. Nunca traz esperado nem quais itens divergiram. */
 export async function buscarResumoConferencia(movimentoId: string): Promise<ResumoConferencia> {
-  const r = await chamar<Omit<ResumoConferencia, "husAbertas"> & { hus_abertas?: { com_itens?: number; vazias?: number } }>(
+  const r = await chamar<Omit<ResumoConferencia, "husAbertas" | "liberarArmazenagem" | "podeArmazenar"> & {
+    hus_abertas?: { com_itens?: number; vazias?: number };
+    liberar_armazenagem?: { pode?: boolean; codigo?: string; mensagem?: string | null };
+    pode_armazenar?: boolean;
+  }>(
     "rpc_coletor_recebimento_resumo",
     { p_movimento_entrada_id: movimentoId },
     "Não foi possível carregar o resumo. Atualize a tela.",
@@ -162,5 +177,39 @@ export async function buscarResumoConferencia(movimentoId: string): Promise<Resu
       divergentes: Number(d.totais?.divergentes ?? 0),
     },
     husAbertas: { comItens: Number(d.hus_abertas?.com_itens ?? 0), vazias: Number(d.hus_abertas?.vazias ?? 0) },
+    // Sem o campo (banco antigo), o botão não aparece
+    liberarArmazenagem: {
+      pode: d.liberar_armazenagem?.pode === true,
+      codigo: d.liberar_armazenagem?.codigo ?? "LIBERAR_STATUS_INVALIDO",
+      mensagem: d.liberar_armazenagem?.mensagem ?? null,
+    },
+    podeArmazenar: d.pode_armazenar === true,
+  };
+}
+
+/* ───────────── Liberar armazenagem ───────────── */
+
+export interface ResultadoLiberacao {
+  mensagem: string;
+  statusMovimento: string;
+  tarefasCriadas: number;
+  podeArmazenar: boolean;
+}
+
+/**
+ * Libera a armazenagem do movimento conferido sem diferença. O banco refaz a regra no toque e chama a mesma
+ * liberação da web; repetir o mesmo idOperacao devolve a mesma resposta (toque duplo ou sinal ruim).
+ */
+export async function liberarArmazenagem(movimentoId: string, idOperacao: string): Promise<ResultadoLiberacao> {
+  const r = await chamar<{ status_movimento?: string; tarefas_criadas?: number; pode_armazenar?: boolean }>(
+    "rpc_coletor_recebimento_liberar_armazenagem",
+    { p_movimento_entrada_id: movimentoId, p_id_operacao: idOperacao },
+    "Não foi possível liberar a armazenagem. Tente de novo.",
+  );
+  return {
+    mensagem: r.mensagem ?? "Armazenagem liberada.",
+    statusMovimento: r.dados?.status_movimento ?? "",
+    tarefasCriadas: Number(r.dados?.tarefas_criadas ?? 0),
+    podeArmazenar: r.dados?.pode_armazenar === true,
   };
 }
