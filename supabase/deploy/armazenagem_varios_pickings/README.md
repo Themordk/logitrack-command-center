@@ -13,9 +13,9 @@ nós vamos aplicar em produção"). Decisões do dono:
 
 | Bloco | Camada | Arquivo | Situação |
 |---|---|---|---|
-| A | Banco | `supabase/migrations/20261210170000_picking_produto_picking_adicional.sql` | QA 10/12/2026 · produção ⏳ |
-| B | Banco | `supabase/migrations/20261210170100_armazenagem_varios_pickings.sql` | QA 10/12/2026 · produção ⏳ |
-| C | Frontend | `armazenagemService.ts`, `types/armazenagem.ts`, `ArmazenagemIniciarPage.tsx`, `ArmazenagemExecucaoPage.tsx` (+ testes) | Branch `feat/armazenagem-varios-pickings` |
+| A | Banco | `supabase/migrations/20261210170000_picking_produto_picking_adicional.sql` | QA 10/12/2026 · produção 11/12/2026 |
+| B | Banco | `supabase/migrations/20261210170100_armazenagem_varios_pickings.sql` | QA 10/12/2026 · produção 11/12/2026 |
+| C | Frontend | `armazenagemService.ts`, `types/armazenagem.ts`, `ArmazenagemIniciarPage.tsx`, `ArmazenagemExecucaoPage.tsx` (+ testes) | `main` em 11/12/2026 (PR #85) |
 | — | Reversão | `supabase/rollback/20261210_armazenagem_varios_pickings_reverter.sql` | Testada no QA (transação desfeita) |
 | — | QA | `qa_teste_armz_varios_pickings.sql` → `qa.fn_teste_armz_varios_pickings()` | **25/25 ok** no QA · nunca rodar em produção |
 
@@ -125,8 +125,23 @@ B (ajuste no mesmo dia); o arquivo da migration já contém o ajuste e o hash do
 
 Pendente: olhar as duas telas no coletor (360 px) no preview da Vercel apontado para o QA.
 
-## Registro (preencher na publicação)
-- Fase 0: …
-- Fase 1: …
-- Verificação: …
-- Fase 2: …
+## Registro da publicação — 11/12/2026 (aprovada pelo dono: "aprovado. pode subir em produção")
+- **Fase 0 (07:35)**: foto ok — as 3 funções com os hashes esperados; última migration 20261205141627;
+  restrição de tipo presente, sem coluna nova, sem `_bkp`/função interna; 8.510 pickings (todos ativos;
+  eram 8.487 na montagem, crescimento normal da operação).
+- **Fase 1**: `picking_produto_picking_adicional` → registrada como 20261211103553 (07:35);
+  `armazenagem_varios_pickings` → 20261211103820 (07:38). Ambas sem erro. O main não tinha mudado desde a
+  abertura do PR (sem conflito).
+- **Verificação (07:38)**: `98_verificacao_pos_deploy.sql` com todos os valores esperados (coluna 1, índice
+  parcial 1, restrição antiga 0, 8.510 pickings, 0 adicionais, 3 `_bkp` sem API, função interna sem API,
+  RPCs só `authenticated`) e os 4 corpos com os hashes do arquivo/QA.
+  Leitura como operador real do tenant do produto 2880069 (role `authenticated`, transação desfeita):
+  `rpc_coletor_armazenagem_destino` devolveu `OUTRO_PICKING` com 8 UN e `permite_outro_picking = true`
+  para a tarefa de cancelamento do print (picking R5000-P01-N01-A01 com 233 UN, armazém sem pulmão).
+  Advisors de segurança: nenhum alerta novo; `finalizar_armazenagem` continua sem `search_path` fixo e as RPCs
+  SECURITY DEFINER continuam executáveis por `authenticated`, como já eram antes.
+- **Fase 2**: PR #85 com merge na `main` (commit 0575dc6); deployment de produção na Vercel
+  `dpl_BLgVmfyHk6gC47b8yyKk8W1Lc3y2`.
+- **Limpeza agendada**: apagar `finalizar_armazenagem_bkp_20261210`, `finalizar_armazenagem_cancelamento_bkp_20261210`
+  e `rpc_coletor_armazenagem_destino_bkp_20261210` depois de 14 dias sem incidente (a partir de 25/12/2026),
+  com aprovação do dono. A reversão depende delas até lá.
