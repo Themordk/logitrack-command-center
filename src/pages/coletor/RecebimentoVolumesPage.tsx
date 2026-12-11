@@ -24,7 +24,7 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
   const movimentoId = sessionStorage.getItem("coletor_movimento_id");
   const [volumeInput, setVolumeInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [divergencia, setDivergencia] = useState<{ esperados: number; contados: number } | null>(null);
+  const [divergencia, setDivergencia] = useState<{ contados: number } | null>(null);
   // Mesma operação em toda tentativa desta tela: se a resposta se perder, repetir não grava de novo
   const idOperacao = useRef(crypto.randomUUID());
 
@@ -49,7 +49,7 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
       // O banco grava, compara com a NF e, se não bater, deixa o movimento para o supervisor
       const r = await confirmarVolumes(movimentoId, qtd, idOperacao.current);
       if (r.situacao === "divergentes") {
-        setDivergencia({ esperados: r.esperados, contados: r.contados });
+        setDivergencia({ contados: r.contados });
         return;
       }
       toast.success(r.mensagem || "Volumes conferidos. Siga para os itens.");
@@ -79,16 +79,13 @@ export function RecebimentoVolumesPage({ onNavigate }: Props) {
               <AlertTriangle className="h-6 w-6 shrink-0 text-danger" aria-hidden />
               <h2 className="text-heading-sm text-foreground">Os volumes não batem com a NF</h2>
             </div>
-            <dl className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-border bg-card p-3">
-                <dt className="text-body text-muted-foreground">Esperados</dt>
-                <dd className="font-mono text-metric text-foreground tabular-nums">{divergencia.esperados.toLocaleString("pt-BR")}</dd>
-              </div>
-              <div className="rounded-lg border border-border bg-card p-3">
-                <dt className="text-body text-muted-foreground">Contados</dt>
-                <dd className="font-mono text-metric text-danger tabular-nums">{divergencia.contados.toLocaleString("pt-BR")}</dd>
-              </div>
-            </dl>
+            {/* Contagem cega: mostra só o que o operador informou, nunca o esperado da NF */}
+            <div className="rounded-lg border border-border bg-card p-3">
+              <span className="block text-body text-muted-foreground">Você informou</span>
+              <span className="font-mono text-metric text-foreground tabular-nums">
+                {divergencia.contados.toLocaleString("pt-BR")} {divergencia.contados === 1 ? "volume" : "volumes"}
+              </span>
+            </div>
             <p className="text-body text-foreground">
               O movimento ficou como <StatusPill tone="danger">Erro no transporte</StatusPill>. Um supervisor precisa
               liberar para a conferência continuar.

@@ -99,11 +99,11 @@ BEGIN
     v_casos := v_casos || jsonb_build_object('caso', '4 · volumes iguais, repetição e já confirmados', 'ok', v_ok);
     IF NOT v_ok THEN v_falhas := v_falhas + 1; END IF;
 
-    -- 5 · volumes diferentes: ERRO_TRANSPORTADOR com esperados × contados; iniciar e confirmar ficam bloqueados
+    -- 5 · volumes diferentes: ERRO_TRANSPORTADOR só com os contados (contagem cega: sem esperados); iniciar e confirmar ficam bloqueados
     UPDATE public.movimento_entrada SET total_volume_conferido = NULL, total_volume_operacao_id = NULL WHERE id = v_mov;
     v_op := gen_random_uuid();
     r := qa._rc(v_conf_auth, format('SELECT public.rpc_coletor_recebimento_confirmar_volumes(%L::uuid, 2, %L::uuid)', v_mov, v_op));
-    v_ok := r->>'codigo' = 'VOLUMES_DIVERGENTES' AND (r->'dados'->>'esperados')::numeric = 3 AND (r->'dados'->>'contados')::numeric = 2
+    v_ok := r->>'codigo' = 'VOLUMES_DIVERGENTES' AND NOT (r->'dados' ? 'esperados') AND (r->'dados'->>'contados')::numeric = 2
             AND (SELECT status::text FROM public.movimento_entrada WHERE id = v_mov) = 'ERRO_TRANSPORTADOR';
     r  := qa._rc(v_conf_auth, format('SELECT public.rpc_coletor_recebimento_confirmar_volumes(%L::uuid, 2, %L::uuid)', v_mov, v_op));
     v_ok := v_ok AND r->>'codigo' = 'VOLUMES_DIVERGENTES';
