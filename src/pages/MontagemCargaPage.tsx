@@ -4,6 +4,7 @@
  * abas em pílula, barra de filtros, grid com seleção/ordenação/paginação e modal para concluir a ação.
  * Regras (elegibilidade, veículo/transportadora/box) ficam nas RPCs carga_*; aqui só filtro, ordem e seleção.
  */
+import { StatusPill } from "@/components/ds";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,7 +18,7 @@ import { usePermissions } from "@/contexts/PermissionsContext";
 import { parseError } from "@/lib/errorMapper";
 import { cargaService, type CargaResumo, type CargaStatus, type OndaSugerida, type PrioridadeCarga } from "@/lib/cargaService";
 import {
-  CARGA_STATUS_LABEL, FILTROS_CARGAS_VAZIOS, FILTROS_ONDAS_VAZIOS, MODALIDADE_LABEL, filtrarCargas, type FiltrosCargas, PRIORIDADES_CARGA, PRIORIDADE_TOM, TRANSPORTE_VAZIO, descreverTransporte, filtrarOndas,
+  CARGA_STATUS_LABEL, FILTROS_CARGAS_VAZIOS, FILTROS_ONDAS_VAZIOS, MODALIDADE_LABEL, filtrarCargas, type FiltrosCargas, PRIORIDADES_CARGA, PRIORIDADE_LABEL, PRIORIDADE_TONE, TRANSPORTE_VAZIO, descreverTransporte, filtrarOndas,
   formatarNumero, ordenarOndas, descreverCriteriosSugestao, type ColunaOnda, type DirecaoOrdem, type FiltrosOndas, type TransporteValor,
 } from "@/lib/cargaExibicao";
 import { useCargaCadastros } from "@/hooks/useCargaCadastros";
@@ -513,7 +514,7 @@ export function MontagemCargaPage(_props: { onNavigate?: (path: string) => void 
                           <td className={`${td} font-mono text-xs text-foreground`}>{c.numero_carga}</td>
                           <td className={td}><CargaStatusBadge status={c.status} /></td>
                           <td className={td}>
-                            <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-medium border ${PRIORIDADE_TOM[c.prioridade ?? "NORMAL"]}`}>{c.prioridade ?? "NORMAL"}</span>
+                            <StatusPill tone={PRIORIDADE_TONE[c.prioridade ?? "NORMAL"] ?? "neutral"} dot={false}>{PRIORIDADE_LABEL[c.prioridade ?? "NORMAL"] ?? c.prioridade}</StatusPill>
                           </td>
                           <td className={`${td} text-xs`}>
                             <span className="block text-foreground">{descreverTransporte(c)}</span>

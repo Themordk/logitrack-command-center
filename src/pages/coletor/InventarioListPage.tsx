@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { StatusPill } from "@/components/ds";
+import { seloInventario } from "@/lib/selosEtapa";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { ActionButton } from "@/components/coletor/ActionButton";
@@ -189,25 +191,7 @@ export function InventarioListPage({ onNavigate }: Props) {
 
 
 
-  const STATUS_LABEL: Record<string, string> = {
-    CRIADO: "Criado",
-    GERANDO_TAREFAS: "Gerando...",
-    EM_CONTAGEM: "Em Contagem",
-    AGUARDANDO_RECONTAGEM: "Recontagem",
-    EM_ANALISE: "Em Análise",
-    FINALIZADO: "Finalizado",
-  };
 
-  const getStatusColor = (s: string) => {
-    const upper = (s || "").toUpperCase();
-    if (upper === "CRIADO") return "text-gray-400 bg-gray-500/15 border-gray-500/30";
-    if (upper === "GERANDO_TAREFAS") return "text-yellow-400 bg-yellow-500/15 border-yellow-500/30";
-    if (upper === "EM_CONTAGEM") return "text-orange-400 bg-orange-500/15 border-orange-500/30";
-    if (upper === "AGUARDANDO_RECONTAGEM") return "text-amber-400 bg-amber-500/15 border-amber-500/30";
-    if (upper === "EM_ANALISE") return "text-blue-400 bg-blue-500/15 border-blue-500/30";
-    if (upper === "FINALIZADO") return "text-green-400 bg-green-500/15 border-green-500/30";
-    return "text-cyan-400 bg-cyan-500/15 border-cyan-500/30";
-  };
 
   return (
     <ColetorLayout title="Inventário" onNavigate={onNavigate} showBack backPath="/coletor/home">
@@ -251,11 +235,9 @@ export function InventarioListPage({ onNavigate }: Props) {
                     : "bg-[hsl(222,40%,12%)] border-[hsl(222,35%,22%)]"
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-base font-bold text-white font-mono">Inventário #{inv.numero_inventario}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full border ${getStatusColor(inv.status)}`}>
-                    {STATUS_LABEL[inv.status] || inv.status}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="whitespace-nowrap text-base font-bold text-white font-mono">Inventário #{inv.numero_inventario}</span>
+                  <StatusPill className="ml-auto" tone={seloInventario(inv.status).tom} tamanho="coletor">{seloInventario(inv.status).rotulo}</StatusPill>
                 </div>
                 {at?.operador_nome ? (
                   <div className={`flex items-center gap-1.5 text-xs min-w-0 ${comVoce ? "text-emerald-400" : "text-[hsl(213,31%,55%)]"}`}>

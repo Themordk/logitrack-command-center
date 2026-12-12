@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { StatusPill } from "@/components/ds";
+import { seloTarefa } from "@/lib/selosEtapa";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { Loader2, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,13 +33,6 @@ export function ConferenciaItensPage({ onNavigate }: Props) {
     }
   }, []);
 
-  const getStatusColor = (status: string) => {
-    const s = (status || "").toUpperCase();
-    if (s === "CONCLUIDA" || s === "FINALIZADA") return "text-green-400 bg-green-500/10 border-green-500/30";
-    if (s === "ATRIBUIDA" || s === "EM_EXECUCAO") return "text-yellow-400 bg-yellow-500/10 border-yellow-500/30";
-    if (s === "PENDENTE" || s === "CRIADA") return "text-red-400 bg-red-500/10 border-red-500/30";
-    return "text-blue-400 bg-blue-500/10 border-blue-500/30";
-  };
 
   const getConferidoColor = (conf: number, req: number) => {
     if (conf <= 0) return "text-[hsl(213,31%,55%)]";
@@ -113,9 +108,7 @@ export function ConferenciaItensPage({ onNavigate }: Props) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-white font-mono">{t.sku || "—"}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full border ${getStatusColor(t.status)}`}>
-                      {t.status || "PENDENTE"}
-                    </span>
+                    <StatusPill tone={seloTarefa(t.status).tom} tamanho="coletor">{seloTarefa(t.status).rotulo}</StatusPill>
                   </div>
                   <p className="text-xs text-[hsl(213,31%,65%)] truncate mt-0.5">{t.produto || t.descricao || "—"}</p>
                 </div>

@@ -2,6 +2,7 @@
  * Fluxo de Expedição · F6 — regras de EXIBIÇÃO da carga (rótulos, tons, agrupamento, ordem local).
  * Nenhuma regra de negócio: a validação de tudo continua nas RPCs.
  */
+import type { Tone } from "@/components/ds/tones";
 import type { CargaDocumento, CargaStatus, ModalidadeTransporte, PrioridadeCarga, OndaSugerida, TransportadoraOpcao, UnidadeEmbarque } from "@/lib/cargaService";
 
 export const CARGA_STATUS_LABEL: Record<CargaStatus, string> = {
@@ -12,13 +13,16 @@ export const CARGA_STATUS_LABEL: Record<CargaStatus, string> = {
   CANCELADA: "Cancelada",
 };
 
-/** Classes no padrão do StatusBadge (sempre acompanhadas de texto, nunca só cor). */
-export const CARGA_STATUS_TOM: Record<CargaStatus, string> = {
-  EM_MONTAGEM: "bg-gray-500/15 text-gray-300 border-gray-500/30",
-  LIBERADA: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  EM_CARREGAMENTO: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-  FECHADA: "bg-green-500/15 text-green-400 border-green-500/30",
-  CANCELADA: "bg-red-500/15 text-red-400 border-red-500/30",
+/**
+ * Tom da situação da carga, pela regra de cores por etapa (04/12/2026): em montagem e liberada
+ * esperam alguém agir (warning), em carregamento = info, carregada = success, cancelada = neutral.
+ */
+export const CARGA_STATUS_TONE: Record<CargaStatus, Tone> = {
+  EM_MONTAGEM: "warning",
+  LIBERADA: "warning",
+  EM_CARREGAMENTO: "info",
+  FECHADA: "success",
+  CANCELADA: "neutral",
 };
 
 export const UNIDADE_EMBARQUE_LABEL: Record<UnidadeEmbarque, string> = {
@@ -187,11 +191,18 @@ export function ordenarOndas(ondas: OndaSugerida[], coluna: ColunaOnda, direcao:
 
 // ---------- prioridade da carga (mesmos rótulos/cores da onda) ----------
 export const PRIORIDADES_CARGA: PrioridadeCarga[] = ["URGENTE", "ALTA", "NORMAL", "BAIXA"];
-export const PRIORIDADE_TOM: Record<PrioridadeCarga, string> = {
-  URGENTE: "bg-red-500/15 text-red-400 border-red-500/30",
-  ALTA: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  NORMAL: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  BAIXA: "bg-muted text-muted-foreground border-border",
+/** Prioridade da carga (mesma escala das ondas: urgente = danger, alta = warning). */
+export const PRIORIDADE_TONE: Record<PrioridadeCarga, Tone> = {
+  URGENTE: "danger",
+  ALTA: "warning",
+  NORMAL: "neutral",
+  BAIXA: "neutral",
+};
+export const PRIORIDADE_LABEL: Record<PrioridadeCarga, string> = {
+  URGENTE: "Urgente",
+  ALTA: "Alta",
+  NORMAL: "Normal",
+  BAIXA: "Baixa",
 };
 
 /* ── Coletor · lista de cargas do embarque (F6.8) ── */
