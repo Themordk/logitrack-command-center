@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
 
-import { buscarResumoConferencia, confirmarVolumes, ErroRecebimento, iniciarConferencia } from "@/modules/recebimento/recebimentoService";
+import { buscarResumoConferencia, confirmarVolumes, ErroRecebimento, iniciarConferencia, liberarArmazenagem } from "@/modules/recebimento/recebimentoService";
 import { parseError } from "@/lib/errorMapper";
 
 const resp = (data: unknown) => Promise.resolve({ data, error: null });
@@ -62,5 +62,36 @@ describe("recebimentoService", () => {
     expect(r.grupos.map((g) => g.codigo_hu)).toEqual(["HU-1", null]);
     expect(r.grupos[1].produtos[0].quantidade).toBe(2);
     expect(r.totais).toEqual({ produtos: 2, unidades: 7, hus: 1, divergentes: 1 });
+    // banco sem o campo: o botão de liberar não aparece
+    expect(r.liberarArmazenagem.pode).toBe(false);
+    expect(r.podeArmazenar).toBe(false);
+  });
+
+  it("buscarResumoConferencia lê se pode liberar a armazenagem pelo coletor", async () => {
+    mocks.rpc.mockReturnValue(resp({
+      sucesso: true, codigo: "OK",
+      dados: { numero: 333, itens: [], grupos: [], totais: { produtos: 3, unidades: 101, hus: 0, divergentes: 0 },
+               liberar_armazenagem: { pode: true, codigo: "OK", mensagem: null }, pode_armazenar: true },
+    }));
+    const r = await buscarResumoConferencia("m333");
+    expect(r.liberarArmazenagem).toEqual({ pode: true, codigo: "OK", mensagem: null });
+    expect(r.podeArmazenar).toBe(true);
+  });
+
+  it("liberarArmazenagem manda a operação e lê tarefas e status", async () => {
+    mocks.rpc.mockReturnValue(resp({
+      sucesso: true, codigo: "ARMAZENAGEM_LIBERADA", mensagem: "Armazenagem do movimento 333 liberada.",
+      dados: { status_movimento: "LIB_ARMAZENAGEM", tarefas_criadas: "3", pode_armazenar: false },
+    }));
+    const r = await liberarArmazenagem("m333", "op9");
+    expect(mocks.rpc).toHaveBeenCalledWith("rpc_coletor_recebimento_liberar_armazenagem",
+      { p_movimento_entrada_id: "m333", p_id_operacao: "op9" });
+    expect(r).toEqual({ mensagem: "Armazenagem do movimento 333 liberada.", statusMovimento: "LIB_ARMAZENAGEM", tarefasCriadas: 3, podeArmazenar: false });
+  });
+
+  it("recusa da liberação vira erro que o errorMapper explica", async () => {
+    mocks.rpc.mockReturnValue(resp({ sucesso: false, codigo: "LIBERAR_SEM_PERMISSAO", mensagem: "Seu perfil não libera." }));
+    const erro = await liberarArmazenagem("m333", "op1").catch((e: unknown) => e);
+    expect(parseError(erro)).toMatchObject({ errorCode: "LIBERAR_SEM_PERMISSAO", title: "Seu perfil não libera armazenagem pelo coletor." });
   });
 });

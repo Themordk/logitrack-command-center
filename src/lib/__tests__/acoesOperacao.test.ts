@@ -55,6 +55,9 @@ describe("permissões por ação da Operação", () => {
     expect(ehAcaoSensivel({ codigo: ACAO.movCancelar }, "EXECUTE")).toBe(true);
     expect(ehAcaoSensivel({ codigo: ACAO.movCancelarExcluirDocumento }, "EXECUTE")).toBe(true);
     expect(ehAcaoSensivel({ codigo: ACAO.ondaLiberar }, "EXECUTE")).toBe(false);
+    // liberar armazenagem: sensível só no coletor (o operador libera sem o supervisor); a da web segue como era
+    expect(ehAcaoSensivel({ codigo: "coletor.recebimento.liberar-armazenagem" }, "EXECUTE")).toBe(true);
+    expect(ehAcaoSensivel({ codigo: ACAO.movLiberarArmazenagem }, "EXECUTE")).toBe(false);
   });
 
   it("recusa do banco vira mensagem de permissão, também quando a RPC devolve ERRO_INTERNO", () => {

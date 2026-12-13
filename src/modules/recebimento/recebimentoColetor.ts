@@ -54,6 +54,19 @@ export interface ResultadoFinalizacao {
   husDescartadas?: number;
   armazenagemAutomatica: boolean;
   offline: boolean;
+  /** O banco deixou liberar a armazenagem pelo coletor (sem diferença com a NF e com a permissão). */
+  podeLiberarArmazenagem?: boolean;
+  /** O operador também armazena pelo coletor (oferece "Armazenar agora" depois de liberar). */
+  podeArmazenar?: boolean;
+  /** A armazenagem foi liberada nesta tela, e quantas tarefas o banco criou. */
+  armazenagemLiberada?: boolean;
+  tarefasLiberadas?: number;
+}
+
+/** "3 tarefas de armazenagem criadas." depois de liberar pelo coletor. */
+export function textoTarefasLiberadas(qtd: number): string {
+  if (qtd <= 0) return "A armazenagem foi liberada.";
+  return qtd === 1 ? "1 tarefa de armazenagem criada." : `${qtd} tarefas de armazenagem criadas.`;
 }
 
 const CHAVE_FIM = "coletor_recebimento_resultado";
