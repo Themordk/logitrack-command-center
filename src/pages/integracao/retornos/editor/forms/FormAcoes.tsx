@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { AUTOMATICO, OPCOES_RESULTADO_INTEGRACAO, valorResultadoIntegracao } from "@/lib/integracaoStatus";
+import { AUTOMATICO, OPCOES_RESULTADO_INTEGRACAO, OPCOES_TRAVA_AJUSTES, opcaoTravaAjustes, valorResultadoIntegracao, valorTravaAjustes } from "@/lib/integracaoStatus";
 import { obterCaminho, renderTemplate } from "../avaliacao";
 import type { Destino, MetodoHttp } from "../../retornos.types";
 import { BlocoCodigo, Campo, Secao } from "../campos/Campo";
@@ -131,9 +131,10 @@ export function ParametrosHttp(p: FormNoProps) {
   );
 }
 
+// Tons do design system (warning = atenção, danger = impede), legíveis nos dois temas.
 function Aviso({ cor, children }: { cor: "amber" | "rose"; children: React.ReactNode }) {
-  const c = cor === "amber" ? "border-amber-500/30 bg-amber-500/10 text-amber-400" : "border-rose-500/30 bg-rose-500/10 text-rose-400";
-  return <p className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs", c)}><AlertTriangle size={13} className="shrink-0" aria-hidden /> {children}</p>;
+  const c = cor === "amber" ? "border-warning/25 bg-warning/10 text-warning" : "border-danger/25 bg-danger/10 text-danger";
+  return <p className={cn("flex items-start gap-2 rounded-md border px-3 py-2 text-caption", c)}><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden /> {children}</p>;
 }
 
 /** Requisição como o servidor monta (previaRequisicao), com o corpo do payload do caminho. */
@@ -272,6 +273,35 @@ export function ResultadoProvedor(p: FormNoProps) {
 }
 
 // ---------- Atualizar documento ----------
+const TIPOS_ENVIO = new Set(["acao.http", "acao.provedor", "acao.webhook"]);
+
+/** Trava de limpeza e corte no WMS. Padrão "Não travar"; o banco aplica quando a execução termina; aqui só se escolhe. */
+function CampoTravaAjustes({ p }: { p: FormNoProps }) {
+  const valor = valorTravaAjustes(p.config.travar_ajustes);
+  const opcao = opcaoTravaAjustes(valor);
+  const entidade = entidadeDoGatilho(p.nos, p.catalogo);
+  const temEnvio = p.nos.some((n) => TIPOS_ENVIO.has(n.data.tipo));
+  return (
+    <Campo rotulo="Travar limpeza e corte no WMS" htmlFor="at-trava">
+      <Select value={valor} disabled={p.somenteLeitura}
+        onValueChange={(v) => p.alterar({ ...p.config, travar_ajustes: v })}>
+        <SelectTrigger id="at-trava" className="h-10 rounded-lg bg-secondary/40"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {OPCOES_TRAVA_AJUSTES.map((o) => <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <p className="text-caption text-muted-foreground">{opcao.ajuda}</p>
+      {entidade && entidade !== "documento_saida" && (
+        <p className="text-caption text-muted-foreground">Vale só para pedidos de saída; neste fluxo não tem efeito.</p>
+      )}
+      {/* Padrão "Não travar" (dono, 14/12/2026): dica neutra, não aviso, porque é a escolha normal. */}
+      {valor === "nao" && temEnvio && entidade === "documento_saida" && (
+        <p className="text-caption text-muted-foreground">Este fluxo envia dados ao ERP. Se o envio levar quantidades de itens, escolha Automático para travar limpeza e corte na onda.</p>
+      )}
+    </Campo>
+  );
+}
+
 export function ParametrosAtualizar(p: FormNoProps) {
   const resultado = valorResultadoIntegracao(p.config.resultado_integracao);
   const opcao = OPCOES_RESULTADO_INTEGRACAO.find((o) => o.valor === resultado)!;
@@ -302,6 +332,7 @@ export function ParametrosAtualizar(p: FormNoProps) {
           onChange={(v) => p.alterar({ ...p.config, status_integracao: v })} />
         <p className="text-xs text-muted-foreground">Texto livre gravado no documento (campo status_integracao, devolvido pela API). Não define o status de integração.</p>
       </Campo>
+      <CampoTravaAjustes p={p} />
       <div className="flex items-start gap-3">
         <Switch id="at-exp" checked={!!p.config.marcar_exportado} disabled={p.somenteLeitura}
           onCheckedChange={(v) => p.alterar({ ...p.config, marcar_exportado: v })} />
@@ -328,6 +359,7 @@ export function ResultadoAtualizar(p: FormNoProps) {
         {mensagem ? `\nerro = ${mensagem}` : ""}
         {`\nmarcador = ${renderTemplate((p.config.status_integracao as string) ?? "", p.contexto) || "(sem alteração)"}`}
         {p.config.marcar_exportado ? "\nonda/recebimento = exportado (se todos os documentos estiverem integrados)" : ""}
+        {entidadeDoGatilho(p.nos, p.catalogo) !== "documento_entrada" ? `\najustes na onda = ${opcaoTravaAjustes(p.config.travar_ajustes).efeito}` : ""}
       </BlocoCodigo>
       <p className="text-xs text-muted-foreground">Se a execução terminar com erro, o documento fica com Erro de qualquer forma. Em Testar/Simular nada é gravado.</p>
     </div>
