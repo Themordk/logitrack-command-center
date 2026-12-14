@@ -770,6 +770,13 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Corte registrado com sucesso.",
     instruction: "",
   },
+
+  // === Relatório Histórico de movimentações (rpc_relatorio_historico_movimentos) — no fim: EMPRESA_INVALIDA é sufixo de outros códigos ===
+  HISTORICO_BUSCA_OBRIGATORIA: { title: "Informe o SKU, a HU ou o lote.", instruction: "Escolha o tipo em \"Buscar por\" e preencha o valor." },
+  HISTORICO_HU_NAO_ENCONTRADA: { title: "HU não encontrada.", instruction: "Confira o código da etiqueta e gere de novo." },
+  HISTORICO_PERIODO_INVALIDO: { title: "Período inválido.", instruction: "Informe a data inicial e a final, com a final igual ou depois da inicial." },
+  HISTORICO_MUITAS_LINHAS: { title: "A busca trouxe movimentos demais.", instruction: "Reduza o período ou use mais filtros." },
+  EMPRESA_INVALIDA: { title: "Empresa não encontrada.", instruction: "Selecione uma empresa válida no topo da tela." },
 };
 
 export interface RpcResult {

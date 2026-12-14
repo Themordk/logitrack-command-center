@@ -8,6 +8,12 @@ import {
   getTipoMovimentoLabel,
   getTipoMovimentoColor,
   getTipoDocumentoLabel,
+  textoHU,
+  pareceEtiquetaHU,
+  rotuloBuscaTipo,
+  BUSCA_TIPOS,
+  BUSCA_TIPO_PADRAO,
+  type BuscaTipo,
   type MovimentacoesFilter,
 } from "./movimentacoes.service";
 import { Input } from "@/components/ui/input";
@@ -17,7 +23,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Filter, Search, X, ExternalLink, ArrowDown, ArrowUp, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StatusPill } from "@/components/ds";
+import { KpiCard, StatusPill } from "@/components/ds";
+import { parseError } from "@/lib/errorMapper";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { parseLocalizacao } from "../utils/parseInteiroOpcional";
@@ -52,7 +59,11 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     return d.toISOString().split("T")[0];
   });
   const [dataFim, setDataFim] = useState(() => new Date().toISOString().split("T")[0]);
-  const [filterSku, setFilterSku] = useState("");
+  // Busca obrigatória: SKU é sempre o padrão (dono, 14/12/2026); HU e lote são escolhidos pelo usuário.
+  const [buscaTipo, setBuscaTipo] = useState<BuscaTipo>(BUSCA_TIPO_PADRAO);
+  const [busca, setBusca] = useState("");
+  // Tipo e valor da última geração: o resumo do topo e a exportação mostram o que foi buscado, não o que está digitado.
+  const [buscaGerada, setBuscaGerada] = useState<{ tipo: BuscaTipo; valor: string } | null>(null);
   const [filterTipoMov, setFilterTipoMov] = useState("");
 
   const [filterArmazemId, setFilterArmazemId] = useState("");
@@ -82,14 +93,22 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     limparLocalizacao();
   }, [empresaId, empresaVersion]);
 
-  const handleGenerate = async () => {
+  const mudarBusca = (valor: string) => {
+    // Etiqueta de HU lida ou colada com o seletor em SKU troca a busca para HU.
+    if (buscaTipo === "SKU" && pareceEtiquetaHU(valor)) setBuscaTipo("HU");
+    setBusca(valor);
+  };
+
+  const handleGenerate = async (forcar?: { tipo: BuscaTipo; valor: string }) => {
     if (!tenantId) return;
+    const tipo = forcar?.tipo ?? buscaTipo;
+    const valor = (forcar?.valor ?? busca).trim();
     if (!dataInicio || !dataFim) {
-      toast.error("Data início e fim são obrigatórias.");
+      toast.error("Informe a data inicial e a final.");
       return;
     }
-    if (!filterSku.trim()) {
-      toast.error("Informe o SKU.");
+    if (!valor) {
+      toast.error(tipo === "HU" ? "Informe a HU." : tipo === "LOTE" ? "Informe o lote." : "Informe o SKU.");
       return;
     }
     const loc = parseLocalizacao(
@@ -100,31 +119,36 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     setLoading(true);
     try {
       const filters: MovimentacoesFilter = {
-        tenant_id: tenantId,
         data_inicio: dataInicio,
         data_fim: dataFim,
+        busca_tipo: tipo,
+        busca: valor,
         empresa_id: empresaId || undefined,
-        sku: filterSku.trim() || undefined,
         tipo_movimento: filterTipoMov ? Number(filterTipoMov) : undefined,
         armazem_id: filterArmazemId || undefined,
         ...loc,
       };
       const results = await fetchMovimentacoesReport(filters);
       setData(results);
+      setBuscaGerada({ tipo, valor });
       setGeneratedAt(nowDisplay());
       setGenerated(true);
       // recolhe os filtros para o resultado ganhar espaço ("Mostrar" reabre)
       setShowFilters(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error("Erro ao gerar relatório.");
+      const e = parseError(err, "historico-movimentacoes");
+      toast.error(e.type === "business" ? e.title : "Não foi possível gerar o relatório.", {
+        description: e.type === "business" ? e.details || e.instruction : e.instruction,
+      });
     } finally {
       setLoading(false);
     }
   };
 
   const handleClear = () => {
-    setFilterSku("");
+    setBuscaTipo(BUSCA_TIPO_PADRAO);
+    setBusca("");
     setFilterTipoMov("");
     limparLocalizacao();
   };
@@ -136,7 +160,10 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     },
     { key: "sku", label: "SKU", width: "100px" },
     { key: "lote", label: "Lote", width: "100px" },
-    { key: "hu_id", label: "HU", width: "100px", render: (v) => v && v !== "00000000-0000-0000-0000-000000000000" ? v.substring(0, 8) + "..." : "—" },
+    {
+      key: "hu_codigo", label: "HU", width: "150px",
+      render: (_v, row) => <CodigosHU row={row} onAbrir={abrirHistoricoHU} />,
+    },
     { key: "origem", label: "Origem", width: "100px" },
     { key: "destino", label: "Destino", width: "100px" },
     {
@@ -249,6 +276,13 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     { key: "usuario", label: "Usuário", width: "120px" },
   ];
 
+  // Clicar no código da HU gera o histórico daquela HU, com as mesmas datas e filtros.
+  function abrirHistoricoHU(codigo: string) {
+    setBuscaTipo("HU");
+    setBusca(codigo);
+    void handleGenerate({ tipo: "HU", valor: codigo });
+  }
+
   // Celular (< 768 px): um cartão por movimento no lugar da linha de 17 colunas
   const abrirTarefa = (id: string) => {
     if (onNavigate) onNavigate(`/relatorios/movimentacoes/tarefa/${id}`);
@@ -258,7 +292,8 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
   const cartaoMobile = (raw: unknown) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linha crua da RPC, mesmo formato da tabela
     const r = raw as any;
-    const temHu = r.hu_id && r.hu_id !== "00000000-0000-0000-0000-000000000000";
+    const hu = textoHU(r);
+    const temHu = hu !== "—";
     const temGlobal = r.saldo_global_anterior != null && r.saldo_global_posterior != null;
     const variacao = temGlobal ? Number(r.saldo_global_posterior) - Number(r.saldo_global_anterior) : 0;
     const vazio = (v: unknown) => !v || v === "—";
@@ -307,7 +342,7 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
         <p className="text-caption text-muted-foreground tabular-nums">
           {[
             r.lote ? `Lote ${r.lote}` : null,
-            temHu ? <span key="hu" className="font-mono">HU {String(r.hu_id).substring(0, 8)}</span> : null,
+            temHu ? <span key="hu" className="font-mono">{hu}</span> : null,
             r.tipo_documento_origem ? getTipoDocumentoLabel(r.tipo_documento_origem) : null,
             trecho("Orig.", r.saldo_anterior_origem, r.saldo_posterior_origem),
             trecho("Dest.", r.saldo_anterior_destino, r.saldo_posterior_destino),
@@ -344,59 +379,62 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     ? resumo.saldo_final - resumo.saldo_inicial
     : null;
 
-  const resumoCards: { label: string; value: string; sub?: string; tone: string; hint?: string }[] = [
+  const variosSkus = resumo.skus > 1;
+  const resumoCards: {
+    label: string; value: string; context?: string; tone?: "warning"; hint?: string;
+  }[] = [
     {
       label: "Movimentações",
       value: fmtQtd(resumo.total),
-      sub: resumo.ultimo_movimento
+      context: resumo.ultimo_movimento
         ? `Última: ${formatDateTimeNaive(resumo.ultimo_movimento)} · ${resumo.usuarios} usuário${resumo.usuarios === 1 ? "" : "s"}`
         : undefined,
-      tone: "text-foreground",
     },
     {
       label: "Entradas (un.)",
       value: fmtQtd(resumo.entradas_qtd),
-      sub: `${fmtQtd(resumo.entradas_mov)} movimento${resumo.entradas_mov === 1 ? "" : "s"}`,
-      tone: resumo.entradas_qtd > 0 ? "text-[hsl(var(--status-free))]" : "text-foreground",
+      context: `${fmtQtd(resumo.entradas_mov)} movimento${resumo.entradas_mov === 1 ? "" : "s"}`,
       hint: "Movimentos que aumentaram o saldo global do SKU",
     },
     {
       label: "Saídas (un.)",
       value: fmtQtd(resumo.saidas_qtd),
-      sub: `${fmtQtd(resumo.saidas_mov)} movimento${resumo.saidas_mov === 1 ? "" : "s"}`,
-      tone: resumo.saidas_qtd > 0 ? "text-[hsl(var(--status-blocked))]" : "text-foreground",
+      context: `${fmtQtd(resumo.saidas_mov)} movimento${resumo.saidas_mov === 1 ? "" : "s"}`,
       hint: "Movimentos que reduziram o saldo global do SKU",
     },
     {
       label: "Internas",
       value: fmtQtd(resumo.internas_mov),
-      sub: "Sem alterar o saldo global",
-      tone: "text-foreground",
+      context: "Sem alterar o saldo global",
       hint: "Transferências, armazenagens e demais trocas de endereço",
     },
+    variosSkus
+      ? {
+          label: "Saldo global",
+          value: `${fmtQtd(resumo.skus)} SKUs`,
+          context: "Saldo de cada SKU nas linhas",
+          hint: `${SALDO_GLOBAL_DICA} Com mais de um SKU no resultado, o saldo aparece em cada linha.`,
+        }
+      : {
+          label: "Saldo global",
+          value: resumo.saldo_final != null ? fmtQtd(resumo.saldo_final) : "—",
+          context: resumo.saldo_inicial != null && variacao != null
+            ? `Início ${fmtQtd(resumo.saldo_inicial)} · ${fmtSinal(variacao)}`
+            : undefined,
+          hint: `${SALDO_GLOBAL_DICA} Início = antes do movimento mais antigo listado; valor = após o mais recente.`,
+        },
     {
-      label: "Saldo global",
-      value: resumo.saldo_final != null ? fmtQtd(resumo.saldo_final) : "—",
-      sub: resumo.saldo_inicial != null && variacao != null
-        ? `Início ${fmtQtd(resumo.saldo_inicial)} · ${fmtSinal(variacao)}`
-        : undefined,
-      tone: variacao == null || variacao === 0
-        ? "text-foreground"
-        : variacao > 0 ? "text-[hsl(var(--status-free))]" : "text-[hsl(var(--status-blocked))]",
-      hint: `${SALDO_GLOBAL_DICA} Início = antes do movimento mais antigo listado; valor = após o mais recente.`,
-    },
-    {
-      label: "Inventário / Estornos",
+      label: "Inventário / estornos",
       value: `${fmtQtd(resumo.inventario_mov)} / ${fmtQtd(resumo.estornos_mov)}`,
-      sub: resumo.inventario_mov > 0 ? `Ajuste líquido ${fmtSinal(resumo.inventario_liquido)}` : "Sem ajustes de inventário",
-      tone: resumo.inventario_mov + resumo.estornos_mov > 0 ? "text-[hsl(var(--status-busy))]" : "text-foreground",
+      context: resumo.inventario_mov > 0 ? `Ajuste líquido ${fmtSinal(resumo.inventario_liquido)}` : "Sem ajustes de inventário",
+      tone: resumo.inventario_mov + resumo.estornos_mov > 0 ? "warning" : undefined,
       hint: "Ajustes de inventário (com efeito líquido no saldo) e estornos no período",
     },
   ];
 
   const activeFilters: Record<string, string> = {};
   activeFilters["Período"] = `${formatDate(dataInicio)} a ${formatDate(dataFim)}`;
-  if (filterSku) activeFilters["SKU"] = filterSku;
+  if (buscaGerada) activeFilters[rotuloBuscaTipo(buscaGerada.tipo)] = buscaGerada.valor;
   if (filterTipoMov) activeFilters["Tipo"] = getTipoMovimentoLabel(Number(filterTipoMov));
   if (filterArmazemId) activeFilters["Armazém"] = armazens.find(a => a.id === filterArmazemId)?.descricao || "—";
   if (filterRua.trim()) activeFilters["Rua"] = filterRua.trim();
@@ -415,8 +453,7 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
     { key: "criado_em", label: "Data/Hora", format: (r) => fmtDateTimeBR(r.criado_em) },
     { key: "sku", label: "SKU" },
     { key: "lote", label: "Lote" },
-    { key: "hu_id", label: "HU",
-      format: (r) => (r.hu_id && r.hu_id !== "00000000-0000-0000-0000-000000000000" ? r.hu_id : "") },
+    { key: "hu_codigo", label: "HU", format: (r) => (textoHU(r) === "—" ? "" : textoHU(r)) },
     { key: "origem", label: "Origem" },
     { key: "destino", label: "Destino" },
     { key: "tipo_movimento", label: "Tipo Movimento", format: (r) => getTipoMovimentoLabel(r.tipo_movimento) },
@@ -478,19 +515,36 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
           <div className="border-t border-border p-4 space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs">Data Início *</Label>
+                <Label className="text-xs">Data inicial *</Label>
                 <Input type="date" className="h-8 text-xs" value={dataInicio} onChange={e => setDataInicio(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Data Fim *</Label>
+                <Label className="text-xs">Data final *</Label>
                 <Input type="date" className="h-8 text-xs" value={dataFim} onChange={e => setDataFim(e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">SKU *</Label>
-                <Input className="h-8 text-xs" placeholder="SKU exato" value={filterSku} onChange={e => setFilterSku(e.target.value)} />
+              <div className="col-span-2 space-y-1.5 md:col-span-1">
+                <Label className="text-xs" htmlFor="mov-busca">Buscar por *</Label>
+                <div className="flex gap-2">
+                  <Select value={buscaTipo} onValueChange={(v) => setBuscaTipo(v as BuscaTipo)}>
+                    <SelectTrigger className="h-8 w-[84px] shrink-0 text-xs" aria-label="Buscar por">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUSCA_TIPOS.map((b) => (<SelectItem key={b.valor} value={b.valor}>{b.rotulo}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    id="mov-busca"
+                    className={cn("h-8 min-w-0 text-xs", buscaTipo === "HU" && "font-mono")}
+                    placeholder={BUSCA_TIPOS.find((b) => b.valor === buscaTipo)?.placeholder}
+                    value={busca}
+                    onChange={e => mudarBusca(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") void handleGenerate(); }}
+                  />
+                </div>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Tipo Movimento</Label>
+                <Label className="text-xs">Tipo de movimento</Label>
                 <Select value={filterTipoMov} onValueChange={setFilterTipoMov}>
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Todos" />
@@ -539,14 +593,14 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
               ))}
             </div>
             {temLocalizacao && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 Localização filtra pela origem ou pelo destino da movimentação.
               </p>
             )}
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={handleGenerate} disabled={loading}>
+              <Button size="sm" onClick={() => void handleGenerate()} disabled={loading}>
                 <Search size={14} />
-                {loading ? "Gerando..." : "Gerar Relatório"}
+                {loading ? "Gerando..." : "Gerar relatório"}
               </Button>
               <Button size="sm" variant="outline" onClick={handleClear}>
                 <X size={14} />
@@ -560,11 +614,7 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
       {generated && data.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 print:hidden">
           {resumoCards.map((c) => (
-            <div key={c.label} className="border border-border rounded-lg bg-card px-3 py-2" title={c.hint}>
-              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{c.label}</div>
-              <div className={cn("text-sm font-bold tabular-nums", c.tone)}>{c.value}</div>
-              {c.sub && <div className="text-[10px] text-muted-foreground tabular-nums md:truncate">{c.sub}</div>}
-            </div>
+            <KpiCard key={c.label} label={c.label} value={c.value} context={c.context} tone={c.tone} hint={c.hint} />
           ))}
         </div>
       )}
@@ -573,5 +623,29 @@ export function MovimentacoesReportPage({ onNavigate }: MovimentacoesReportPageP
         <ReportTable columns={columns} data={data} loading={loading} mobileCard={cartaoMobile} mobileCardHeight={190} />
       )}
     </div>
+  );
+}
+
+/** Código da HU de origem e, se for outra, o da HU de destino; cada código abre o histórico daquela HU. */
+function CodigosHU({ row, onAbrir }: { row: { hu_codigo?: string; hu_destino_codigo?: string }; onAbrir: (codigo: string) => void }) {
+  const o = row.hu_codigo || "";
+  const d = row.hu_destino_codigo && row.hu_destino_codigo !== o ? row.hu_destino_codigo : "";
+  if (!o && !d) return <span className="text-muted-foreground">—</span>;
+  const link = (codigo: string) => (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-auto p-0 font-mono text-body-sm"
+      title={`Ver o histórico da ${codigo}`}
+      onClick={(e) => { e.stopPropagation(); onAbrir(codigo); }}
+    >
+      {codigo}
+    </Button>
+  );
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      {o ? link(o) : <span className="text-muted-foreground">—</span>}
+      {d && (<><span className="text-muted-foreground" aria-label="para">→</span>{link(d)}</>)}
+    </span>
   );
 }
