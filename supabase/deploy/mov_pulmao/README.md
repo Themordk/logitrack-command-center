@@ -94,7 +94,7 @@ Todas devolvem `{sucesso, codigo, mensagem, dados}`; recusa = `{sucesso: false, 
 - `rpc_movimentacao_gerar(p_armazem_id, p_tipo, p_itens, p_id_operacao?, p_atribuir_a?, p_observacao?, p_prioridade?, p_origem?)`; itens `{acao: 'JUNTAR', hu_origem_id, hu_destino_id}` ou `{acao: 'MOVER_HU', hu_origem_id, endereco_destino_id}`; o que não passa volta em `dados.recusados[]`
 - `rpc_movimentacao_painel(p_armazem_id, p_status?, p_pagina?, p_tamanho?)`, `rpc_movimentacao_detalhe(p_ordem_id)`, `rpc_movimentacao_cancelar(p_ordem_id, p_motivo, p_id_operacao?)`, `rpc_movimentacao_cancelar_tarefa(p_tarefa_id, p_motivo)`, `rpc_movimentacao_hu_devolver_origem(p_tarefa_id, p_motivo)`, `rpc_movimentacao_operadores()`, `rpc_movimentacao_indicadores(p_armazem_id, p_data_de, p_data_ate)`
 
-Códigos novos para o `errorMapper`: `USE_MOVIMENTO_PULMAO`, `SALDO_RESERVADO`, `SALDO_INSUFICIENTE`, `SALDO_MUDOU`, `HU_COM_RESERVA`, `HU_EM_MOVIMENTO`, `HU_COM_TAREFA`, `ENDERECO_COM_TAREFA`, `ENDERECO_EM_INVENTARIO`, `ENDERECO_ESPECIAL`, `HU_NAO_ARMAZENADA`, `HU_OUTRO_ARMAZEM`, `HU_OUTRA_EMPRESA`, `HU_FORA_DO_DESTINO`, `HU_DESTINO_OBRIGATORIA`, `HU_DESTINO_CHEIA`, `ACIMA_DO_PALLET`, `HU_SEM_MEDIDA`, `PULMAO_EXIGE_HU`, `PICKING_NAO_GUARDA_HU`, `DESTINO_NAO_PICKING`, `ORIGEM_NAO_PULMAO`, `MESMA_HU`, `MESMO_ENDERECO`, `MESMO_LUGAR`, `ITEM_JA_EM_HU`, `ITEM_REPETIDO`, `PRODUTO_UNICO`, `NADA_A_MOVER`, `DIVERGENCIA_HU`, `MOV_SO_POR_ORDEM`, `DESTINO_DIFERENTE_BLOQUEADO`, `MOTIVO_OBRIGATORIO`, `FEFO_VALIDADE_MAIS_CURTA`, `DESFAZER_EXPIRADO`, `DESFAZER_SALDO_MUDOU`, `DESFAZER_JA_FEITO`, `DESFAZER_NAO_PERMITIDO`, `DESTINO_MUDOU`, `HU_EM_MAOS`, `HU_MUDOU`, `TAREFA_NAO_EM_MOVIMENTO`, `NADA_GERADO`, `ORDEM_ENCERRADA`, `CONFIG_CHAVE_INVALIDA`, `CONFIG_VALOR_INVALIDO`, `CONFIG_FORA_DA_FAIXA`, `CONFIG_ENDERECO_INVALIDO`, `CONFIG_CANCELAMENTO_SEM_ENDERECO`, `MISTURA_PRODUTO`/`_LOTE`/`_VALIDADE` (agora também no pulmão e na HU).
+Códigos novos para o `errorMapper`: `USE_MOVIMENTO_PULMAO`, `SALDO_RESERVADO`, `SALDO_INSUFICIENTE`, `SALDO_MUDOU`, `HU_COM_RESERVA`, `HU_EM_MOVIMENTO`, `HU_COM_TAREFA`, `ENDERECO_COM_TAREFA`, `ENDERECO_EM_INVENTARIO`, `ENDERECO_ESPECIAL`, `HU_NAO_ARMAZENADA`, `HU_OUTRO_ARMAZEM`, `HU_OUTRA_EMPRESA`, `HU_FORA_DO_DESTINO`, `HU_DESTINO_OBRIGATORIA`, `HU_DESTINO_CHEIA`, `ACIMA_DO_PALLET`, `HU_SEM_MEDIDA`, `PULMAO_EXIGE_HU`, `PICKING_NAO_GUARDA_HU`, `DESTINO_NAO_PICKING`, `ORIGEM_NAO_PULMAO`, `MESMA_HU`, `MESMO_ENDERECO`, `MESMO_LUGAR`, `ITEM_JA_EM_HU`, `ITEM_REPETIDO`, `PRODUTO_UNICO`, `NADA_A_MOVER`, `DIVERGENCIA_HU`, `MOV_SO_POR_ORDEM`, `DESTINO_DIFERENTE_BLOQUEADO`, `MOTIVO_OBRIGATORIO`, `FEFO_VALIDADE_MAIS_CURTA`, `DESFAZER_EXPIRADO`, `DESFAZER_SALDO_MUDOU`, `DESFAZER_JA_FEITO`, `DESFAZER_NAO_PERMITIDO`, `DESTINO_MUDOU`, `HU_EM_MAOS`, `HU_MUDOU`, `TAREFA_NAO_EM_MOVIMENTO`, `NADA_GERADO`, `ORDEM_ENCERRADA`, `CONFIG_CHAVE_INVALIDA`, `CONFIG_VALOR_INVALIDO`, `CONFIG_FORA_DA_FAIXA`, `CONFIG_ENDERECO_INVALIDO`, `CONFIG_CANCELAMENTO_SEM_ENDERECO`, `CONFIG_AREA_REPETIDA`, `MISTURA_PRODUTO`/`_LOTE`/`_VALIDADE` (agora também no pulmão e na HU).
 
 Eventos novos da HU (para `huExibicao`): `PALETIZADA`, `PARTE_RETIRADA`, `PARTE_RECEBIDA`, `CONSOLIDADA`, `SUBIDA_PICKING`, `DESCIDA_AVULSA`, `EM_MOVIMENTO`, `DEVOLVIDA_ORIGEM`, `MOVIMENTO_DESFEITO`.
 
@@ -111,6 +111,9 @@ Eventos novos da HU (para `huExibicao`): `PALETIZADA`, `PARTE_RETIRADA`, `PARTE_
 |---|---|
 | `qa.fn_teste_mov_pulmao()` | 16/16 |
 | `qa.fn_teste_mov_config()` | 12/12 |
+| `qa.fn_teste_cfg_persistencia()` (todas as configurações do armazém: grava, lê, marca alterado e registra histórico) | 44/44 |
+| `qa.fn_teste_cfg_regras()` (cada configuração mudando o comportamento do WMS) | 35/36 · o caso 36 mostra que "Motor de sugestão ativo" desligado não desliga a sugestão de picking (comportamento anterior, decisão do dono pendente) |
+| `qa.fn_teste_cfg_regras_ordem()` (ordem das sugestões com dados que forçam resultados diferentes) | 3/3 |
 | `qa.fn_teste_abastecimento_hu()` / `_telas()` | 20/20 · 2/2 |
 | `qa.fn_teste_hu()`, `_h2`, `_h4h5`, `_h7h9`, `_montagem` | sem falha (D03 de `_h7h9` atualizado para o código novo `USE_MOVIMENTO_PULMAO`) |
 | `qa.fn_teste_armz_leituras()`, `_armz_varios_pickings()` | sem falha |
@@ -118,3 +121,11 @@ Eventos novos da HU (para `huExibicao`): `PALETIZADA`, `PARTE_RETIRADA`, `PARTE_
 | `qa.fn_teste_quantidade_inteira()` | caso 3 não roda: não há tarefa de conferência de entrada aberta no QA. Não é efeito deste pacote |
 
 Tempos medidos no QA (5.551 endereços): ler origem 41 ms, destinos 42 ms, subir para HU nova 64 ms, resumo 21 ms, sugestão de consolidação 11 ms, configurações 8 ms.
+
+Arquivo das baterias de configuração: `qa/qa_fn_teste_cfg_armazem.sql` (só QA; cada caso se desfaz sozinho).
+
+### Ajustes feitos durante as baterias de configuração
+
+- **Áreas de staging** (pedido do dono, 14/12/2026): a etapa nova "Áreas de staging" reúne, um endereço por finalidade, o staging do abastecimento (com o prazo), o endereço de cancelamento (com gerar tarefas e prazo ideal), avaria e quarentena. As etapas "Endereços" e o cartão de staging do Abastecimento saíram; a armazenagem automática continua em Recebimento. Não mudou tabela nem coluna. `_fn_armazem_config_validar` recusa o mesmo endereço em duas áreas (`CONFIG_AREA_REPETIDA`).
+- **`rpc_armazem_config_salvar`**: erro levantado por gatilho (ex.: `ABAST_STAGING_OBRIGATORIO`) agora volta no envelope `{sucesso:false, codigo, mensagem}`, como os demais.
+- **`rpc_coletor_mov_desfazer`**: a checagem "a HU mudou depois" comparava `hu_evento.created_at` (relógio) com `criado_em` do ledger (início da transação) + 2 s; em transação lenta, ou quando a etiqueta da HU nova era impressa (evento `IMPRESSA`), o desfazer era recusado sem motivo. Agora ignora os eventos da própria transação do movimento e os eventos `IMPRESSA`/`VERIFICADA`.

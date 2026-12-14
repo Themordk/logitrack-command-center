@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, X, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { StatusPill } from "@/components/ds";
 
 interface Endereco {
   id: string;
@@ -119,13 +120,9 @@ export function EnderecoSearchInput({
   return (
     <div ref={containerRef} className="relative">
       {label && (
-        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-1.5 uppercase tracking-wide">
+        <label className="mb-1.5 flex items-center gap-2 text-body-sm font-medium text-foreground">
           {label}
-          {badge && (
-            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-semibold tracking-normal normal-case">
-              {badge}
-            </span>
-          )}
+          {badge && <StatusPill tone="warning" dot={false}>{badge}</StatusPill>}
         </label>
       )}
 

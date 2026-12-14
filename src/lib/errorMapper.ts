@@ -579,6 +579,7 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   CONFIG_FORA_DA_FAIXA: { title: "Valor fora da faixa permitida.", instruction: "Use um número dentro dos limites mostrados." },
   CONFIG_ENDERECO_INVALIDO: { title: "Endereço inválido para esta configuração.", instruction: "Escolha um endereço ativo deste armazém." },
   CONFIG_CANCELAMENTO_SEM_ENDERECO: { title: "Falta o endereço de cancelamento.", instruction: "Escolha o endereço antes de ligar as tarefas de cancelamento." },
+  CONFIG_AREA_REPETIDA: { title: "Este endereço já é de outra área de staging.", instruction: "Cada área de staging usa um endereço próprio. Escolha outro endereço." },
 
   // === Login / Auth ===
   INVALID_CREDENTIALS: {

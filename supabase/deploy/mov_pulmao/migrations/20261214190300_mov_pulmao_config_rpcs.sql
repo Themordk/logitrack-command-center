@@ -40,74 +40,13 @@ LANGUAGE sql
 IMMUTABLE
 AS $function$
 SELECT $json$[
- {"codigo":"ENDERECOS","titulo":"Endereços especiais","descricao":"Endereços usados por ocorrências e rotinas automáticas.","cartoes":[
-   {"codigo":"AVARIA_QUARENTENA","titulo":"Avaria e quarentena","vale_em":["Ocorrências operacionais","Destino recusado no pulmão e no picking"],"campos":[
-     {"chave":"cfg.endereco_avaria_id","rotulo":"Endereço de avaria","tipo":"endereco","padrao":null},
-     {"chave":"cfg.endereco_quarentena_id","rotulo":"Endereço de quarentena","tipo":"endereco","padrao":null}]}]},
- {"codigo":"RECEBIMENTO","titulo":"Recebimento e armazenagem","descricao":"Para onde vai o que entra e o que volta de cancelamento.","cartoes":[
-   {"codigo":"ARMZ_AUTOMATICA","titulo":"Armazenagem automática","vale_em":["Armazenagem de entrada"],"campos":[
-     {"chave":"cfg.endereco_armazenagem_automatica_id","rotulo":"Endereço de armazenagem automática","tipo":"endereco","padrao":null}]},
-   {"codigo":"CANCELAMENTO","titulo":"Endereço de cancelamento","vale_em":["Armazenar cancelamentos","Transferência (bloqueio da origem)"],"campos":[
-     {"chave":"cfg.endereco_cancelamento_id","rotulo":"Endereço de cancelamento","tipo":"endereco","padrao":null},
-     {"chave":"cfg.gerar_tarefa_retirada","rotulo":"Gerar tarefas de armazenagem para o endereço de cancelamento","tipo":"booleano","padrao":false},
-     {"chave":"cfg.prazo_endereco_cancelamento_horas","rotulo":"Prazo ideal no endereço de cancelamento","tipo":"inteiro","min":1,"max":168,"unidade":"h","padrao":2}]}]},
- {"codigo":"PULMAO","titulo":"Pulmão","descricao":"Endereços de pulmão e as HUs guardadas neles.","cartoes":[
-   {"codigo":"CONTROLE_HU","titulo":"Controle de HU","vale_em":["Armazenagem de entrada para pulmão","Tirar parte","Subir para o pulmão"],"campos":[
-     {"chave":"cfg.pulmao_controle_hu","rotulo":"Pulmão exige HU","tipo":"opcao","padrao":"OPCIONAL","opcoes":[{"valor":"OPCIONAL","rotulo":"Opcional"},{"valor":"OBRIGATORIO","rotulo":"Obrigatório"}],"ajuda":"Opcional: a armazenagem de entrada pode deixar saldo sem HU no pulmão. Tirar parte e Subir sempre pedem HU."},
-     {"chave":"cfg.pulmao_solto_ocupa_posicao","rotulo":"Saldo solto ocupa uma posição","tipo":"booleano","padrao":true}]},
-   {"codigo":"MISTURA_ENDERECO","titulo":"Mistura no endereço","descricao":"Vale para endereços com mais de uma posição.","vale_em":["Armazenar HU","Mover HU","Tirar parte","Subir para o pulmão","Devolver HU do abastecimento","Consolidação planejada"],"campos":[
-     {"chave":"regra.PULMAO.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":true},
-     {"chave":"regra.PULMAO.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":true},
-     {"chave":"regra.PULMAO.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":true},
-     {"chave":"regra.PULMAO.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},
-   {"codigo":"MISTURA_HU","titulo":"Mistura dentro da HU","vale_em":["Juntar HUs","Tirar parte para HU existente","Paletizar","Devolver HU do abastecimento","Consolidação planejada"],"campos":[
-     {"chave":"regra.HU.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":false},
-     {"chave":"regra.HU.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":false},
-     {"chave":"regra.HU.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":false},
-     {"chave":"regra.HU.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},
-   {"codigo":"CAPACIDADE","titulo":"Capacidade","vale_em":["Juntar HUs","Tirar parte para HU existente","Devolver HU do abastecimento","Painel de consolidação"],"campos":[
-     {"chave":"cfg.pulmao_excesso_pallet","rotulo":"Ao passar do padrão do pallet","tipo":"opcao","padrao":"AVISAR","opcoes":[{"valor":"AVISAR","rotulo":"Avisar"},{"valor":"BLOQUEAR","rotulo":"Bloquear"}]},
-     {"chave":"cfg.pulmao_exigir_medidas","rotulo":"Exigir medidas da HU onde o endereço tem limite","tipo":"booleano","padrao":false},
-     {"chave":"cfg.consolidacao_ocupacao_max_pct","rotulo":"Pallet pela metade abaixo de","tipo":"inteiro","min":0,"max":100,"unidade":"%","padrao":50}]},
-   {"codigo":"SUGESTAO_PULMAO","titulo":"Sugestão de destino","vale_em":["Armazenar HU","Movimentar pulmão","Devolver HU do abastecimento"],"campos":[
-     {"chave":"regra.PULMAO.priorizar_consolidacao","rotulo":"Priorizar pulmão que já tem o produto","tipo":"booleano","padrao":true},
-     {"chave":"regra.PULMAO.usar_cruzamento_curvas","rotulo":"Usar curva de acesso do endereço","tipo":"booleano","padrao":true},
-     {"chave":"cfg.pulmao_priorizar_perto_picking","rotulo":"Priorizar perto do picking do produto","tipo":"booleano","padrao":true},
-     {"chave":"cfg.pulmao_reserva_destino_min","rotulo":"Reservar o pulmão sugerido por","tipo":"inteiro","min":1,"max":60,"unidade":"min","padrao":10}]},
-   {"codigo":"MOVIMENTACAO","titulo":"Movimentação e consolidação","vale_em":["Movimentar pulmão","Tarefas de movimentação","Descida avulsa","Painel de consolidação"],"campos":[
-     {"chave":"cfg.mov_destino_diferente","rotulo":"Destino diferente do sugerido","tipo":"opcao","padrao":"PERMITIR","opcoes":[{"valor":"PERMITIR","rotulo":"Permitir"},{"valor":"PERMITIR_COM_MOTIVO","rotulo":"Permitir com motivo"},{"valor":"BLOQUEAR","rotulo":"Bloquear"}]},
-     {"chave":"cfg.mov_avulso","rotulo":"Movimento avulso no coletor","tipo":"opcao","padrao":"PERMITIDO","opcoes":[{"valor":"PERMITIDO","rotulo":"Permitido"},{"valor":"SO_ORDEM","rotulo":"Só por ordem do gestor"}]},
-     {"chave":"cfg.mov_exige_motivo","rotulo":"Pedir motivo em todo movimento","tipo":"booleano","padrao":false},
-     {"chave":"cfg.mov_fefo_descida_avulsa","rotulo":"FEFO na descida avulsa","tipo":"opcao","padrao":"AVISAR","opcoes":[{"valor":"AVISAR","rotulo":"Avisar"},{"valor":"BLOQUEAR","rotulo":"Bloquear"},{"valor":"NAO_VERIFICAR","rotulo":"Não verificar"}]},
-     {"chave":"cfg.mov_prazo_hu_em_movimento_min","rotulo":"Alertar HU em movimento após","tipo":"inteiro","min":5,"max":240,"unidade":"min","padrao":30},
-     {"chave":"cfg.consolidacao_hu_fica","rotulo":"HU que fica ao juntar","tipo":"opcao","padrao":"MAIS_CHEIA","opcoes":[{"valor":"MAIS_CHEIA","rotulo":"A mais cheia"},{"valor":"NIVEL_MAIS_BAIXO","rotulo":"A de nível mais baixo"},{"valor":"PERTO_PICKING","rotulo":"A mais perto do picking"}]}]}]},
- {"codigo":"PICKING","titulo":"Picking","descricao":"O que pode dividir um endereço de picking e como o sistema sugere picking.","cartoes":[
-   {"codigo":"MISTURA_PICKING","titulo":"Mistura no endereço de picking","vale_em":["Mapear picking","Armazenagem no picking","Transferência e mudança de picking","Abastecimento","Descida avulsa"],"campos":[
-     {"chave":"regra.PICKING.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":false},
-     {"chave":"regra.PICKING.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":false},
-     {"chave":"regra.PICKING.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":false},
-     {"chave":"regra.PICKING.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},
-   {"codigo":"SUGESTAO_PICKING","titulo":"Sugestão de picking","vale_em":["Sugestão de endereço de picking","Armazenagem de entrada"],"campos":[
-     {"chave":"regra.PICKING.usar_cruzamento_curvas","rotulo":"Usar cruzamento de curvas","tipo":"booleano","padrao":false},
-     {"chave":"regra.PICKING.priorizar_consolidacao","rotulo":"Priorizar endereço onde o produto já está","tipo":"booleano","padrao":true},
-     {"chave":"regra.PICKING.ativo","rotulo":"Motor de sugestão ativo","tipo":"booleano","padrao":true}]}]},
- {"codigo":"ABASTECIMENTO","titulo":"Abastecimento","descricao":"Como a HU sai do pulmão até o picking e quando precisa de empilhadeira.","cartoes":[
-   {"codigo":"MODO","titulo":"Modo","vale_em":["Geração e tarefas de abastecimento"],"campos":[
-     {"chave":"cfg.abast_modo","rotulo":"Modo do abastecimento","tipo":"opcao","padrao":"DIRETO","opcoes":[{"valor":"DIRETO","rotulo":"Direto ao picking"},{"valor":"STAGING","rotulo":"Via staging"},{"valor":"MISTO","rotulo":"Misto"}]}]},
-   {"codigo":"STAGING","titulo":"Staging","vale_em":["Tarefas de abastecimento"],"campos":[
-     {"chave":"cfg.endereco_staging_id","rotulo":"Endereço de staging","tipo":"endereco","padrao":null},
-     {"chave":"cfg.abast_prazo_staging_min","rotulo":"Prazo no staging","tipo":"inteiro","min":1,"max":1440,"unidade":"min","padrao":60}]},
-   {"codigo":"EMPILHADEIRA","titulo":"Empilhadeira","vale_em":["Tarefas de abastecimento"],"campos":[
-     {"chave":"cfg.abast_nivel_sem_empilhadeira","rotulo":"Nível sem empilhadeira","tipo":"inteiro","min":0,"max":20,"padrao":1}]},
-   {"codigo":"HU_INTEIRA","titulo":"HU inteira","vale_em":["Geração de abastecimento"],"campos":[
-     {"chave":"cfg.abast_tolerancia_hu_pct","rotulo":"Tolerância para HU inteira","tipo":"inteiro","min":0,"max":100,"unidade":"%","padrao":10}]}]},
- {"codigo":"SEPARACAO","titulo":"Separação","descricao":"Regras do corte na separação.","cartoes":[
-   {"codigo":"CORTE","titulo":"Corte","vale_em":["Corte no coletor"],"campos":[
-     {"chave":"cfg.corte_exige_autorizacao","rotulo":"Exigir autorização do supervisor para corte","tipo":"booleano","padrao":false},
-     {"chave":"cfg.corte_token_validade_seg","rotulo":"Validade da autorização","tipo":"inteiro","min":30,"max":900,"unidade":"s","padrao":180}]}]},
- {"codigo":"INVENTARIO","titulo":"Inventário","descricao":"Alertas das contagens.","cartoes":[
-   {"codigo":"PRAZO_INVENTARIO","titulo":"Prazo de alerta","vale_em":["Painel e listas de inventário"],"campos":[
-     {"chave":"cfg.inventario_prazo_alerta_dias","rotulo":"Alertar inventário aberto há mais de","tipo":"inteiro","min":1,"max":365,"unidade":"dias","padrao":7}]}]}
+ {"codigo":"AREAS_STAGING","titulo":"Áreas de staging","descricao":"Endereços de passagem: o produto fica neles até seguir para o destino final. Cada finalidade usa um endereço próprio, que não recebe movimentação de pulmão.","cartoes":[{"codigo":"STAGING_ABAST","titulo":"Abastecimento","descricao":"Onde a HU espera entre a descida do pulmão e o picking. Usado nos modos Via staging e Misto.","vale_em":["Tarefas de abastecimento","Destino recusado no pulmão e no picking"],"campos":[{"chave":"cfg.endereco_staging_id","rotulo":"Endereço de staging do abastecimento","tipo":"endereco","padrao":null},{"chave":"cfg.abast_prazo_staging_min","rotulo":"Prazo no staging","tipo":"inteiro","min":1,"max":1440,"unidade":"min","padrao":60}]},{"codigo":"STAGING_CANCELAMENTO","titulo":"Cancelamento","descricao":"Recebe o que volta da separação cancelada até ser armazenado de novo.","vale_em":["Armazenar cancelamentos","Transferência (bloqueio da origem)","Destino recusado no pulmão e no picking"],"campos":[{"chave":"cfg.endereco_cancelamento_id","rotulo":"Endereço de cancelamento","tipo":"endereco","padrao":null},{"chave":"cfg.gerar_tarefa_retirada","rotulo":"Gerar tarefas de armazenagem do cancelamento","tipo":"booleano","padrao":false},{"chave":"cfg.prazo_endereco_cancelamento_horas","rotulo":"Prazo ideal no cancelamento","tipo":"inteiro","min":1,"max":168,"unidade":"h","padrao":2}]},{"codigo":"STAGING_AVARIA","titulo":"Avaria","descricao":"Recebe o produto avariado registrado nas ocorrências.","vale_em":["Ocorrências operacionais","Destino recusado no pulmão e no picking"],"campos":[{"chave":"cfg.endereco_avaria_id","rotulo":"Endereço de avaria","tipo":"endereco","padrao":null}]},{"codigo":"STAGING_QUARENTENA","titulo":"Quarentena","descricao":"Recebe o produto retido para análise.","vale_em":["Ocorrências operacionais","Destino recusado no pulmão e no picking"],"campos":[{"chave":"cfg.endereco_quarentena_id","rotulo":"Endereço de quarentena","tipo":"endereco","padrao":null}]}]},
+ {"codigo":"RECEBIMENTO","titulo":"Recebimento e armazenagem","descricao":"Para onde vai a entrada com armazenagem automática.","cartoes":[{"codigo":"ARMZ_AUTOMATICA","titulo":"Armazenagem automática","vale_em":["Armazenagem de entrada"],"campos":[{"chave":"cfg.endereco_armazenagem_automatica_id","rotulo":"Endereço de armazenagem automática","tipo":"endereco","padrao":null}]}]},
+ {"codigo":"PULMAO","titulo":"Pulmão","descricao":"Endereços de pulmão e as HUs guardadas neles.","cartoes":[{"codigo":"CONTROLE_HU","titulo":"Controle de HU","vale_em":["Armazenagem de entrada para pulmão","Tirar parte","Subir para o pulmão"],"campos":[{"chave":"cfg.pulmao_controle_hu","rotulo":"Pulmão exige HU","tipo":"opcao","padrao":"OPCIONAL","opcoes":[{"valor":"OPCIONAL","rotulo":"Opcional"},{"valor":"OBRIGATORIO","rotulo":"Obrigatório"}],"ajuda":"Opcional: a armazenagem de entrada pode deixar saldo sem HU no pulmão. Tirar parte e Subir sempre pedem HU."},{"chave":"cfg.pulmao_solto_ocupa_posicao","rotulo":"Saldo solto ocupa uma posição","tipo":"booleano","padrao":true}]},{"codigo":"MISTURA_ENDERECO","titulo":"Mistura no endereço","descricao":"Vale para endereços com mais de uma posição.","vale_em":["Armazenar HU","Mover HU","Tirar parte","Subir para o pulmão","Devolver HU do abastecimento","Consolidação planejada"],"campos":[{"chave":"regra.PULMAO.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":true},{"chave":"regra.PULMAO.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":true},{"chave":"regra.PULMAO.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":true},{"chave":"regra.PULMAO.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},{"codigo":"MISTURA_HU","titulo":"Mistura dentro da HU","vale_em":["Juntar HUs","Tirar parte para HU existente","Paletizar","Devolver HU do abastecimento","Consolidação planejada"],"campos":[{"chave":"regra.HU.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":false},{"chave":"regra.HU.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":false},{"chave":"regra.HU.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":false},{"chave":"regra.HU.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},{"codigo":"CAPACIDADE","titulo":"Capacidade","vale_em":["Juntar HUs","Tirar parte para HU existente","Devolver HU do abastecimento","Painel de consolidação"],"campos":[{"chave":"cfg.pulmao_excesso_pallet","rotulo":"Ao passar do padrão do pallet","tipo":"opcao","padrao":"AVISAR","opcoes":[{"valor":"AVISAR","rotulo":"Avisar"},{"valor":"BLOQUEAR","rotulo":"Bloquear"}]},{"chave":"cfg.pulmao_exigir_medidas","rotulo":"Exigir medidas da HU onde o endereço tem limite","tipo":"booleano","padrao":false},{"chave":"cfg.consolidacao_ocupacao_max_pct","rotulo":"Pallet pela metade abaixo de","tipo":"inteiro","min":0,"max":100,"unidade":"%","padrao":50}]},{"codigo":"SUGESTAO_PULMAO","titulo":"Sugestão de destino","vale_em":["Armazenar HU","Movimentar pulmão","Devolver HU do abastecimento"],"campos":[{"chave":"regra.PULMAO.priorizar_consolidacao","rotulo":"Priorizar pulmão que já tem o produto","tipo":"booleano","padrao":true},{"chave":"regra.PULMAO.usar_cruzamento_curvas","rotulo":"Usar curva de acesso do endereço","tipo":"booleano","padrao":true},{"chave":"cfg.pulmao_priorizar_perto_picking","rotulo":"Priorizar perto do picking do produto","tipo":"booleano","padrao":true},{"chave":"cfg.pulmao_reserva_destino_min","rotulo":"Reservar o pulmão sugerido por","tipo":"inteiro","min":1,"max":60,"unidade":"min","padrao":10}]},{"codigo":"MOVIMENTACAO","titulo":"Movimentação e consolidação","vale_em":["Movimentar pulmão","Tarefas de movimentação","Descida avulsa","Painel de consolidação"],"campos":[{"chave":"cfg.mov_destino_diferente","rotulo":"Destino diferente do sugerido","tipo":"opcao","padrao":"PERMITIR","opcoes":[{"valor":"PERMITIR","rotulo":"Permitir"},{"valor":"PERMITIR_COM_MOTIVO","rotulo":"Permitir com motivo"},{"valor":"BLOQUEAR","rotulo":"Bloquear"}]},{"chave":"cfg.mov_avulso","rotulo":"Movimento avulso no coletor","tipo":"opcao","padrao":"PERMITIDO","opcoes":[{"valor":"PERMITIDO","rotulo":"Permitido"},{"valor":"SO_ORDEM","rotulo":"Só por ordem do gestor"}]},{"chave":"cfg.mov_exige_motivo","rotulo":"Pedir motivo em todo movimento","tipo":"booleano","padrao":false},{"chave":"cfg.mov_fefo_descida_avulsa","rotulo":"FEFO na descida avulsa","tipo":"opcao","padrao":"AVISAR","opcoes":[{"valor":"AVISAR","rotulo":"Avisar"},{"valor":"BLOQUEAR","rotulo":"Bloquear"},{"valor":"NAO_VERIFICAR","rotulo":"Não verificar"}]},{"chave":"cfg.mov_prazo_hu_em_movimento_min","rotulo":"Alertar HU em movimento após","tipo":"inteiro","min":5,"max":240,"unidade":"min","padrao":30},{"chave":"cfg.consolidacao_hu_fica","rotulo":"HU que fica ao juntar","tipo":"opcao","padrao":"MAIS_CHEIA","opcoes":[{"valor":"MAIS_CHEIA","rotulo":"A mais cheia"},{"valor":"NIVEL_MAIS_BAIXO","rotulo":"A de nível mais baixo"},{"valor":"PERTO_PICKING","rotulo":"A mais perto do picking"}]}]}]},
+ {"codigo":"PICKING","titulo":"Picking","descricao":"O que pode dividir um endereço de picking e como o sistema sugere picking.","cartoes":[{"codigo":"MISTURA_PICKING","titulo":"Mistura no endereço de picking","vale_em":["Mapear picking","Armazenagem no picking","Transferência e mudança de picking","Abastecimento","Descida avulsa"],"campos":[{"chave":"regra.PICKING.permite_mistura_sku","rotulo":"Permitir produtos diferentes","tipo":"booleano","padrao":false},{"chave":"regra.PICKING.permite_mistura_lote","rotulo":"Permitir lotes diferentes do mesmo produto","tipo":"booleano","padrao":false},{"chave":"regra.PICKING.permite_mistura_validade","rotulo":"Permitir validades diferentes do mesmo produto","tipo":"booleano","padrao":false},{"chave":"regra.PICKING.tolerancia_validade_dias","rotulo":"Tolerância de validade","tipo":"inteiro","min":0,"max":365,"unidade":"dias","padrao":0}]},{"codigo":"SUGESTAO_PICKING","titulo":"Sugestão de picking","vale_em":["Sugestão de endereço de picking","Armazenagem de entrada"],"campos":[{"chave":"regra.PICKING.usar_cruzamento_curvas","rotulo":"Usar cruzamento de curvas","tipo":"booleano","padrao":false},{"chave":"regra.PICKING.priorizar_consolidacao","rotulo":"Priorizar endereço onde o produto já está","tipo":"booleano","padrao":true},{"chave":"regra.PICKING.ativo","rotulo":"Motor de sugestão ativo","tipo":"booleano","padrao":true}]}]},
+ {"codigo":"ABASTECIMENTO","titulo":"Abastecimento","descricao":"Como a HU sai do pulmão até o picking e quando precisa de empilhadeira.","cartoes":[{"codigo":"MODO","titulo":"Modo","vale_em":["Geração e tarefas de abastecimento"],"campos":[{"chave":"cfg.abast_modo","rotulo":"Modo do abastecimento","tipo":"opcao","padrao":"DIRETO","opcoes":[{"valor":"DIRETO","rotulo":"Direto ao picking"},{"valor":"STAGING","rotulo":"Via staging"},{"valor":"MISTO","rotulo":"Misto"}]}],"descricao":"O endereço de staging e o prazo ficam em Áreas de staging."},{"codigo":"EMPILHADEIRA","titulo":"Empilhadeira","vale_em":["Tarefas de abastecimento"],"campos":[{"chave":"cfg.abast_nivel_sem_empilhadeira","rotulo":"Nível sem empilhadeira","tipo":"inteiro","min":0,"max":20,"padrao":1}]},{"codigo":"HU_INTEIRA","titulo":"HU inteira","vale_em":["Geração de abastecimento"],"campos":[{"chave":"cfg.abast_tolerancia_hu_pct","rotulo":"Tolerância para HU inteira","tipo":"inteiro","min":0,"max":100,"unidade":"%","padrao":10}]}]},
+ {"codigo":"SEPARACAO","titulo":"Separação","descricao":"Regras do corte na separação.","cartoes":[{"codigo":"CORTE","titulo":"Corte","vale_em":["Corte no coletor"],"campos":[{"chave":"cfg.corte_exige_autorizacao","rotulo":"Exigir autorização do supervisor para corte","tipo":"booleano","padrao":false},{"chave":"cfg.corte_token_validade_seg","rotulo":"Validade da autorização","tipo":"inteiro","min":30,"max":900,"unidade":"s","padrao":180}]}]},
+ {"codigo":"INVENTARIO","titulo":"Inventário","descricao":"Alertas das contagens.","cartoes":[{"codigo":"PRAZO_INVENTARIO","titulo":"Prazo de alerta","vale_em":["Painel e listas de inventário"],"campos":[{"chave":"cfg.inventario_prazo_alerta_dias","rotulo":"Alertar inventário aberto há mais de","tipo":"inteiro","min":1,"max":365,"unidade":"dias","padrao":7}]}]}
 ]$json$::jsonb;
 $function$;
 REVOKE ALL ON FUNCTION public._fn_armazem_config_catalogo() FROM PUBLIC, anon, authenticated;
@@ -214,7 +153,7 @@ LANGUAGE plpgsql
 STABLE SECURITY DEFINER
 SET search_path TO 'public'
 AS $function$
-DECLARE k text; v jsonb; f record; v_num numeric; v_final jsonb;
+DECLARE k text; v jsonb; f record; v_num numeric; v_final jsonb; v_rep record;
 BEGIN
   IF p_alteracoes IS NULL OR jsonb_typeof(p_alteracoes) <> 'object' THEN
     RETURN jsonb_build_object('sucesso', false, 'codigo', 'ALTERACOES_INVALIDAS', 'mensagem', 'Envie as alterações no formato {chave: valor}.');
@@ -255,6 +194,23 @@ BEGIN
 
   -- Coerência entre campos (valores finais = atuais + alterações)
   v_final := public._fn_armazem_config_valores(p_tenant, p_armazem) || p_alteracoes;
+  -- Áreas de staging: cada finalidade usa um endereço próprio (só confere quando uma delas está sendo alterada)
+  IF p_alteracoes ?| ARRAY['cfg.endereco_staging_id', 'cfg.endereco_cancelamento_id', 'cfg.endereco_avaria_id', 'cfg.endereco_quarentena_id'] THEN
+    SELECT a.chave AS f1, a.nome AS n1, b.chave AS f2, b.nome AS n2, e.descricao INTO v_rep FROM (VALUES ('cfg.endereco_staging_id', 'abastecimento'), ('cfg.endereco_cancelamento_id', 'cancelamento'),
+             ('cfg.endereco_avaria_id', 'avaria'), ('cfg.endereco_quarentena_id', 'quarentena')) a(chave, nome)
+      JOIN (VALUES ('cfg.endereco_staging_id', 'abastecimento'), ('cfg.endereco_cancelamento_id', 'cancelamento'),
+             ('cfg.endereco_avaria_id', 'avaria'), ('cfg.endereco_quarentena_id', 'quarentena')) b(chave, nome) ON a.chave < b.chave
+      JOIN public.endereco e ON e.id = (v_final->>a.chave)::uuid
+     WHERE v_final->>a.chave IS NOT NULL AND v_final->>a.chave = v_final->>b.chave
+       AND (p_alteracoes ? a.chave OR p_alteracoes ? b.chave)
+     LIMIT 1;
+    IF FOUND THEN
+      RETURN jsonb_build_object('sucesso', false, 'codigo', 'CONFIG_AREA_REPETIDA',
+        'chave', CASE WHEN p_alteracoes ? v_rep.f2 THEN v_rep.f2 ELSE v_rep.f1 END,
+        'mensagem', format('O endereço %s está em duas áreas de staging (%s e %s). Cada área usa um endereço próprio.',
+          v_rep.descricao, v_rep.n1, v_rep.n2));
+    END IF;
+  END IF;
   IF (v_final->>'cfg.gerar_tarefa_retirada')::boolean AND v_final->>'cfg.endereco_cancelamento_id' IS NULL THEN
     RETURN jsonb_build_object('sucesso', false, 'codigo', 'CONFIG_CANCELAMENTO_SEM_ENDERECO', 'chave', 'cfg.gerar_tarefa_retirada',
       'mensagem', 'Para gerar tarefas de armazenagem do cancelamento, escolha antes o endereço de cancelamento.');
@@ -410,6 +366,7 @@ BEGIN
   v_err := public._fn_armazem_config_validar(v_tenant, p_armazem_id, p_alteracoes);
   IF v_err IS NOT NULL THEN RETURN v_err; END IF;
 
+  BEGIN -- gravação única: erro de gatilho (ex.: staging do abastecimento) volta no envelope e desfaz o histórico
   v_atual := public._fn_armazem_config_valores(v_tenant, p_armazem_id);
   -- Só o que mudou de verdade
   FOR k, v IN SELECT * FROM jsonb_each(p_alteracoes) LOOP
@@ -461,6 +418,11 @@ BEGIN
     EXECUTE 'UPDATE public.regra_armazenagem SET ' || v_set || ', updated_by = $2, updated_at = now() WHERE id = $3'
       USING v_cols, v_usuario, v_reg_id;
   END LOOP;
+  EXCEPTION WHEN others THEN
+    v_r := public._fn_mov_erro_json(SQLSTATE, SQLERRM);
+    IF v_r IS NULL THEN RAISE; END IF;
+    RETURN v_r;
+  END;
 
   v_r := jsonb_build_object('sucesso', true, 'codigo', 'CONFIG_SALVA',
                             'mensagem', format('%s %s.', v_n, CASE WHEN v_n = 1 THEN 'configuração salva' ELSE 'configurações salvas' END),

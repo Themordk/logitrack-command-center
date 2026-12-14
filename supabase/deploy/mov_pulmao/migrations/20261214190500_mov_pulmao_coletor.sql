@@ -665,7 +665,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO 'public'
 AS $function$
-DECLARE v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_r jsonb; t record; v_doc uuid; v_tarefas uuid[]; v_execs uuid[]; v_fim timestamptz;
+DECLARE v_xmin xid; v_ev_ini timestamptz; v_ctx jsonb; v_tenant uuid; v_usuario uuid; v_r jsonb; t record; v_doc uuid; v_tarefas uuid[]; v_execs uuid[]; v_fim timestamptz;
   v_ends uuid[]; v_hus uuid[]; m record; l uuid; v_nt uuid; v_mapa jsonb := '{}'::jsonb; v_h uuid; v_rec jsonb; v_total numeric := 0;
   v_novo_doc uuid := COALESCE(p_id_operacao, gen_random_uuid()); v_tipo text;
 BEGIN
@@ -701,13 +701,18 @@ BEGIN
       INTO v_fim, v_ends, v_hus
       FROM public.estoque_movimento em WHERE em.tarefa_execucao_id = ANY (v_execs);
     v_hus := ARRAY(SELECT DISTINCT x FROM unnest(v_hus) x WHERE x IS NOT NULL);
+    -- transação do movimento (o ledger e os eventos dele foram gravados juntos) e a hora do 1º evento dele
+    SELECT em.xmin INTO v_xmin FROM public.estoque_movimento em WHERE em.tarefa_execucao_id = ANY (v_execs) LIMIT 1;
+    SELECT min(he.created_at) INTO v_ev_ini FROM public.hu_evento he WHERE he.hu_id = ANY (COALESCE(v_hus, '{}')) AND he.xmin = v_xmin;
     IF v_fim IS NULL THEN PERFORM public._fn_mov_falha('DESFAZER_NAO_PERMITIDO', 'O movimento não tem lançamento de estoque.'); END IF;
     -- nada mudou depois: nenhum lançamento novo nos endereços ou nas HUs envolvidos
     IF EXISTS (SELECT 1 FROM public.estoque_movimento em
                 WHERE em.tenant_id = v_tenant AND em.criado_em > v_fim AND NOT (em.tarefa_execucao_id = ANY (v_execs))
                   AND (em.endereco_origem_id = ANY (v_ends) OR em.endereco_destino_id = ANY (v_ends)
                        OR em.hu_id = ANY (COALESCE(v_hus, '{}')) OR em.hu_destino_id = ANY (COALESCE(v_hus, '{}'))))
-       OR EXISTS (SELECT 1 FROM public.hu_evento he WHERE he.hu_id = ANY (COALESCE(v_hus, '{}')) AND he.created_at > v_fim + interval '2 seconds') THEN
+       OR EXISTS (SELECT 1 FROM public.hu_evento he WHERE he.hu_id = ANY (COALESCE(v_hus, '{}'))
+                    AND NOT (he.xmin = v_xmin) AND he.created_at > COALESCE(v_ev_ini, v_fim)
+                    AND he.evento NOT IN ('IMPRESSA', 'VERIFICADA')) THEN
       PERFORM public._fn_mov_falha('DESFAZER_SALDO_MUDOU', 'Algo mudou na HU ou nos endereços depois do movimento. Para corrigir, faça um movimento novo.');
     END IF;
 
