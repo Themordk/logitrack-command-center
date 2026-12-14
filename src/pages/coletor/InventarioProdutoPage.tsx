@@ -12,6 +12,7 @@ import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { parseError, parseRpcResult } from "@/lib/errorMapper";
 import { useOfflineAction } from "@/hooks/useOfflineAction";
 import { huService, HuRpcError, normalizarCodigoHU } from "@/lib/huService";
+import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 
 
 interface Props { onNavigate: (path: string) => void; }
@@ -129,7 +130,10 @@ export function InventarioProdutoPage({ onNavigate }: Props) {
     try {
       const contagem = Number(sessionStorage.getItem("coletor_inventario_contagem") || "1");
 
+      // Chave da operação: vai junto na fila offline; se a mesma contagem for reenviada,
+      // o servidor devolve o resultado já gravado em vez de registrar de novo.
       const offlineResult = await executeOffline("fn_inventario_registrar_contagem", {
+        p_id_operacao: novaChaveOperacao(),
         p_tenant_id: tenantId,
         p_tarefa_id: tarefa.tarefa_id || tarefa.id,
         p_usuario: usuarioId,
@@ -152,6 +156,18 @@ export function InventarioProdutoPage({ onNavigate }: Props) {
 
       const rpcResult = parseRpcResult(offlineResult.data);
       if (!rpcResult.sucesso) {
+        if (rpcResult.codigo === "CONTAGEM_DESATUALIZADA") {
+          // O servidor é quem sabe qual contagem está aberta: alinha o coletor e pede nova contagem.
+          const atual = Number((rpcResult.dados as { contagem_atual?: number } | undefined)?.contagem_atual || 1);
+          result.showWarning(rpcResult.mensagem || "Este item está em outra contagem. Conte de novo.", {
+            onClose: () => resetForRecount(atual),
+          });
+          return;
+        }
+        if (rpcResult.codigo === "TAREFA_JA_CONCLUIDA") {
+          result.showWarning(rpcResult.mensagem || "Este item já foi encerrado.", { onClose: advanceToNext });
+          return;
+        }
         result.showError(rpcResult, { context: "inventario-contagem" });
         return;
       }
@@ -171,7 +187,7 @@ export function InventarioProdutoPage({ onNavigate }: Props) {
           });
           break;
         case "DIVERGENCIA_FINAL":
-          result.showWarning("Três contagens divergentes. Divergência final registrada.", { onClose: advanceToNext });
+          result.showWarning("Três contagens divergentes. O supervisor vai definir a quantidade final.", { onClose: advanceToNext });
           break;
         default:
           result.showSuccess("Contagem registrada com sucesso!", { onClose: advanceToNext });

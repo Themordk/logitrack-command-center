@@ -15,8 +15,8 @@ export type Operador =
   | "maior" | "maior_igual" | "menor" | "menor_igual" | "existe" | "nao_existe";
 
 export type EntidadeDocumento = "documento_entrada" | "documento_saida";
-/** Tudo o que pode disparar um fluxo: documentos, movimentação interna (estoque.*) e o botão Importar do ERP (importar.*). */
-export type EntidadeRetorno = EntidadeDocumento | "movimentacao_interna" | "cadastro_importacao";
+/** Tudo o que pode disparar um fluxo: documentos, movimentação interna (estoque.*), o botão Importar do ERP (importar.*) e o inventário finalizado (inventario.*). */
+export type EntidadeRetorno = EntidadeDocumento | "movimentacao_interna" | "cadastro_importacao" | "inventario";
 export type AuthTipo = "nenhuma" | "api_key" | "bearer" | "basic" | "hmac";
 export type MetodoHttp = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Combinador = "e" | "ou";

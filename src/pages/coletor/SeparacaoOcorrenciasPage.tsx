@@ -214,7 +214,8 @@ export function SeparacaoOcorrenciasPage({ onNavigate }: Props) {
         if (!error && !solic?.sucesso) throw new Error(solic?.mensagem || "Não foi possível registrar a solicitação.");
         if (error) throw error;
 
-        result.showSuccess("Solicitação de abastecimento registrada com sucesso!", { onClose: advanceToNext });
+        // O banco diz o que aconteceu: tarefa gerada, já a caminho, sem saldo no pulmão ou só registrada.
+        result.showSuccess(solic?.mensagem || "Solicitação de abastecimento registrada.", { onClose: advanceToNext });
         setShowMotivoModal(null);
       }
     } catch (err: unknown) {

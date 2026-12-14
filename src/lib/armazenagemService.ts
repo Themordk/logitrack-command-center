@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { DestinoArmazenagem, DestinoRecomendado } from "@/types/armazenagem";
+import type { EanEmbalagemDestino, DocumentoTarefaArmazenagem, DestinoArmazenagem, DestinoRecomendado } from "@/types/armazenagem";
 import type { DashboardCancelamento, RespostaArmazenagemCancelamento } from "@/types/armazenagemCancelamento";
 
 export function lerPulmaoHabilitado(armazemId: string | null): boolean {
@@ -110,6 +110,105 @@ export async function buscarDestinoArmazenagem(params: {
   }
   return parsed;
 }
+
+/* ───────────── Telas Conferir produto e Armazenar: leituras pelo banco (11/12/2026) ───────────── */
+
+interface RespostaColetorArmz<T> { sucesso: boolean; codigo: string; mensagem?: string; dados?: T; }
+
+/** Recusa de negócio das RPCs da armazenagem no formato que o errorMapper reconhece ({codigo, mensagem}). */
+export class ErroArmazenagem extends Error {
+  codigo: string;
+  mensagem: string;
+  constructor(codigo: string, mensagem: string) {
+    super(mensagem);
+    this.codigo = codigo;
+    this.mensagem = mensagem;
+  }
+}
+
+async function chamarColetorArmz<T>(nome: string, parametros: Record<string, unknown>, falha: string): Promise<RespostaColetorArmz<T>> {
+  const r = await chamarRpcArmazenagem<RespostaColetorArmz<T> | null>(nome, parametros);
+  if (!r) throw new ErroArmazenagem("ERRO", falha);
+  if (!r.sucesso) throw new ErroArmazenagem(r.codigo || "ERRO", r.mensagem || falha);
+  return r;
+}
+
+export interface EnderecoLidoArmazenagem { id: string; descricao: string; tipo: string; situacao: string; codigo: number; }
+
+/**
+ * Endereço lido na tela Armazenar (rpc_coletor_armz_ler_endereco): o banco recusa com código o que não serve
+ * (não encontrado, outro armazém, bloqueado, endereço de cancelamento) e avisa TIPO_DIFERENTE.
+ */
+export async function lerEnderecoArmazenagem(p: {
+  codigo: string; tarefaId: string; destinoTipo?: "PICKING" | "PULMAO" | null; origemCancelamentoId?: string | null;
+}): Promise<{ endereco: EnderecoLidoArmazenagem; aviso: "TIPO_DIFERENTE" | null }> {
+  const r = await chamarColetorArmz<{ endereco: EnderecoLidoArmazenagem; aviso: "TIPO_DIFERENTE" | null }>(
+    "rpc_coletor_armz_ler_endereco",
+    { p_codigo: p.codigo, p_tarefa_id: p.tarefaId, p_destino_tipo: p.destinoTipo ?? null, p_origem_cancelamento_id: p.origemCancelamentoId || null },
+    "Não foi possível ler o endereço. Tente de novo.",
+  );
+  return { endereco: r.dados!.endereco, aviso: r.dados?.aviso ?? null };
+}
+
+export interface DocumentoCanceladoTarefa {
+  cancelado: boolean;
+  documentoEntradaId: string | null;
+  numeroNf: string;
+  motivo: string;
+  origem: string;
+}
+
+/** Alguma NF do movimento da tarefa foi cancelada? (rpc_coletor_armz_documento_cancelado, olha todas as NFs) */
+export async function documentoCanceladoNaTarefa(tarefaId: string): Promise<DocumentoCanceladoTarefa> {
+  const r = await chamarColetorArmz<{ cancelado: boolean; documento_entrada_id: string | null; numero_nf: string | null; motivo: string | null; origem: string | null }>(
+    "rpc_coletor_armz_documento_cancelado", { p_tarefa_id: tarefaId }, "Não foi possível conferir o documento.",
+  );
+  const d = r.dados;
+  return {
+    cancelado: d?.cancelado === true,
+    documentoEntradaId: d?.documento_entrada_id ?? null,
+    numeroNf: d?.numero_nf ?? "",
+    motivo: d?.motivo ?? "Cancelamento solicitado",
+    origem: d?.origem ?? "ERP",
+  };
+}
+
+/** Registro da sugestão de destino depois de armazenar (não crítico; repetir a mesma operação não duplica). */
+export async function registrarSugestaoArmazenagem(p: {
+  tarefaId: string; enderecoEscolhidoId: string; enderecoRecomendadoId?: string | null; enderecoDestinoId?: string | null;
+  motivo?: string | null; quantidade: number; lote?: string | null; idOperacao: string;
+}): Promise<void> {
+  await chamarColetorArmz<{ id: string | null }>("rpc_coletor_armz_registrar_sugestao", {
+    p_tarefa_id: p.tarefaId,
+    p_endereco_escolhido_id: p.enderecoEscolhidoId,
+    p_endereco_recomendado_id: p.enderecoRecomendadoId || null,
+    p_endereco_destino_id: p.enderecoDestinoId || null,
+    p_motivo: p.motivo || null,
+    p_quantidade: p.quantidade,
+    p_lote: p.lote || null,
+    p_id_operacao: p.idOperacao,
+  }, "Não foi possível registrar a sugestão.");
+}
+
+/** NFs do movimento da tarefa escolhida, guardadas pela Conferir produto para a Armazenar vigiar o cancelamento. */
+export const CHAVE_DOCUMENTOS_TAREFA = "coletor_armazenagem_documentos";
+
+export function guardarDocumentosTarefa(docs: DocumentoTarefaArmazenagem[] | null | undefined): void {
+  try { sessionStorage.setItem(CHAVE_DOCUMENTOS_TAREFA, JSON.stringify(docs ?? [])); } catch { /* sem storage: a checagem antes de armazenar continua */ }
+}
+
+export function lerDocumentosTarefa(): DocumentoTarefaArmazenagem[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CHAVE_DOCUMENTOS_TAREFA) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** EANs do destino no formato guardado no aparelho (chave ean_emb_produto_<produto>, como antes). */
+export const eansParaConferencia = (eans: EanEmbalagemDestino[] | null | undefined): { ean: string; fator: number }[] =>
+  (eans ?? []).map((e) => ({ ean: normalizarCodigoLido(e.ean), fator: Number(e.fator) || 1 }));
 
 /* ───────────── Leitura de EAN na lista de itens da armazenagem ───────────── */
 

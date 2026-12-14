@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, AlertTriangle, XCircle, Copy, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/collapsible";
 import { toast } from "sonner";
 import { formatErrorForCopy } from "@/lib/errorMapper";
+import { avisoAbertoAgora, pedirFocoLeitura } from "@/lib/coletorFoco";
 
 export interface ResultDialogProps {
   open: boolean;
@@ -63,16 +64,24 @@ export function ResultDialog({
   coletorMode = false,
 }: ResultDialogProps) {
   const [techOpen, setTechOpen] = useState(false);
+  // Coletor: o Enter que sobra da leitura não pode fechar o aviso; ao fechar, o campo de leitura volta a ter foco
+  const abertoEm = useRef(0);
+  const conteudoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { abertoEm.current = open ? Date.now() : 0; }, [open]);
+  const fecharSePuder = (fechar: () => void) => {
+    if (coletorMode && avisoAbertoAgora(abertoEm.current)) return;
+    fechar();
+  };
 
   const config = TYPE_CONFIG[type];
   const IconComponent = config.icon;
   const iconSize = coletorMode ? 56 : 40;
   const hasTechnicalDetails = !coletorMode && Boolean(errorCode || technicalMessage);
 
-  const handleConfirm = () => {
+  const handleConfirm = () => fecharSePuder(() => {
     if (onConfirm) onConfirm();
     else onClose();
-  };
+  });
 
   const handleCopyError = () => {
     const text = formatErrorForCopy({
@@ -90,11 +99,14 @@ export function ResultDialog({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
+        if (!isOpen) fecharSePuder(onClose);
       }}
     >
       <DialogContent
+        ref={conteudoRef}
         className={`max-w-md bg-card border ${config.borderColor} text-foreground`}
+        onOpenAutoFocus={coletorMode ? (e) => { e.preventDefault(); conteudoRef.current?.focus(); } : undefined}
+        onCloseAutoFocus={coletorMode ? (e) => { e.preventDefault(); pedirFocoLeitura(); } : undefined}
       >
         <div className="flex flex-col items-center text-center gap-3 pt-2">
           {/* Ícone */}

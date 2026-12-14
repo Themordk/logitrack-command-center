@@ -67,6 +67,18 @@ describe("situação do item", () => {
     expect(seloStatusItem("EM_ANDAMENTO")).toEqual({ rotulo: "Em conferência", tom: "info" });
   });
 
+  it("EM_ANDAMENTO com quantidade armazenada é armazenagem parcial (caso do movimento 333)", () => {
+    expect(seloStatusItem("EM_ANDAMENTO", 18)).toEqual({ rotulo: "Armazenagem parcial", tom: "info" });
+    expect(seloStatusItem("EM_ANDAMENTO", 0)).toEqual({ rotulo: "Em conferência", tom: "info" });
+    expect(seloStatusItem("EM_ANDAMENTO", null)).toEqual({ rotulo: "Em conferência", tom: "info" });
+    expect(situacaoItemEntrada("EM_ANDAMENTO", 18)).toBe("aguardando_armazenagem");
+    expect(situacaoItemEntrada("ARMAZENADO", 19)).toBe("armazenado");
+    const parcial = item({ qtd_esperada: 19, qtd_conferida: 19, qtd_armazenada: 18, status_item_movimento: "EM_ANDAMENTO" });
+    expect(itemAtendeFiltro(parcial, "aguardando_armazenagem")).toBe(true);
+    expect(itemAtendeFiltro(parcial, "aguardando_conferencia")).toBe(false);
+    expect(diferencaItem(item({ qtd_esperada: 19, qtd_conferida: 18, qtd_armazenada: 10, status_item_movimento: "EM_ANDAMENTO" }))).toBe(-1);
+  });
+
   it("diferença só depois de conferir", () => {
     expect(diferencaItem(item({ qtd_conferida: 4, status_item_movimento: "EM_ANDAMENTO" }))).toBeNull();
     expect(diferencaItem(item({ qtd_conferida: 8, status_item_movimento: "DIVERGENTE" }))).toBe(-2);

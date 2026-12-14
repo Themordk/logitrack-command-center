@@ -1,41 +1,45 @@
-import { useState, useEffect, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Filter, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { useDebounce } from "@/hooks/useDebounce";
-import { toast } from "sonner";
-import { Loader2, ChevronLeft, ChevronRight, Search, Plus, Eye, MoreHorizontal, Play, Pause, CheckCircle } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { ChipsFiltro } from "@/components/movimentos/celular";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/utils/dateTime";
-import { parseError, parseRpcResult } from "@/lib/errorMapper";
-import { ACAO, usePodeExecutar } from "@/lib/acoesOperacao";
-import { Button } from "@/components/ui/button";
-import { usePermissions } from "@/contexts/PermissionsContext";
+import type { AcaoStatusInventario } from "@/lib/inventarioOperacao";
 import { CRITERIO_LABELS } from "@/modules/inventario/criterios";
-
-
-const STATUS_MAP: Record<string, { label: string; class: string }> = {
-  CRIADO: { label: "Criado", class: "bg-gray-500/15 text-gray-400 border-gray-500/30" },
-  GERANDO_TAREFAS: { label: "Gerando Tarefas", class: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30" },
-  EM_CONTAGEM: { label: "Em Contagem", class: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
-  AGUARDANDO_RECONTAGEM: { label: "Aguard. Recontagem", class: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
-  EM_ANALISE: { label: "Em Análise", class: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
-  FINALIZADO: { label: "Finalizado", class: "bg-green-500/15 text-green-400 border-green-500/30" },
-};
-
-const TIPO_MAP: Record<string, string> = {
-  GERAL: "Geral",
-  ROTATIVO: "Rotativo",
-  ZONA: "Zona",
-  ENDERECO: "Endereço",
-  PRODUTO: "Produto",
-  GRUPO_PRODUTO: "Grupo de Produto",
-};
-
-const TIPO_EXECUCAO_MAP: Record<string, string> = {
-  AUDITORIA: "Auditoria",
-  ATUALIZACAO: "Atualização",
-};
+import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
+import { EXECUCAO_INVENTARIO, STATUS_INVENTARIO, TIPO_INVENTARIO } from "@/modules/inventario/inventarioItens.service";
+import {
+  ROTULO_ACAO,
+  acaoDeSupervisao,
+  acoesDoStatus,
+  podeExecutarAcao,
+  textoPrazo,
+} from "@/modules/inventario/inventarioStatus.service";
+import { AcaoInventarioDialog, type InventarioAlvo } from "@/modules/inventario/components/AcaoInventarioDialog";
+import {
+  OPCOES_FILTRO_ERP_INVENTARIO, seloErpInventario, valoresFiltroErpInventario, type FiltroErpInventario,
+} from "@/modules/inventario/inventarioErp.service";
+import { EmptyState, PageHeader, StatusPill, fmtNumero } from "@/components/ds";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface Inventario {
   id: string;
@@ -46,328 +50,485 @@ interface Inventario {
   descricao: string | null;
   status: string;
   criado_em: string | null;
-  criado_por_nome?: string;
+  criado_por_nome: string | null;
   total_itens: number | null;
   total_divergencias: number | null;
   acuracidade: number | null;
+  dias_aberto: number | null;
+  prazo_alerta_dias: number | null;
+  prazo_excedido: boolean | null;
+  modalidade_apuracao?: string | null;
+  integracao_status?: string | null;
 }
 
-interface Props { onNavigate: (path: string) => void; }
+interface Props {
+  onNavigate: (path: string) => void;
+}
+
+const TAMANHO_PAGINA = 20;
+const hojeLocal = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" });
+
+/** Sem item contado não há acuracidade: o banco grava 0, a tela mostra "—". */
+function temAcuracidade(inv: { acuracidade: number | null; total_itens: number | null }): boolean {
+  return inv.acuracidade != null && Number(inv.total_itens ?? 0) > 0;
+}
 
 export function InventarioPage({ onNavigate }: Props) {
-  const { tenantId, usuarioId, empresaId, armazemId } = useTenant();
-  const pode = usePodeExecutar();
+  const { tenantId, empresaId, armazemId, armazemNome } = useTenant();
   const { can } = usePermissions();
-  const [page, setPage] = useState(1);
-  const pageSize = 20;
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
+  const [pagina, setPagina] = useState(1);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
 
-  // Filters
-  const [filterDateFrom, setFilterDateFrom] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" }));
-  const [filterDateTo, setFilterDateTo] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" }));
-  const [filterTipo, setFilterTipo] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
-  const [filterCodigo, setFilterCodigo] = useState("");
-  const debouncedCodigo = useDebounce(filterCodigo, 400);
+  const [dataDe, setDataDe] = useState(hojeLocal);
+  const [dataAte, setDataAte] = useState(hojeLocal);
+  const [tipo, setTipo] = useState("");
+  const [status, setStatus] = useState("");
+  const [numero, setNumero] = useState("");
+  const [erp, setErp] = useState<FiltroErpInventario>("");
+  const numeroDebounced = useDebounce(numero, 400);
+
+  const [alvo, setAlvo] = useState<InventarioAlvo | null>(null);
+  const [acao, setAcao] = useState<AcaoStatusInventario | null>(null);
 
   useEffect(() => {
-    setPage(1);
-  }, [tenantId, empresaId, armazemId, filterStatus, filterTipo, debouncedCodigo, filterDateFrom, filterDateTo]);
+    setPagina(1);
+  }, [tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte, erp]);
 
-  const listQuery = useQuery({
-    queryKey: [
-      "inventarios-list",
-      tenantId, empresaId, armazemId,
-      filterStatus, filterTipo, debouncedCodigo, filterDateFrom, filterDateTo,
-      page,
-    ],
+  const chave = ["inventarios-list", tenantId, empresaId, armazemId, status, tipo, numeroDebounced, dataDe, dataAte, erp, pagina];
+  const lista = useQuery({
+    queryKey: chave,
+    enabled: !!tenantId && !!empresaId,
+    // Sempre busca ao abrir a tela: quem volta de "Novo inventário" vê o que acabou de criar
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async () => {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-      let query = (supabase as any)
+      const de = (pagina - 1) * TAMANHO_PAGINA;
+      let q = supabase
         .from("vw_inventario_lista")
-        .select("id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, criado_por, total_itens, total_divergencias, acuracidade, criado_por_nome", { count: "exact" })
-        .eq("tenant_id", tenantId)
-        .eq("empresa_id", empresaId)
+        .select(
+          "id, numero_inventario, tipo_inventario, tipo_execucao, descricao, status, criado_em, total_itens, total_divergencias, acuracidade, criado_por_nome, dias_aberto, prazo_alerta_dias, prazo_excedido, modalidade_apuracao, integracao_status",
+          { count: "exact" },
+        )
+        .eq("tenant_id", tenantId!)
+        .eq("empresa_id", empresaId!)
         .order("numero_inventario", { ascending: false })
-        .range(from, to);
-      if (armazemId) query = query.eq("armazem_id", armazemId);
-      if (filterStatus) query = query.eq("status", filterStatus);
-      if (filterTipo) query = query.eq("tipo_inventario", filterTipo);
-      if (debouncedCodigo) query = query.eq("numero_inventario", Number(debouncedCodigo));
-      if (filterDateFrom) query = query.gte("criado_em", filterDateFrom + "T00:00:00");
-      if (filterDateTo) query = query.lte("criado_em", filterDateTo + "T23:59:59");
-      const { data, error, count } = await query;
+        .range(de, de + TAMANHO_PAGINA - 1);
+      if (armazemId) q = q.eq("armazem_id", armazemId);
+      if (status) q = q.eq("status", status as never);
+      if (tipo) q = q.eq("tipo_inventario", tipo as never);
+      if (numeroDebounced) q = q.eq("numero_inventario", Number(numeroDebounced));
+      const valoresErp = valoresFiltroErpInventario(erp);
+      if (valoresErp) q = q.in("integracao_status", valoresErp);
+      if (dataDe) q = q.gte("criado_em", `${dataDe}T00:00:00`);
+      if (dataAte) q = q.lte("criado_em", `${dataAte}T23:59:59`);
+      const { data, error, count } = await q;
       if (error) throw error;
-      const rows: Inventario[] = (data || []).map((inv: any) => ({ ...inv, criado_por_nome: inv.criado_por_nome || "—" }));
-      const rotativos = rows.filter(inv => inv.tipo_inventario === "ROTATIVO");
-      if (rotativos.length && tenantId && empresaId) {
-        const { data: criterios, error: erroCriterios } = await supabase.from("inventario")
-          .select("id, criterio_selecao").eq("tenant_id", tenantId).eq("empresa_id", empresaId)
-          .in("id", rotativos.map(inv => inv.id));
+      const rows = (data ?? []) as unknown as Inventario[];
+
+      // O critério do rotativo não está na view: busca de uma vez para a página
+      const rotativos = rows.filter((inv) => inv.tipo_inventario === "ROTATIVO");
+      if (rotativos.length) {
+        const { data: criterios, error: erroCriterios } = await supabase
+          .from("inventario")
+          .select("id, criterio_selecao")
+          .eq("tenant_id", tenantId!)
+          .eq("empresa_id", empresaId!)
+          .in("id", rotativos.map((inv) => inv.id));
         if (erroCriterios) throw erroCriterios;
-        const porId = new Map((criterios || []).map(inv => [inv.id, inv.criterio_selecao]));
+        const porId = new Map((criterios ?? []).map((c) => [c.id, c.criterio_selecao]));
         for (const inv of rotativos) inv.criterio_selecao = porId.get(inv.id) ?? null;
       }
-      return { rows, count: count || 0 };
+      return { rows, total: count ?? 0 };
     },
-    enabled: !!tenantId && !!empresaId,
-    staleTime: 30_000,
   });
 
-  const inventarios = listQuery.data?.rows ?? [];
-  const total = listQuery.data?.count ?? 0;
-  const loading = listQuery.isLoading;
-  const fetchInventarios = useCallback(() => { listQuery.refetch(); }, [listQuery]);
+  const inventarios = lista.data?.rows ?? [];
+  const total = lista.data?.total ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA));
+
+  const podeAcao = (a: AcaoStatusInventario) => podeExecutarAcao(can, a);
+
+  const abrirAcao = (inv: Inventario, a: AcaoStatusInventario) => {
+    setAlvo({ id: inv.id, numero: inv.numero_inventario });
+    setAcao(a);
+  };
+
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: ["inventarios-list"] });
+
+  const verItens = (inv: Inventario) =>
+    onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`);
+
+  const verAcompanhamento = (inv: Inventario) =>
+    onNavigate(`/atividades/inventario/${inv.id}/acompanhamento?numero=${inv.numero_inventario}`);
+
+  /** Inventário contado por endereço abre no acompanhamento; os antigos (por tarefa), nos itens. */
+  const abrir = (inv: Inventario) => (inv.modalidade_apuracao ? verAcompanhamento(inv) : verItens(inv));
+
+  const limparFiltros = () => {
+    setDataDe(hojeLocal());
+    setDataAte(hojeLocal());
+    setTipo("");
+    setStatus("");
+    setNumero("");
+    setErp("");
+  };
+
+  /** Filtros do painel recolhido no celular (o status fica nos chips, sempre à vista). */
+  const qtdFiltros = [dataDe !== hojeLocal() || dataAte !== hojeLocal(), !!tipo, !!erp, !!numero].filter(Boolean).length;
+  const podeCriar = can("web.atividades.inventario", "CREATE");
 
   useEffect(() => {
-    if (listQuery.error) toast.error((listQuery.error as Error).message);
-  }, [listQuery.error]);
+    if (lista.error) toast.error((lista.error as Error).message);
+  }, [lista.error]);
 
-  const handleSearch = () => {
-    setPage(1);
-    fetchInventarios();
+  const menuAcoes = (inv: Inventario) => {
+    const acoes = acoesDoStatus(inv.status, !!inv.modalidade_apuracao).filter(podeAcao);
+    const comuns = acoes.filter((a) => !acaoDeSupervisao(a));
+    const supervisao = acoes.filter(acaoDeSupervisao);
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="max-md:h-11 max-md:w-11" aria-label={`Ações do inventário ${inv.numero_inventario}`}>
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {inv.modalidade_apuracao && <DropdownMenuItem className="max-md:min-h-11" onSelect={() => verAcompanhamento(inv)}>Acompanhamento</DropdownMenuItem>}
+          <DropdownMenuItem className="max-md:min-h-11" onSelect={() => verItens(inv)}>Ver itens</DropdownMenuItem>
+          {comuns.length > 0 && <DropdownMenuSeparator />}
+          {comuns.map((a) => (
+            <DropdownMenuItem key={a} className="max-md:min-h-11" onSelect={() => abrirAcao(inv, a)}>{ROTULO_ACAO[a]}</DropdownMenuItem>
+          ))}
+          {supervisao.length > 0 && <DropdownMenuSeparator />}
+          {supervisao.map((a) => (
+            <DropdownMenuItem key={a} onSelect={() => abrirAcao(inv, a)} className="text-danger focus:text-danger max-md:min-h-11">
+              {ROTULO_ACAO[a]}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   };
 
-  const handleChangeStatus = async (invId: string, newStatus: string, label: string) => {
-    setOpenMenuId(null);
-    try {
-      if (newStatus === "FINALIZADO") {
-        // Finalização segue o processo completo via RPC (grava contagens,
-        // acuracidade e status), nunca update direto do status.
-        if (!tenantId || !usuarioId) {
-          toast.error("Sessão inválida. Recarregue a página e tente novamente.");
-          return;
-        }
-        const { data, error } = await supabase.rpc("fn_inventario_finalizar_geral", {
-          p_tenant_id: tenantId,
-          p_inventario_id: invId,
-          p_usuario_id: usuarioId,
-        });
-        if (error) throw error;
-        const rpcResult = parseRpcResult(data);
-        if (!rpcResult.sucesso) {
-          throw new Error(rpcResult.mensagem || "Erro ao finalizar o inventário.");
-        }
-      } else {
-        const { error } = await (supabase as any).rpc("rpc_inventario_liberar_ou_pausar", {
-          p_inventario_id: invId,
-          p_status: newStatus,
-        });
-        if (error) throw error;
-      }
-      toast.success(`Inventário ${label} com sucesso!`);
-      fetchInventarios();
-    } catch (err: any) {
-      toast.error(parseError(err, "inventario-page").title);
-    }
+  const seloStatus = (inv: Inventario) => {
+    const st = STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const };
+    return <StatusPill tone={st.tom}>{st.rotulo}</StatusPill>;
   };
 
-  const totalPages = Math.ceil(total / pageSize);
+  /** ERP e prazo: ao lado do status na tabela, numa linha própria no cartão do celular. */
+  const temSelosExtras = (inv: Inventario) => !!seloErpInventario(inv.integracao_status) || !!inv.prazo_excedido;
+  const selosExtras = (inv: Inventario) => (
+    <>
+      {(() => {
+        const selo = seloErpInventario(inv.integracao_status);
+        return selo ? <StatusPill tone={selo.tom}>{selo.rotulo}</StatusPill> : null;
+      })()}
+      {inv.prazo_excedido && (
+        <StatusPill tone="warning" title={textoPrazo(inv.dias_aberto, inv.prazo_alerta_dias) ?? undefined}>
+          {`Aberto há ${fmtNumero(Number(inv.dias_aberto ?? 0))} dias`}
+        </StatusPill>
+      )}
+    </>
+  );
 
-  const inputClass = "h-8 px-2 rounded-md border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-primary";
+  const selos = (inv: Inventario) => (
+    <div className="flex flex-wrap items-center gap-1">
+      {seloStatus(inv)}
+      {selosExtras(inv)}
+    </div>
+  );
 
-  const fmtDate = (d: string | null) => formatDate(d);
+  const tipoTexto = (inv: Inventario) =>
+    `${TIPO_INVENTARIO[inv.tipo_inventario] ?? inv.tipo_inventario}${
+      inv.tipo_inventario === "ROTATIVO" && inv.criterio_selecao ? ` · ${CRITERIO_LABELS[inv.criterio_selecao] ?? inv.criterio_selecao}` : ""
+    }${inv.modalidade_apuracao ? ` · ${MODALIDADE_ROTULO[inv.modalidade_apuracao as ModalidadeApuracao] ?? inv.modalidade_apuracao}` : ""}`;
+
+  const campo = "h-9 w-full max-md:h-11 md:w-40";
+  const camposFiltro = (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="inv-de" className="text-body-sm font-medium">Criado de</Label>
+        <Input id="inv-de" type="date" value={dataDe} onChange={(e) => e.target.value && setDataDe(e.target.value)} className={campo} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="inv-ate" className="text-body-sm font-medium">até</Label>
+        <Input id="inv-ate" type="date" value={dataAte} onChange={(e) => e.target.value && setDataAte(e.target.value)} className={campo} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-body-sm font-medium">Tipo</Label>
+        <Select value={tipo || "TODOS"} onValueChange={(v) => setTipo(v === "TODOS" ? "" : v)}>
+          <SelectTrigger className="h-9 w-full max-md:h-11 md:w-48" aria-label="Tipo"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="TODOS">Todos</SelectItem>
+            {Object.entries(TIPO_INVENTARIO).map(([k, v]) => (
+              <SelectItem key={k} value={k}>{v}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {!isMobile && (
+        <div className="flex flex-col gap-1">
+          <Label className="text-body-sm font-medium">Status</Label>
+          <Select value={status || "TODOS"} onValueChange={(v) => setStatus(v === "TODOS" ? "" : v)}>
+            <SelectTrigger className="h-9 w-48" aria-label="Status"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TODOS">Todos</SelectItem>
+              {Object.entries(STATUS_INVENTARIO).map(([k, v]) => (
+                <SelectItem key={k} value={k}>{v.rotulo}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      <div className="flex flex-col gap-1">
+        <Label className="text-body-sm font-medium">ERP</Label>
+        <Select value={erp || "TODOS"} onValueChange={(v) => setErp(v === "TODOS" ? "" : (v as FiltroErpInventario))}>
+          <SelectTrigger className="h-9 w-full max-md:h-11 md:w-44" aria-label="Situação no ERP"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="TODOS">Todos</SelectItem>
+            {OPCOES_FILTRO_ERP_INVENTARIO.map((o) => (
+              <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="inv-numero" className="text-body-sm font-medium">Nº</Label>
+        <Input
+          id="inv-numero"
+          inputMode="numeric"
+          value={numero}
+          onChange={(e) => setNumero(e.target.value.replace(/\D/g, ""))}
+          className="h-9 w-full tabular-nums max-md:h-11 md:w-24"
+        />
+      </div>
+    </>
+  );
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-3 animate-fade-in">
-      {/* Header */}
-      <div className="shrink-0 flex items-center justify-between">
-        <h1 className="text-lg font-bold text-foreground">Inventários</h1>
-        {can("web.atividades.inventario", "CREATE") && (
-          <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
-            <Plus className="h-4 w-4" aria-hidden />
-            Novo inventário
-          </Button>
-        )}
-      </div>
-
-      {/* Filters */}
-      <div className="shrink-0 flex items-end gap-3 flex-wrap">
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Data De</label>
-          <input type="date" required value={filterDateFrom} onChange={(e) => { if (e.target.value) setFilterDateFrom(e.target.value); }} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Data Até</label>
-          <input type="date" required value={filterDateTo} onChange={(e) => { if (e.target.value) setFilterDateTo(e.target.value); }} className={inputClass} />
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Tipo</label>
-          <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value)} className={cn(inputClass, "w-32")}>
-            <option value="">Todos</option>
-            {Object.entries(TIPO_MAP).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Status</label>
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={cn(inputClass, "w-36")}>
-            <option value="">Todos</option>
-            {Object.entries(STATUS_MAP).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[10px] font-medium text-muted-foreground mb-1 uppercase">Código</label>
-          <input type="number" value={filterCodigo} onChange={(e) => setFilterCodigo(e.target.value)} placeholder="Nº" className={cn(inputClass, "w-20")} />
-        </div>
-        <button onClick={handleSearch} className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 flex items-center gap-1">
-          <Search size={12} /> Filtrar
-        </button>
-      </div>
-
-      {/* Table */}
-      <div className="card-surface flex flex-col flex-1 min-h-0 overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={20} className="animate-spin text-primary" />
-            <span className="ml-3 text-sm text-muted-foreground">Carregando...</span>
-          </div>
-        ) : (
-          <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex-1 min-h-0 overflow-auto">
-              <table className="w-full">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-border bg-secondary/30">
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Código</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tipo</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tipo Execução</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Descrição</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Data Criação</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Criado Por</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Itens</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">Divergências</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">Acuracidade</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Status</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inventarios.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                        Nenhum inventário encontrado.
-                      </td>
-                    </tr>
-                  ) : (
-                    inventarios.map((inv, idx) => {
-                      const statusInfo = STATUS_MAP[inv.status] || { label: inv.status, class: "" };
-                      return (
-                        <tr key={inv.id} className={cn("border-b border-border/50 hover:bg-secondary/30 transition-colors", idx % 2 !== 0 && "bg-secondary/10")}>
-                          <td className="px-4 py-3 cursor-pointer" onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)}>
-                            <span className="font-mono text-sm font-semibold text-primary">#{inv.numero_inventario}</span>
-                          </td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground cursor-pointer" onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)}>
-                            {TIPO_MAP[inv.tipo_inventario] || inv.tipo_inventario}
-                            {inv.tipo_inventario === "ROTATIVO" && inv.criterio_selecao && <span className="text-xs"> · {CRITERIO_LABELS[inv.criterio_selecao] || inv.criterio_selecao}</span>}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground cursor-pointer" onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)}>{TIPO_EXECUCAO_MAP[inv.tipo_execucao || ""] || (inv.tipo_execucao || "—")}</td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground max-w-[200px] truncate cursor-pointer" onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)}>{inv.descricao || "—"}</td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground">{fmtDate(inv.criado_em)}</td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground">{inv.criado_por_nome}</td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground text-right">{inv.total_itens ?? 0}</td>
-                          <td className="px-4 py-3 text-sm text-right">
-                            <span className={cn(Number(inv.total_divergencias || 0) > 0 ? "text-red-400 font-semibold" : "text-muted-foreground")}>
-                              {inv.total_divergencias ?? 0}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-sm text-muted-foreground text-right">
-                            {inv.acuracidade != null ? `${Number(inv.acuracidade).toFixed(1)}%` : "—"}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={cn("text-[10px] px-2 py-0.5 rounded-full border whitespace-nowrap", statusInfo.class)}>
-                              {statusInfo.label}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1 relative">
-                              <button onClick={() => onNavigate(`/atividades/inventario/${inv.id}/itens?numero=${inv.numero_inventario}`)} className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center" title="Visualizar">
-                                <Eye size={13} />
-                              </button>
-                              {(pode(ACAO.inventarioLiberar) || pode(ACAO.inventarioPausar) || pode(ACAO.inventarioFinalizar)) && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === inv.id ? null : inv.id); }}
-                                  className="w-7 h-7 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center"
-                                  title="Opções"
-                                >
-                                  <MoreHorizontal size={13} />
-                                </button>
-                              )}
-                              {openMenuId === inv.id && (
-                                <>
-                                  <div className="fixed inset-0 z-20" onClick={() => setOpenMenuId(null)} />
-                                  <div className="absolute right-0 top-8 z-30 w-48 bg-popover border border-border rounded-lg shadow-lg py-1">
-                                    {pode(ACAO.inventarioLiberar) && (
-                                      <button
-                                        onClick={() => handleChangeStatus(inv.id, "EM_CONTAGEM", "liberado")}
-                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                      >
-                                        <Play size={12} className="text-blue-400" /> Liberar Inventário
-                                      </button>
-                                    )}
-                                    {pode(ACAO.inventarioPausar) && (
-                                      <button
-                                        onClick={() => handleChangeStatus(inv.id, "EM_ANALISE", "pausado")}
-                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                      >
-                                        <Pause size={12} className="text-yellow-400" /> Pausar Inventário
-                                      </button>
-                                    )}
-                                    {pode(ACAO.inventarioFinalizar) && (
-                                      <button
-                                        onClick={() => handleChangeStatus(inv.id, "FINALIZADO", "finalizado")}
-                                        className="w-full px-3 py-2 text-left text-xs hover:bg-secondary flex items-center gap-2 text-foreground"
-                                      >
-                                        <CheckCircle size={12} className="text-green-400" /> Finalizar Inventário
-                                      </button>
-                                    )}
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-border">
-                <span className="text-xs text-muted-foreground">
-                  Mostrando {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)} de {total}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
-                    <ChevronLeft size={14} />
-                  </button>
-                  {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                    let p: number;
-                    if (totalPages <= 7) p = i + 1;
-                    else if (page <= 4) p = i + 1;
-                    else if (page >= totalPages - 3) p = totalPages - 6 + i;
-                    else p = page - 3 + i;
-                    return (
-                      <button key={p} onClick={() => setPage(p)} className={cn("w-7 h-7 rounded text-xs transition-colors", page === p ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:text-foreground hover:bg-secondary")}>
-                        {p}
-                      </button>
-                    );
-                  })}
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
+    <div className="space-y-6 max-md:space-y-4">
+      <PageHeader
+        title="Inventários"
+        description={armazemNome ?? undefined}
+        actions={!isMobile && (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon" variant="ghost" aria-label="Atualizar" disabled={lista.isFetching}
+                  onClick={() => void lista.refetch()}>
+                  <RefreshCw className="h-4 w-4" aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Atualizar</TooltipContent>
+            </Tooltip>
+            {podeCriar && (
+              <Button size="sm" onClick={() => onNavigate("/atividades/inventario/novo")}>
+                <Plus className="h-4 w-4" aria-hidden />
+                Novo inventário
+              </Button>
             )}
-          </div>
+          </>
         )}
+      />
+
+      {isMobile ? (
+        <>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" className="h-11 flex-1" aria-expanded={filtrosAbertos} aria-controls="inv-filtros"
+              onClick={() => setFiltrosAbertos((v) => !v)}>
+              <Filter aria-hidden="true" />
+              Filtros{qtdFiltros > 0 && ` (${qtdFiltros})`}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-11" aria-label="Mais ações">
+                  <MoreHorizontal aria-hidden="true" />
+                  Mais ações
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem className="min-h-11" disabled={lista.isFetching} onSelect={() => void lista.refetch()}>
+                  <RefreshCw aria-hidden="true" /> Atualizar
+                </DropdownMenuItem>
+                {podeCriar && (
+                  <DropdownMenuItem className="min-h-11" onSelect={() => onNavigate("/atividades/inventario/novo")}>
+                    <Plus aria-hidden="true" /> Novo inventário
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          {filtrosAbertos && (
+            <div id="inv-filtros" className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3">
+              {camposFiltro}
+              {qtdFiltros > 0 && <Button variant="ghost" className="col-span-2 h-11" onClick={limparFiltros}>Limpar filtros</Button>}
+            </div>
+          )}
+          <ChipsFiltro
+            rotulo="Filtrar por status"
+            valor={status}
+            onChange={setStatus}
+            opcoes={[{ valor: "", rotulo: "Todos" }, ...Object.entries(STATUS_INVENTARIO).map(([k, v]) => ({ valor: k, rotulo: v.rotulo }))]}
+          />
+        </>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          {camposFiltro}
+          <Button variant="ghost" size="sm" onClick={limparFiltros}>Limpar</Button>
+        </div>
+      )}
+
+      {/* Celular: um cartão por inventário (identificação + status, selos, tipo, números e rodapé) */}
+      <ul aria-label="Inventários" className="flex flex-col gap-2 md:hidden">
+        {lista.isLoading ? (
+          Array.from({ length: 4 }, (_, i) => <li key={i}><Skeleton className="h-32 w-full rounded-lg" /></li>)
+        ) : inventarios.length === 0 ? (
+          <li className="rounded-lg border border-border">
+            <EmptyState
+              title="Nenhum inventário no período."
+              description="Mude as datas ou os filtros. Os inventários aparecem aqui quando são criados em Novo inventário."
+            />
+          </li>
+        ) : (
+          inventarios.map((inv) => {
+            const divergencias = Number(inv.total_divergencias ?? 0);
+            const itens = Number(inv.total_itens ?? 0);
+            return (
+              <li key={inv.id}>
+                <article
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Inventário ${inv.numero_inventario}, ${STATUS_INVENTARIO[inv.status]?.rotulo ?? inv.status}`}
+                  onClick={() => abrir(inv)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(inv); }
+                  }}
+                  className="cursor-pointer space-y-1.5 rounded-lg border border-border bg-card p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-mono text-body font-medium text-foreground">Nº {inv.numero_inventario}</span>
+                    {seloStatus(inv)}
+                    <div className="-my-2 -mr-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{menuAcoes(inv)}</div>
+                  </div>
+                  {temSelosExtras(inv) && <div className="flex flex-wrap items-center gap-1">{selosExtras(inv)}</div>}
+                  <p className="truncate text-body-sm text-foreground">
+                    {tipoTexto(inv)}
+                    <span className="text-muted-foreground"> · {EXECUCAO_INVENTARIO[inv.tipo_execucao ?? ""] ?? inv.tipo_execucao ?? "—"}</span>
+                  </p>
+                  <p className="text-body-sm text-muted-foreground tabular-nums">
+                    {fmtNumero(itens)} {itens === 1 ? "item" : "itens"} ·{" "}
+                    <span className={cn(divergencias > 0 && "font-medium text-danger")}>
+                      {fmtNumero(divergencias)} {divergencias === 1 ? "divergência" : "divergências"}
+                    </span>
+                    {temAcuracidade(inv) && ` · acuracidade ${fmtNumero(Number(inv.acuracidade), 1)}%`}
+                  </p>
+                  <p className="truncate text-caption text-muted-foreground tabular-nums">
+                    {[formatDate(inv.criado_em), inv.criado_por_nome, inv.descricao].filter(Boolean).join(" · ")}
+                  </p>
+                </article>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      {/* Tablet e computador: tabela */}
+      <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-caption font-medium text-muted-foreground">Nº</TableHead>
+              <TableHead className="text-caption font-medium text-muted-foreground">Tipo</TableHead>
+              <TableHead className="text-caption font-medium text-muted-foreground">Descrição</TableHead>
+              <TableHead className="text-caption font-medium text-muted-foreground">Criado</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Itens</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Divergências</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Acuracidade</TableHead>
+              <TableHead className="text-caption font-medium text-muted-foreground">Status</TableHead>
+              <TableHead className="text-right text-caption font-medium text-muted-foreground">Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lista.isLoading ? (
+              Array.from({ length: 6 }, (_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={9}><Skeleton className="h-5 w-full" /></TableCell>
+                </TableRow>
+              ))
+            ) : inventarios.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9}>
+                  <EmptyState
+                    title="Nenhum inventário no período."
+                    description="Mude as datas ou os filtros. Os inventários aparecem aqui quando são criados em Novo inventário."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              inventarios.map((inv) => {
+                const divergencias = Number(inv.total_divergencias ?? 0);
+                return (
+                  <TableRow key={inv.id} className="cursor-pointer text-body-sm hover:bg-muted/50" onClick={() => abrir(inv)}>
+                    <TableCell className="font-mono font-medium text-primary">{inv.numero_inventario}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {tipoTexto(inv)}
+                      <span className="block text-caption text-muted-foreground">
+                        {EXECUCAO_INVENTARIO[inv.tipo_execucao ?? ""] ?? inv.tipo_execucao ?? "—"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="max-w-[240px] truncate text-muted-foreground">{inv.descricao || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDate(inv.criado_em)}
+                      <span className="block text-caption text-muted-foreground">{inv.criado_por_nome || "—"}</span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{fmtNumero(Number(inv.total_itens ?? 0))}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", divergencias > 0 ? "font-medium text-danger" : "text-muted-foreground")}>
+                      {fmtNumero(divergencias)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {temAcuracidade(inv) ? `${fmtNumero(Number(inv.acuracidade), 1)}%` : "—"}
+                    </TableCell>
+                    <TableCell>{selos(inv)}</TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {menuAcoes(inv)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+
       </div>
+
+      {total > 0 && (
+        <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+          <span className="text-body-sm text-muted-foreground tabular-nums">
+            {fmtNumero((pagina - 1) * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min(pagina * TAMANHO_PAGINA, total))} de {fmtNumero(total)}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" className="max-md:h-11" disabled={pagina === 1} onClick={() => setPagina((p) => Math.max(1, p - 1))}>
+              Anterior
+            </Button>
+            <span className="text-body-sm text-muted-foreground tabular-nums">{pagina} / {totalPaginas}</span>
+            <Button variant="ghost" size="sm" className="max-md:h-11" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+              Próxima
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <AcaoInventarioDialog
+        inventario={alvo}
+        acao={acao}
+        onClose={() => {
+          setAlvo(null);
+          setAcao(null);
+        }}
+        onConcluido={recarregar}
+      />
     </div>
   );
 }

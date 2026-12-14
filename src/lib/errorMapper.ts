@@ -233,6 +233,81 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Este produto já foi contado neste endereço.",
     instruction: "Escaneie outro produto.",
   },
+  CONTAGEM_DESATUALIZADA: {
+    title: "Este item está em outra contagem.",
+    instruction: "Atualize a lista e conte o item de novo.",
+  },
+  INVENTARIO_TRANSICAO_INVALIDA: {
+    title: "O inventário não pode mudar para esse status.",
+    instruction: "Inventário finalizado não volta para contagem. Para corrigir, crie um novo inventário.",
+  },
+  INVENTARIO_COM_PENDENCIAS: {
+    title: "O inventário ainda tem pendências.",
+    instruction: "Termine as contagens e resolva as divergências, ou use Encerrar com pendências.",
+  },
+  INVENTARIO_COM_AJUSTE: {
+    title: "Este inventário já ajustou o estoque.",
+    instruction: "Ele não pode ser cancelado. Use Encerrar com pendências: os ajustes continuam valendo.",
+  },
+  INVENTARIO_SOBREPOSTO: {
+    title: "Esse escopo já está em outro inventário aberto.",
+    instruction: "Finalize, encerre ou cancele o outro inventário antes, ou mude o escopo.",
+  },
+  COBERTURA_INCOMPLETA: {
+    title: "Há endereços com saldo que não foram contados.",
+    instruction: "Informe o motivo para finalizar assim mesmo. O saldo desses endereços não muda.",
+  },
+  ZERAR_RECUSADO: {
+    title: "Nada foi gravado: um item recusou o zero.",
+    instruction: "Atualize a lista, confira o item indicado e tente de novo.",
+  },
+  NADA_PARA_ZERAR: {
+    title: "Nenhum item sem contagem com esses filtros.",
+    instruction: "Mude os filtros ou escolha a outra contagem.",
+  },
+  LIMITE_EXCEDIDO: {
+    title: "Itens demais para zerar de uma vez.",
+    instruction: "Use os filtros de rua ou SKU para dividir.",
+  },
+  CONTAGEM_INVALIDA: {
+    title: "Contagem inválida.",
+    instruction: "Escolha a 1ª ou a 2ª contagem.",
+  },
+  // Inventário geral por endereço
+  CONTAGEM_POR_ENDERECO: { title: "Este inventário é contado por endereço.", instruction: "Volte à lista e abra o inventário de novo." },
+  ENDERECO_JA_FECHADO: { title: "Este endereço já está fechado para contagem.", instruction: "Leia outro endereço." },
+  ENDERECO_EM_CONTAGEM: { title: "Este endereço está com outro operador.", instruction: "Escolha outro endereço." },
+  ENDERECO_EM_APURACAO: { title: "Este endereço está com o supervisor.", instruction: "Aguarde a decisão e leia outro endereço." },
+  OPERADOR_COM_ENDERECO_ABERTO: { title: "Você já tem um endereço aberto.", instruction: "Feche esse endereço antes de abrir outro." },
+  MESMO_OPERADOR_RECONTAGEM: { title: "Você já contou este endereço.", instruction: "A recontagem precisa ser feita por outro operador." },
+  RODADA_FECHADA: { title: "O endereço já foi fechado.", instruction: "A leitura não foi registrada. Abra outro endereço." },
+  RODADA_NAO_ABERTA: { title: "O endereço não está mais aberto.", instruction: "Atualize a tela." },
+  CONTAGEM_ENCERRADA: { title: "A contagem deste inventário foi encerrada.", instruction: "O supervisor está apurando as diferenças." },
+  ENDERECOS_ABERTOS: { title: "Ainda há endereços abertos.", instruction: "Feche ou peça ao supervisor para fechar ou descartar antes de encerrar." },
+  CONTAGEM_NAO_ENCERRADA: { title: "A contagem ainda não foi encerrada.", instruction: "Encerre a contagem antes de finalizar." },
+  MODALIDADE_INVALIDA: { title: "Forma de apurar inválida.", instruction: "Escolha contagem × saldo, contagem × contagem ou contagem única." },
+  MODALIDADE_SO_GERAL: { title: "A contagem por endereço vale só para o inventário geral.", instruction: "Mude o tipo de inventário ou tire a forma de apurar." },
+  MODALIDADE_NAO_PERMITIDA: { title: "Este tipo de inventário não é contado por endereço.", instruction: "Use geral, por produto, por grupo ou por subgrupo de produto." },
+  ENDERECO_FORA_DO_ESCOPO: { title: "Este endereço não faz parte do inventário.", instruction: "Leia um endereço da lista do inventário." },
+  PRODUTO_FORA_DO_ESCOPO: { title: "Este produto não faz parte do inventário.", instruction: "Leia só os produtos do inventário. A leitura não foi registrada." },
+  ESCOPO_SUBGRUPO_OBRIGATORIO: { title: "Escolha o subgrupo de produto.", instruction: "O inventário por subgrupo precisa do subgrupo." },
+  TOLERANCIA_INVALIDA: { title: "Tolerância inválida.", instruction: "Use de 0 a 100% e unidades não negativas." },
+  INVENTARIO_CONFIG_IMUTAVEL: { title: "A forma de apurar e a tolerância não mudam depois de criadas.", instruction: "Crie outro inventário se precisar mudar." },
+  RECONTAGEM_NAO_PERMITIDA: { title: "Recontagem não disponível nesta forma de apurar.", instruction: "Aceite a última contagem ou resolva item a item." },
+  RECONTAGEM_ESGOTADA: { title: "Esses endereços já tiveram 3 contagens.", instruction: "Aceite a última contagem ou resolva item a item." },
+  NADA_PARA_DECIDIR: { title: "Nenhum endereço selecionado está em apuração.", instruction: "Atualize a lista." },
+  ACAO_INVALIDA_PARA_STATUS: {
+    title: "Esta ação não vale para o status atual do inventário.",
+    instruction: "Atualize a lista e confira o status.",
+  },
+  TAREFA_NAO_DIVERGENTE: {
+    title: "Este item não está com divergência aberta.",
+    instruction: "Atualize a lista de itens.",
+  },
+  MOTIVO_OBRIGATORIO: {
+    title: "Informe o motivo.",
+    instruction: "Descreva em poucas palavras por que essa é a quantidade final.",
+  },
   TIPO_TAREFA_NAO_CONFIGURADO: {
     title: "Tipo de tarefa não configurado.",
     instruction: "Peça ao supervisor para configurar em Configurações > Inventário.",
@@ -269,6 +344,12 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   TRANSFERENCIA_ORIGEM_CANCELAMENTO_BLOQUEADA: { title: "A retirada deste endereço é feita pela Armazenagem.", instruction: "Use Armazenagem > Armazenar Cancelamentos." },
   DESTINO_IGUAL_ORIGEM: { title: "O destino não pode ser o endereço de cancelamento.", instruction: "Escaneie um endereço de picking ou pulmão." },
   PARAMETRO_OBRIGATORIO: { title: "Dados obrigatórios ausentes.", instruction: "Volte à lista e selecione o item novamente." },
+  // Armazenagem no coletor (finalizar_armazenagem): antes ficavam num catálogo dentro da tela Armazenar
+  TAREFA_CONCLUIDA: { title: "Tarefa já concluída.", instruction: "Esta tarefa já foi finalizada. Selecione outra na lista." },
+  PICKING_FIXO_INVALIDO: { title: "Endereço de picking inválido.", instruction: "Este produto tem picking fixo. Armazene no picking cadastrado ou no pulmão." },
+  PICKING_ENDERECO_DIVERGENTE: { title: "Picking já cadastrado em outro endereço.", instruction: "Armazene no picking cadastrado ou num endereço de pulmão." },
+  PICKING_ENDERECO_OUTRO_PRODUTO: { title: "Endereço é picking de outro produto.", instruction: "Bipe outro endereço de picking." },
+  ENDERECO_COM_OUTRO_PRODUTO: { title: "Endereço com outro produto.", instruction: "Bipe outro endereço de picking." },
   // === Estoque / Endereço ===
   ESTOQUE_INSUFICIENTE: {
     title: "Estoque insuficiente para esta operação.",
@@ -406,7 +487,24 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     instruction: "Peça ao supervisor para configurar o endereço de cancelamento.",
   },
 
+  // === Quantidade fracionada (gatilho em tarefa_execucao; vale para conferência, armazenagem, abastecimento) ===
+  QUANTIDADE_FRACIONADA: { title: "Este produto não aceita quantidade fracionada.", instruction: "Informe um número inteiro. Fração só para produto com Peso variável no cadastro." },
   // === Abastecimento ===
+  // Abastecimento com HU (rpc_abastecimento_* / rpc_coletor_abast_*). A mensagem do banco vira o detalhe.
+  ABASTECIMENTO_SEM_ORIGEM: { title: "Nenhum picking tem origem para abastecer agora.", instruction: "Confira os pickings sem origem: falta saldo no pulmão, a HU está em uso ou a mistura não permite." },
+  NADA_A_ABASTECER: { title: "Nenhum picking precisa de abastecimento agora.", instruction: "Os pickings estão acima do mínimo ou já têm abastecimento a caminho." },
+  ABASTECIMENTO_STATUS_INVALIDO: { title: "Este abastecimento já terminou.", instruction: "Atualize a lista." },
+  ABAST_STAGING_OBRIGATORIO: { title: "Este armazém não tem endereço de staging.", instruction: "Configure o staging em Armazéns › Configurações ou use o modo Direto ao picking." },
+  ABAST_STAGING_OUTRO_ARMAZEM: { title: "O staging precisa ser deste armazém.", instruction: "Escolha um endereço do mesmo armazém." },
+  ABAST_STAGING_PICKING: { title: "O staging não pode ser um endereço de picking.", instruction: "Escolha um pulmão ou área de apoio." },
+  ABAST_STAGING_REPETIDO: { title: "Este endereço já é usado para outra rotina.", instruction: "Escolha outro endereço para o staging." },
+  ABAST_HU_NO_STAGING: { title: "Ainda há HU no staging.", instruction: "Abasteça ou devolva as HUs do staging antes de mudar o modo." },
+  ABAST_SALDO_MUDOU: { title: "O saldo da origem mudou.", instruction: "Atualize a lista. Se faltar saldo, peça ao gestor para gerar de novo." },
+  ABAST_RESERVA_INSUFICIENTE: { title: "A quantidade é maior que a reservada para esta tarefa.", instruction: "Informe até a quantidade da tarefa." },
+  ABAST_ETAPA_INVALIDA: { title: "A tarefa já passou desta etapa.", instruction: "Volte à lista e atualize." },
+  ABAST_EM_EXECUCAO: { title: "Há tarefa em execução neste abastecimento.", instruction: "Peça ao operador para terminar ou sair da etapa e tente de novo." },
+  ABAST_DEVOLUCAO_OBRIGATORIA: { title: "A HU precisa voltar ao pulmão.", instruction: "Devolva a HU antes de encerrar." },
+  ABAST_HU_EM_MAOS: { title: "A HU está com você.", instruction: "Devolva a HU ao pulmão antes de sair da tarefa." },
   ABASTECIMENTO_NAO_ENCONTRADO: {
     title: "Abastecimento não encontrado.",
     instruction: "Atualize a lista e tente novamente.",
@@ -499,6 +597,31 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Esta HU já foi armazenada.",
     instruction: "Confira a etiqueta da HU.",
   },
+  // Armazenagem da HU (rpc_coletor_armz_hu_conferir_endereco / rpc_coletor_armazenar_hu): a mensagem do banco diz o endereço
+  HU_DESTINO_PULMAO: {
+    title: "Este picking não recebe a HU.",
+    instruction: "Leve a HU para o pulmão sugerido.",
+  },
+  HU_NAO_CABE: {
+    title: "A HU não cabe neste endereço.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão maior.",
+  },
+  ESTRUTURA_INCOMPATIVEL: {
+    title: "Estrutura do endereço não recebe este tipo de HU.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão compatível.",
+  },
+  ENDERECO_NAO_PULMAO: {
+    title: "Endereço não é de pulmão.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
+  },
+  SETOR_NAO_PULMAO: {
+    title: "O setor deste endereço não é de pulmão.",
+    instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
+  },
+  ENDERECO_INATIVO: {
+    title: "Endereço inativo.",
+    instruction: "Leia o pulmão sugerido ou outro endereço ativo.",
+  },
   HU_OUTRA_EMPRESA: {
     title: "HU de outra empresa.",
     instruction: "Use uma HU da empresa deste recebimento.",
@@ -510,6 +633,48 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   MOVIMENTO_NAO_ENCONTRADO: {
     title: "Movimento de entrada não encontrado.",
     instruction: "Volte à lista de movimentos.",
+  },
+  // Recebimento no coletor (rpc_coletor_recebimento_*): a mensagem do banco traz o nº e o status
+  MOVIMENTO_AGUARDANDO_LIBERACAO: {
+    title: "Movimento com erro no transporte.",
+    instruction: "Os volumes não bateram com a NF. Peça ao supervisor para liberar o movimento.",
+  },
+  STATUS_NAO_PERMITE_CONFERENCIA: {
+    title: "Este movimento não aceita conferência agora.",
+    instruction: "Atualize a lista e escolha outro movimento.",
+  },
+  VOLUMES_INVALIDOS: {
+    title: "Quantidade de volumes inválida.",
+    instruction: "Informe um número inteiro maior que zero.",
+  },
+  // Liberar armazenagem pelo coletor (rpc_coletor_recebimento_liberar_armazenagem): o banco refaz a regra no toque
+  LIBERAR_SEM_PERMISSAO: {
+    title: "Seu perfil não libera armazenagem pelo coletor.",
+    instruction: "O supervisor libera no Movimento de Entrada.",
+  },
+  LIBERAR_COM_DIVERGENCIA: {
+    title: "O movimento ficou diferente da NF.",
+    instruction: "O supervisor revisa no Movimento de Entrada.",
+  },
+  LIBERAR_VOLUMES_DIVERGENTES: {
+    title: "Os volumes não bateram com a NF.",
+    instruction: "O supervisor revisa no Movimento de Entrada.",
+  },
+  LIBERAR_JA_LIBERADO: {
+    title: "A armazenagem deste movimento já foi liberada.",
+    instruction: "Siga para a armazenagem ou confira outro movimento.",
+  },
+  LIBERAR_AUTOMATICA: {
+    title: "Este tipo de entrada armazena sozinho.",
+    instruction: "A armazenagem começa ao finalizar a conferência; não precisa liberar.",
+  },
+  LIBERAR_STATUS_INVALIDO: {
+    title: "O movimento não pode ser liberado agora.",
+    instruction: "Atualize a lista e confira o status do movimento.",
+  },
+  LIBERAR_FALHOU: {
+    title: "Não foi possível liberar a armazenagem.",
+    instruction: "O supervisor libera no Movimento de Entrada.",
   },
   SESSAO_SEM_TENANT: {
     title: "Sessão sem empresa válida.",
@@ -557,7 +722,7 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   },
   ENDERECO_OUTRO_ARMAZEM: {
     title: "Endereço de outro armazém.",
-    instruction: "Escolha um endereço do armazém desta separação.",
+    instruction: "Leia um endereço do armazém desta operação.",
   },
   ENDERECO_TIPO_NAO_PERMITIDO: {
     title: "Este endereço não pode ser usado para esta separação.",

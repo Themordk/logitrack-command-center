@@ -61,9 +61,9 @@ describe("/iniciar recebendo a conferência feita na lista", () => {
     const scan = container.querySelector('[data-testid="scan"]');
     expect(scan?.getAttribute("data-label")).toBe("Produto conferido");
     expect(scan?.textContent).toBe("17891234567897");
-    expect(container.textContent).not.toMatch(/Bipe o produto para liberar o destino/);
+    expect(container.textContent).not.toMatch(/Bipe o produto para ver o destino/);
     expect(sessionStorage.getItem("coletor_armazenagem_ean_confirmado")).toBeNull();
-    const seguir = botao(/SEGUIR PARA O PICKING/);
+    const seguir = botao(/Seguir para o picking/);
     expect(seguir?.disabled).toBe(false);
     await act(async () => { seguir?.click(); });
     expect(mocks.navegar).toHaveBeenCalledWith("/coletor/armazenagem/execucao");
@@ -74,15 +74,15 @@ describe("/iniciar recebendo a conferência feita na lista", () => {
   it("sem conferência na lista continua exigindo o bipe do EAN", async () => {
     await montar();
     expect(container.querySelector('[data-testid="scan"]')?.getAttribute("data-label")).toBe("Bipe o EAN do produto");
-    expect(container.textContent).toMatch(/Bipe o produto para liberar o destino/);
-    expect(botao(/SEGUIR PARA O PICKING/)?.disabled).toBe(true);
+    expect(container.textContent).toMatch(/Bipe o produto para ver o destino/);
+    expect(botao(/Seguir para o picking/)?.disabled).toBe(true);
   });
 
   it("conferência de outra tarefa não libera esta", async () => {
     sessionStorage.setItem("coletor_armazenagem_ean_confirmado", JSON.stringify({ tarefa_id: "t2", codigo: "789" }));
     await montar();
-    expect(container.textContent).toMatch(/Bipe o produto para liberar o destino/);
-    expect(botao(/SEGUIR PARA O PICKING/)?.disabled).toBe(true);
+    expect(container.textContent).toMatch(/Bipe o produto para ver o destino/);
+    expect(botao(/Seguir para o picking/)?.disabled).toBe(true);
   });
 
   it("cancelamento descarta recomendação para a própria origem", async () => {
@@ -90,7 +90,7 @@ describe("/iniciar recebendo a conferência feita na lista", () => {
     sessionStorage.setItem("coletor_armazenagem_canc_origem_id", "end1");
     sessionStorage.setItem("coletor_armazenagem_ean_confirmado", JSON.stringify({ tarefa_id: "t1", codigo: "17891234567897" }));
     await montar();
-    await act(async () => { botao(/SEGUIR PARA O PICKING/)?.click(); });
+    await act(async () => { botao(/Seguir para o picking/)?.click(); });
     expect(sessionStorage.getItem("coletor_armazenagem_destino_endereco_id")).toBe("");
     expect(sessionStorage.getItem("coletor_armazenagem_recomendacao_endereco_id")).toBe("");
   });

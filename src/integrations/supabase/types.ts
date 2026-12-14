@@ -3120,6 +3120,13 @@ export type Database = {
           armazem_id: string | null
           bloquear_movimentacao: boolean | null
           considerar_saldo_atual: boolean | null
+          contagem_encerrada_em: string | null
+          contagem_encerrada_por: string | null
+          modalidade_apuracao: string | null
+          permite_mesmo_operador_recontagem: boolean
+          subgrupo_produto_id: string | null
+          tolerancia_pct: number
+          tolerancia_unidades: number
           criado_em: string | null
           criado_por: string | null
           criterio_selecao:
@@ -3163,6 +3170,13 @@ export type Database = {
           armazem_id?: string | null
           bloquear_movimentacao?: boolean | null
           considerar_saldo_atual?: boolean | null
+          contagem_encerrada_em?: string | null
+          contagem_encerrada_por?: string | null
+          modalidade_apuracao?: string | null
+          permite_mesmo_operador_recontagem?: boolean
+          subgrupo_produto_id?: string | null
+          tolerancia_pct?: number
+          tolerancia_unidades?: number
           criado_em?: string | null
           criado_por?: string | null
           criterio_selecao?:
@@ -3206,6 +3220,13 @@ export type Database = {
           armazem_id?: string | null
           bloquear_movimentacao?: boolean | null
           considerar_saldo_atual?: boolean | null
+          contagem_encerrada_em?: string | null
+          contagem_encerrada_por?: string | null
+          modalidade_apuracao?: string | null
+          permite_mesmo_operador_recontagem?: boolean
+          subgrupo_produto_id?: string | null
+          tolerancia_pct?: number
+          tolerancia_unidades?: number
           criado_em?: string | null
           criado_por?: string | null
           criterio_selecao?:
@@ -9696,11 +9717,16 @@ export type Database = {
           criado_por: string | null
           criado_por_nome: string | null
           descricao: string | null
+          dias_aberto: number | null
           empresa_id: string | null
+          modalidade_apuracao: string | null
           id: string | null
+          integracao_status: string | null
           numero_inventario: number | null
           observacao: string | null
           origem: Database["public"]["Enums"]["enum_origem_inventario"] | null
+          prazo_alerta_dias: number | null
+          prazo_excedido: boolean | null
           status: Database["public"]["Enums"]["enum_status_inventario"] | null
           tenant_id: string | null
           tipo_execucao:
@@ -10836,6 +10862,133 @@ export type Database = {
         Args: { p_codigo: string }
         Returns: string[]
       }
+      rpc_inventario_alterar_status: {
+        Args: { p_acao: string; p_inventario_id: string; p_motivo?: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_endereco_abrir: {
+        Args: { p_endereco_codigo: number; p_id_operacao?: string; p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_endereco_desfazer_parte: {
+        Args: { p_parte_id: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_endereco_fechar: {
+        Args: { p_id_operacao?: string; p_rodada_id: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_endereco_parte: {
+        Args: {
+          p_ean: string
+          p_fabricacao?: string
+          p_id_operacao?: string
+          p_lote?: string
+          p_quantidade: number
+          p_rodada_id: string
+          p_validade?: string
+        }
+        Returns: Json
+      }
+      rpc_coletor_inventario_endereco_resumo: {
+        Args: { p_rodada_id: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_enderecos_a_contar: {
+        Args: { p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_enderecos_situacao: {
+        Args: { p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_inventario_apuracao: {
+        Args: {
+          p_busca?: string
+          p_inventario_id: string
+          p_limite?: number
+          p_offset?: number
+          p_situacao?: string
+        }
+        Returns: Json
+      }
+      rpc_inventario_apuracao_decidir: {
+        Args: { p_acao: string; p_endereco_ids?: string[]; p_inventario_id: string; p_motivo: string }
+        Returns: Json
+      }
+      rpc_inventario_apuracao_endereco: {
+        Args: { p_endereco_id: string; p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_inventario_config_recontagem: {
+        Args: { p_inventario_id: string; p_motivo: string; p_permite: boolean }
+        Returns: Json
+      }
+      rpc_inventario_encerrar_contagem: {
+        Args: { p_inventario_id: string; p_motivo?: string }
+        Returns: Json
+      }
+      rpc_inventario_endereco_supervisor: {
+        Args: { p_acao: string; p_endereco_id: string; p_inventario_id: string; p_motivo: string }
+        Returns: Json
+      }
+      rpc_coletor_inventario_cards: {
+        Args: { p_inventario_ids: string[] }
+        Returns: Json
+      }
+      rpc_inventario_preview_escopo: {
+        Args: { p_armazem_id: string; p_grupo_id?: string; p_produto_id?: string; p_subgrupo_id?: string; p_tipo: string }
+        Returns: Json
+      }
+      rpc_inventario_endereco_supervisor_abrir: {
+        Args: { p_abrir?: boolean; p_endereco_codigo: number; p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_inventario_acompanhamento: {
+        Args: { p_inventario_id: string; p_ordem?: string }
+        Returns: Json
+      }
+      rpc_inventario_integracao: {
+        Args: { p_inventario_id: string }
+        Returns: Json
+      }
+      rpc_inventario_itens: {
+        Args: {
+          p_apto?: number
+          p_desc?: boolean
+          p_inventario_id: string
+          p_limit?: number
+          p_nivel?: number
+          p_offset?: number
+          p_ordenar?: string
+          p_predio?: number
+          p_resultado?: string
+          p_rua?: number
+          p_sku?: string
+        }
+        Returns: Json
+      }
+      rpc_inventario_zerar_nao_contados: {
+        Args: {
+          p_apto?: number
+          p_contagem: number
+          p_inventario_id: string
+          p_motivo: string
+          p_nivel?: number
+          p_predio?: number
+          p_rua?: number
+          p_sku?: string
+        }
+        Returns: Json
+      }
+      rpc_inventario_resolver_divergencia: {
+        Args: { p_motivo: string; p_quantidade: number; p_tarefa_id: string }
+        Returns: Json
+      }
+      rpc_inventario_resolver_produto: {
+        Args: { p_endereco_id: string; p_inventario_id: string; p_linhas: Json; p_motivo: string; p_produto_id: string }
+        Returns: Json
+      }
       rpc_coletor_assumir_etapa: {
         Args: { p_empresa_id: string; p_etapa: string; p_movimento_saida_id: string; p_tenant_id: string; p_usuario_id: string }
         Returns: Json
@@ -11846,9 +11999,14 @@ export type Database = {
           p_endereco_id?: string
           p_grupo_produto_id?: string
           p_max_enderecos_dia?: number
+          p_modalidade_apuracao?: string
+          p_permite_mesmo_operador_recontagem?: boolean
+          p_subgrupo_produto_id?: string
           p_priorizar_picking?: boolean
           p_produto_id?: string
           p_tenant_id: string
+          p_tolerancia_pct?: number
+          p_tolerancia_unidades?: number
           p_tipo_execucao: Database["public"]["Enums"]["enum_execucao_inventario"]
           p_tipo_inventario: Database["public"]["Enums"]["enum_tipo_inventario"]
           p_usuario_id: string
@@ -12107,6 +12265,7 @@ export type Database = {
               p_ean: string
               p_endereco_codigo: number
               p_fabricacao?: string
+              p_id_operacao?: string
               p_inventario_id: string
               p_lote?: string
               p_quantidade: number
@@ -12194,6 +12353,7 @@ export type Database = {
           p_endereco_origem_id?: string
           p_fabricacao?: string
           p_hu?: string
+          p_id_operacao?: string
           p_lote?: string
           p_quantidade: number
           p_tarefa_id: string
@@ -15370,7 +15530,9 @@ export type Database = {
         | "EM_CONTAGEM"
         | "AGUARDANDO_RECONTAGEM"
         | "EM_ANALISE"
+        | "EM_APURACAO"
         | "FINALIZADO"
+        | "CANCELADO"
       enum_status_item_movimento:
         | "PENDENTE"
         | "EM_ANDAMENTO"
@@ -15474,6 +15636,7 @@ export type Database = {
         | "PRODUTO"
         | "ZONA"
         | "GRUPO_PRODUTO"
+        | "SUBGRUPO_PRODUTO"
       enum_tipo_ocorrencia:
         | "FALTA"
         | "SOBRA"
@@ -15798,7 +15961,9 @@ export const Constants = {
         "EM_CONTAGEM",
         "AGUARDANDO_RECONTAGEM",
         "EM_ANALISE",
+        "EM_APURACAO",
         "FINALIZADO",
+        "CANCELADO",
       ],
       enum_status_item_movimento: [
         "PENDENTE",
@@ -15913,6 +16078,7 @@ export const Constants = {
         "PRODUTO",
         "ZONA",
         "GRUPO_PRODUTO",
+        "SUBGRUPO_PRODUTO",
       ],
       enum_tipo_ocorrencia: [
         "FALTA",

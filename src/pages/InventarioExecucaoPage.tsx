@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { Loader2, ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { formatDateTime } from "@/utils/dateTime";
+import { formatDate, formatDateTime } from "@/utils/dateTime";
 import { parseError } from "@/lib/errorMapper";
+import { EmptyState, PageHeader, fmtNumero } from "@/components/ds";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -22,153 +24,171 @@ interface Execucao {
   lote: string | null;
   fabricacao: string | null;
   validade: string | null;
-  hu: string | null;
+  hu_codigo: string | null;
   concluido_em: string | null;
 }
 
+const TAMANHO_PAGINA = 30;
+const cabecalho = "text-caption font-medium text-muted-foreground";
+
+/**
+ * Registros de contagem de um item do inventário (uma linha por execução gravada
+ * pelo coletor ou pela resolução de divergência), do mais recente ao mais antigo.
+ */
 export function InventarioExecucaoPage({ onNavigate, inventarioId, numeroInventario, tarefaId, sku }: Props) {
-  const [execucoes, setExecucoes] = useState<Execucao[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const pageSize = 30;
+  const [pagina, setPagina] = useState(1);
 
-  const fetchExecucoes = useCallback(async () => {
-    if (!tarefaId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      const { data, error, count } = await (supabase as any)
-        .from("vw_inventario_execucao")
-        .select("id, usuario_login, quantidade_executada, endereco_descricao, lote, fabricacao, validade, hu_codigo, concluido_em", { count: "exact" })
+  const consulta = useQuery({
+    queryKey: ["inventario-execucoes", tarefaId, pagina],
+    enabled: !!tarefaId,
+    staleTime: 0,
+    queryFn: async () => {
+      const de = (pagina - 1) * TAMANHO_PAGINA;
+      const { data, error, count } = await supabase
+        .from("vw_inventario_execucao" as never)
+        .select("id, usuario_login, quantidade_executada, endereco_descricao, lote, fabricacao, validade, hu_codigo, concluido_em", {
+          count: "exact",
+        })
         .eq("tarefa_id", tarefaId)
         .order("concluido_em", { ascending: false })
-        .range(from, to);
-
+        .range(de, de + TAMANHO_PAGINA - 1);
       if (error) throw error;
+      return { linhas: (data ?? []) as unknown as Execucao[], total: count ?? 0 };
+    },
+  });
 
-      setExecucoes((data || []).map((ex: any) => ({
-        id: ex.id,
-        usuario_login: ex.usuario_login || "—",
-        quantidade_executada: ex.quantidade_executada,
-        endereco_descricao: ex.endereco_descricao || "—",
-        lote: ex.lote,
-        fabricacao: ex.fabricacao,
-        validade: ex.validade,
-        hu: ex.hu_codigo || "—",
-        concluido_em: ex.concluido_em,
-      })));
-      setTotal(count || 0);
-    } catch (err: any) {
-      toast.error(parseError(err, "inventario-execucao-page").title);
-    } finally {
-      setLoading(false);
-    }
-  }, [tarefaId, page]);
+  const linhas = consulta.data?.linhas ?? [];
+  const total = consulta.data?.total ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA));
+  const voltar = () => onNavigate(`/atividades/inventario/${inventarioId}/itens?numero=${numeroInventario}`);
+  const qtd = (v: number | null) => (v == null ? "—" : fmtNumero(Number(v)));
 
-  useEffect(() => { fetchExecucoes(); }, [fetchExecucoes]);
-
-  const totalPages = Math.ceil(total / pageSize);
-  const fmtDate = (d: string | null) => formatDateTime(d);
-
-  const backPath = `/atividades/inventario/${inventarioId}/itens?numero=${numeroInventario}`;
+  const vazio = (
+    <EmptyState
+      title={tarefaId ? "Nenhuma contagem registrada para este item." : "Item não informado."}
+      description={
+        tarefaId
+          ? "As contagens aparecem aqui quando o coletor grava o item ou o supervisor resolve a divergência."
+          : "Volte aos itens do inventário e abra as contagens pelo menu ⋯ da linha."
+      }
+    />
+  );
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-3 animate-fade-in">
-      {/* Header */}
-      <div className="shrink-0 flex items-center gap-3">
-        <button onClick={() => onNavigate(backPath)} className="w-8 h-8 rounded-lg hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={18} />
-        </button>
-        <div>
-          <h1 className="text-lg font-bold text-foreground">Execuções da Contagem</h1>
-          <p className="text-xs text-muted-foreground">Inventário #{numeroInventario} · SKU: {sku}</p>
+    <div className="space-y-6">
+      <PageHeader
+        title="Contagens do item"
+        description={
+          <>
+            Inventário nº {numeroInventario} · SKU <span className="font-mono">{sku || "—"}</span>
+          </>
+        }
+        actions={
+          <Button variant="ghost" size="sm" onClick={voltar}>
+            Voltar aos itens
+          </Button>
+        }
+      />
+
+      {consulta.isError && (
+        <div role="alert" className="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-body-sm text-danger">
+          {parseError(consulta.error, "inventario-execucao-page").title} Atualize a página e tente de novo.
         </div>
-      </div>
+      )}
 
-      {/* Table */}
-      <div className="card-surface flex flex-col flex-1 min-h-0 overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={20} className="animate-spin text-primary" />
-            <span className="ml-3 text-sm text-muted-foreground">Carregando...</span>
-          </div>
+      {/* Celular: um cartão por contagem */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {consulta.isLoading ? (
+          Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)
+        ) : linhas.length === 0 ? (
+          <div className="rounded-lg border border-border">{vazio}</div>
         ) : (
-          <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex-1 min-h-0 overflow-auto">
-              <table className="w-full">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-border bg-secondary/30">
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">SKU</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Usuário</th>
-                    <th className="px-3 py-3 text-right text-xs font-semibold text-muted-foreground uppercase">Qtd Executada</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Endereço</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Lote</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Fabricação</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Validade</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">HU</th>
-                    <th className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Data</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {execucoes.length === 0 ? (
-                    <tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                      {!tarefaId
-                        ? "Tarefa não informada. Volte e selecione um item do inventário."
-                        : "Nenhuma execução encontrada para esta tarefa."}
-                    </td></tr>
-                  ) : execucoes.map((ex, idx) => (
-                    <tr key={ex.id} className={cn("border-b border-border/50 hover:bg-secondary/30 transition-colors", idx % 2 !== 0 && "bg-secondary/10")}>
-                      <td className="px-3 py-2 text-sm font-mono font-semibold text-primary">{sku}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.usuario_login}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground text-right">{ex.quantidade_executada ?? "—"}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.endereco_descricao}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.lote || "—"}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.fabricacao || "—"}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.validade || "—"}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{ex.hu}</td>
-                      <td className="px-3 py-2 text-sm text-muted-foreground">{fmtDate(ex.concluido_em)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-border">
-                <span className="text-xs text-muted-foreground">
-                  {Math.min((page - 1) * pageSize + 1, total)}–{Math.min(page * pageSize, total)} de {total}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 transition-colors">
-                    <ChevronLeft size={14} />
-                  </button>
-                  {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                    let p: number;
-                    if (totalPages <= 7) p = i + 1;
-                    else if (page <= 4) p = i + 1;
-                    else if (page >= totalPages - 3) p = totalPages - 6 + i;
-                    else p = page - 3 + i;
-                    return (
-                      <button key={p} onClick={() => setPage(p)} className={cn("w-7 h-7 rounded text-xs transition-colors", page === p ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:text-foreground hover:bg-secondary")}>
-                        {p}
-                      </button>
-                    );
-                  })}
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 transition-colors">
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
+          linhas.map((ex) => (
+            <div key={ex.id} className="rounded-lg border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-mono text-body font-medium">{ex.endereco_descricao || "—"}</span>
+                <span className="text-heading-sm tabular-nums">{qtd(ex.quantidade_executada)}</span>
               </div>
-            )}
-          </div>
+              <p className="mt-1 text-body-sm text-muted-foreground">
+                {ex.usuario_login || "—"} · <span className="tabular-nums">{formatDateTime(ex.concluido_em)}</span>
+              </p>
+              {(ex.lote || ex.validade || ex.fabricacao || ex.hu_codigo) && (
+                <p className="mt-1 text-body-sm text-muted-foreground">
+                  {[
+                    ex.lote && `Lote ${ex.lote}`,
+                    ex.fabricacao && `Fab. ${formatDate(ex.fabricacao)}`,
+                    ex.validade && `Val. ${formatDate(ex.validade)}`,
+                    ex.hu_codigo && `HU ${ex.hu_codigo}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+            </div>
+          ))
         )}
       </div>
+
+      {/* Tablet e computador: tabela */}
+      <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={cabecalho}>Data</TableHead>
+              <TableHead className={cabecalho}>Usuário</TableHead>
+              <TableHead className={cabecalho}>Endereço</TableHead>
+              <TableHead className={`${cabecalho} text-right`}>Quantidade</TableHead>
+              <TableHead className={cabecalho}>Lote</TableHead>
+              <TableHead className={cabecalho}>Fabricação</TableHead>
+              <TableHead className={cabecalho}>Validade</TableHead>
+              <TableHead className={cabecalho}>HU</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {consulta.isLoading ? (
+              Array.from({ length: 4 }, (_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={8}><Skeleton className="h-5 w-full" /></TableCell>
+                </TableRow>
+              ))
+            ) : linhas.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={8}>{vazio}</TableCell>
+              </TableRow>
+            ) : (
+              linhas.map((ex) => (
+                <TableRow key={ex.id} className="text-body-sm hover:bg-muted/50">
+                  <TableCell className="whitespace-nowrap tabular-nums">{formatDateTime(ex.concluido_em)}</TableCell>
+                  <TableCell>{ex.usuario_login || "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap font-mono">{ex.endereco_descricao || "—"}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{qtd(ex.quantidade_executada)}</TableCell>
+                  <TableCell className="text-muted-foreground">{ex.lote || "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">{ex.fabricacao ? formatDate(ex.fabricacao) : "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">{ex.validade ? formatDate(ex.validade) : "—"}</TableCell>
+                  <TableCell className="font-mono text-muted-foreground">{ex.hu_codigo || "—"}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {total > TAMANHO_PAGINA && (
+        <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+          <span className="text-body-sm text-muted-foreground tabular-nums">
+            {fmtNumero((pagina - 1) * TAMANHO_PAGINA + 1)}–{fmtNumero(Math.min(pagina * TAMANHO_PAGINA, total))} de {fmtNumero(total)}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" disabled={pagina === 1} onClick={() => setPagina((p) => Math.max(1, p - 1))}>
+              Anterior
+            </Button>
+            <span className="text-body-sm text-muted-foreground tabular-nums">{pagina} / {totalPaginas}</span>
+            <Button variant="ghost" size="sm" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+              Próxima
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -14,11 +14,9 @@ export function OcorrenciaIconButton({ contexto }: Props) {
         onClick={() => setOpen(true)}
         aria-label="Registrar ocorrência"
         title="Registrar ocorrência"
-        className="w-12 h-12 -m-1 flex items-center justify-center shrink-0"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors active:bg-muted"
       >
-        <span className="w-10 h-10 rounded-lg border-[1.5px] border-[#F59E0B] flex items-center justify-center active:bg-[#F59E0B]/15">
-          <AlertTriangle size={18} className="text-[#F59E0B]" />
-        </span>
+        <AlertTriangle className="h-5 w-5" aria-hidden="true" />
       </button>
       <OcorrenciaBottomSheet open={open} onClose={() => setOpen(false)} contexto={contexto} />
     </>

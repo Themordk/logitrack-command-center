@@ -68,6 +68,7 @@ import { FluxoExpedicaoPage } from "./pages/FluxoExpedicaoPage";
 import { MontagemCargaPage } from "./pages/MontagemCargaPage";
 import { InventarioPage } from "./pages/InventarioPage";
 import { InventarioItensPage } from "./pages/InventarioItensPage";
+import { InventarioAcompanhamentoPage } from "./pages/InventarioAcompanhamentoPage";
 import { InventarioExecucaoPage } from "./pages/InventarioExecucaoPage";
 import { NovoInventarioPage } from "./pages/NovoInventarioPage";
 import { PerfisAcessoPage } from "./pages/PerfisAcessoPage";
@@ -103,7 +104,6 @@ import { PickingNaoCadastradoReportPage } from "./modules/reports/picking-nao-ca
 // Coletor pages
 import { ColetorLoginPage } from "./pages/coletor/ColetorLoginPage";
 import { ColetorHomePage } from "./pages/coletor/ColetorHomePage";
-import { RecebimentoMenuPage } from "./pages/coletor/RecebimentoMenuPage";
 import { RecebimentoIniciarPage } from "./pages/coletor/RecebimentoIniciarPage";
 import { RecebimentoExecucaoPage } from "./pages/coletor/RecebimentoExecucaoPage";
 import { RecebimentoConferenciaPage } from "./pages/coletor/RecebimentoConferenciaPage";
@@ -115,6 +115,7 @@ import { ArmazenagemIniciarPage } from "./pages/coletor/ArmazenagemIniciarPage";
 import { ArmazenagemExecucaoPage } from "./pages/coletor/ArmazenagemExecucaoPage";
 import { ArmazenagemConcluidoPage } from "./pages/coletor/ArmazenagemConcluidoPage";
 import { ArmazenagemHUPage } from "./pages/coletor/ArmazenagemHUPage";
+import { ArmazenagemMovimentoPage } from "./pages/coletor/ArmazenagemMovimentoPage";
 import { ConsultaMenuPage } from "./pages/coletor/ConsultaMenuPage";
 import { ConsultaProdutoPage } from "./pages/coletor/ConsultaProdutoPage";
 import { ConsultaProdutoBuscaPage } from "./pages/coletor/ConsultaProdutoBuscaPage";
@@ -142,8 +143,7 @@ import { MudancaPickingListaPage } from "./pages/coletor/MudancaPickingListaPage
 import { MudancaPickingDestinoPage } from "./pages/coletor/MudancaPickingDestinoPage";
 import { MudancaPickingConcluidoPage } from "./pages/coletor/MudancaPickingConcluidoPage";
 import { AbastecimentoListPage } from "./pages/coletor/AbastecimentoListPage";
-import { AbastecimentoColetaPage } from "./pages/coletor/AbastecimentoColetaPage";
-import { AbastecimentoDestinoPage } from "./pages/coletor/AbastecimentoDestinoPage";
+import { AbastecimentoTarefaPage } from "./pages/coletor/AbastecimentoTarefaPage";
 import { RecebimentoVolumesPage } from "./pages/coletor/RecebimentoVolumesPage";
 import { SeparacaoIniciarPage } from "./pages/coletor/SeparacaoIniciarPage";
 import { SeparacaoCancelamentoEntregaPage } from "./pages/coletor/SeparacaoCancelamentoEntregaPage";
@@ -165,6 +165,8 @@ import { InventarioEnderecoPage } from "./pages/coletor/InventarioEnderecoPage";
 import { InventarioProdutoPage } from "./pages/coletor/InventarioProdutoPage";
 import { InventarioLivreEnderecoPage } from "./pages/coletor/InventarioLivreEnderecoPage";
 import { InventarioLivreProdutoPage } from "./pages/coletor/InventarioLivreProdutoPage";
+import { InventarioEnderecosPage } from "./pages/coletor/InventarioEnderecosPage";
+import { InventarioEnderecoContagemPage } from "./pages/coletor/InventarioEnderecoContagemPage";
 
 // Suporte da plataforma
 import { SupportRoute } from "./components/suporte/SupportRoute";
@@ -266,6 +268,15 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
 };
 
 function getDynamicBreadcrumb(path: string): { label: string; path?: string }[] | null {
+  const invSubMatch = path.match(/^\/atividades\/inventario\/[^/]+\/(itens|execucao|apuracao|acompanhamento)/);
+  if (invSubMatch) {
+    return [
+      { label: "CORE LogiTrack" },
+      { label: "Operação" },
+      { label: "Inventário", path: "/atividades/inventario" },
+      { label: { itens: "Itens", execucao: "Contagens do item", apuracao: "Acompanhamento", acompanhamento: "Acompanhamento" }[invSubMatch[1]] ?? "Detalhe" },
+    ];
+  }
   if (path.startsWith("/atividades/ocorrencias/")) {
     return [
       { label: "CORE LogiTrack" },
@@ -433,10 +444,7 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
       }
       // Dynamic route: /atividades/abastecimento/gerar
       if (path.startsWith("/atividades/abastecimento/gerar")) {
-        const params = new URLSearchParams(queryString || "");
-        const tipo = params.get("tipo") || "PREVENTIVO";
-        const armazemId = params.get("armazem") || "";
-        return <AbastecimentoGeracaoPage onNavigate={onNavigate} tipo={tipo} armazemId={armazemId} />;
+        return <AbastecimentoGeracaoPage onNavigate={onNavigate} />;
       }
       // Dynamic route: /atividades/abastecimento/:id/tarefas
       const abastDetalheMatch = path.match(/^\/atividades\/abastecimento\/([^/]+)\/tarefas/);
@@ -469,6 +477,13 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
         const tarefaId = params.get("tarefa_id") || "";
         const sku = decodeURIComponent(params.get("sku") || "");
         return <InventarioExecucaoPage onNavigate={onNavigate} inventarioId={invId} numeroInventario={numero} tarefaId={tarefaId} sku={sku} />;
+      }
+      // Dynamic route: /atividades/inventario/:id/acompanhamento (inventário contado por endereço).
+      // O endereço antigo /apuracao abre a mesma tela (favoritos e links já enviados continuam funcionando).
+      const invAcompMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/(?:acompanhamento|apuracao)/);
+      if (invAcompMatch) {
+        const params = new URLSearchParams(queryString || "");
+        return <InventarioAcompanhamentoPage onNavigate={onNavigate} inventarioId={invAcompMatch[1]} numeroInventario={Number(params.get("numero") || "0")} />;
       }
       // Dynamic route: /atividades/inventario/:id/itens
       const invItensMatch = path.match(/^\/atividades\/inventario\/([^/]+)\/itens/);
@@ -522,7 +537,8 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
   switch (path) {
     case "/coletor/login": return <ColetorLoginPage onNavigate={onNavigate} />;
     case "/coletor/home": return <ColetorHomePage onNavigate={onNavigate} />;
-    case "/coletor/recebimento": return <RecebimentoMenuPage onNavigate={onNavigate} />;
+    // Sem tela de menu (09/12/2026): o recebimento abre direto a lista de movimentos
+    case "/coletor/recebimento": return <RecebimentoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/iniciar": return <RecebimentoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/volumes": return <RecebimentoVolumesPage onNavigate={onNavigate} />;
     case "/coletor/recebimento/execucao": return <RecebimentoExecucaoPage onNavigate={onNavigate} />;
@@ -531,7 +547,7 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/armazenagem": return <ArmazenagemDashboardPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/movimentos": return <ArmazenagemMovimentosPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/cancelamentos/itens": return <ArmazenagemItensPage onNavigate={onNavigate} origem="CANCELAMENTO" />;
-    case "/coletor/armazenagem/itens": return <ArmazenagemItensPage onNavigate={onNavigate} />;
+    case "/coletor/armazenagem/itens": return <ArmazenagemMovimentoPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/iniciar": return <ArmazenagemIniciarPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/execucao": return <ArmazenagemExecucaoPage onNavigate={onNavigate} />;
     case "/coletor/armazenagem/concluido": return <ArmazenagemConcluidoPage onNavigate={onNavigate} />;
@@ -565,8 +581,10 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/movimentos/mudanca-picking/destino": return <MudancaPickingDestinoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/mudanca-picking/concluido": return <MudancaPickingConcluidoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/abastecimento": return <AbastecimentoListPage onNavigate={onNavigate} />;
-    case "/coletor/movimentos/abastecimento/coleta": return <AbastecimentoColetaPage onNavigate={onNavigate} />;
-    case "/coletor/movimentos/abastecimento/destino": return <AbastecimentoDestinoPage onNavigate={onNavigate} />;
+    case "/coletor/movimentos/abastecimento/tarefa": return <AbastecimentoTarefaPage onNavigate={onNavigate} />;
+    // Endereços antigos (coleta e entrega da versão sem HU) voltam para a lista.
+    case "/coletor/movimentos/abastecimento/coleta":
+    case "/coletor/movimentos/abastecimento/destino": return <AbastecimentoListPage onNavigate={onNavigate} />;
     case "/coletor/separacao/iniciar": return <SeparacaoIniciarPage onNavigate={onNavigate} />;
     case "/coletor/separacao/cancelamento-entrega": return <SeparacaoCancelamentoEntregaPage onNavigate={onNavigate} />;
 
@@ -587,6 +605,8 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/inventario/produto": return <InventarioProdutoPage onNavigate={onNavigate} />;
     case "/coletor/inventario/livre/endereco": return <InventarioLivreEnderecoPage onNavigate={onNavigate} />;
     case "/coletor/inventario/livre/produto": return <InventarioLivreProdutoPage onNavigate={onNavigate} />;
+    case "/coletor/inventario/enderecos": return <InventarioEnderecosPage onNavigate={onNavigate} />;
+    case "/coletor/inventario/enderecos/contagem": return <InventarioEnderecoContagemPage onNavigate={onNavigate} />;
     default: return <ColetorLoginPage onNavigate={onNavigate} />;
   }
 }

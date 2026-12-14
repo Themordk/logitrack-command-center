@@ -1,0 +1,45 @@
+00:09 1-8 aplicadas
+13 OK 00:25:42
+14 OK 00:27:30
+15 OK 00:30:24
+16 OK 00:31:21
+17 OK 00:32:12
+18 OK 00:32:12
+19 OK 00:32:12
+20 OK 00:32:12
+21 guarda trocada: md5 completo (QA com comentários) -> md5 sem comentários 86e8e61b; conferido no QA reaplicando o patch 16 sobre o bkp
+21 âncora buscar_tarefas trocada: comentário '-- GERAL: contagem livre' não existe na produção (corpo sem comentários) -> âncora IF v_tipo_inventario = 'GERAL'; 1ª tentativa desfeita sozinha
+21 OK 00:38:53
+22 OK 00:41:51
+23 OK 00:42:06
+24 OK 00:44:01
+25 OK 00:44:29
+26 OK 00:45:49
+27 OK 00:46:13
+28 OK 00:48:03
+29 OK 00:48:54
+30 OK 00:49:18
+31 OK 00:50:24
+32 OK 00:52:09
+33 OK 00:53:45
+34 OK 00:54:36
+35 OK 00:54:36
+36 OK 00:54:50
+37 OK 00:55:42
+38 OK 00:56:39
+39 OK 00:56:39
+40 OK 00:57:18
+41 OK 00:57:18
+42 OK 00:58:21
+43 OK 01:01:25
+44 OK 01:04:03
+45 DESVIO 01:05:46: linhas 1-343 enviadas por execute_sql por engano (só CREATE OR REPLACE/REVOKE, idênticas ao arquivo); arquivo inteiro reaplicado a seguir por apply_migration
+45 OK 01:09:44 (arquivo inteiro por apply_migration)
+46 OK 01:10:29
+47 OK 01:10:55
+48 OK 01:11:22
+49 OK 01:11:22
+50 OK 01:11:42
+51 OK 01:12:04
+VERIF 98: parte1 179/179 presentes, 178 iguais; fn_provisionar_tenant_completo difere só por fn_seed_modulos_ocorrencias (QA, fora da release). parte2 = esperado
+TEMPOS (tenant ba39e14e, armazem 11088817): acomp 20ms, receb_resumo 37, armz_mov 63, hu 3, painel 154, NECESSIDADES 54929ms -> PARADO antes do front

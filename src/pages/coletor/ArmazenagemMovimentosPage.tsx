@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { chamarRpcArmazenagem } from "@/lib/armazenagemService";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
 import { RefreshListButton } from "@/components/coletor/RefreshListButton";
 import { FilterListButton } from "@/components/coletor/FilterListButton";
 import { FiltroRecebimentoSheet } from "@/components/coletor/FiltroRecebimentoSheet";
 import { MovimentoEntradaCard } from "@/components/coletor/MovimentoEntradaCard";
 import { ActionButton } from "@/components/coletor/ActionButton";
+import { StatusPill } from "@/components/ds";
 import { ResultDialog } from "@/components/feedback/ResultDialog";
 import { useResultDialog } from "@/hooks/useResultDialog";
 import { useOffline } from "@/contexts/OfflineContext";
@@ -14,9 +15,9 @@ import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
 import { useRecebimentoFilter } from "@/hooks/useRecebimentoFilter";
 import { useOfflineCache } from "@/hooks/useOfflineCache";
-import { Loader2, Package, Database } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { textoPendenciasArmazenagem } from "@/modules/armazenagem/armazenagemMovimento";
 import { definirOrigemArmazenagem } from "@/lib/armazenagemOrigem";
-import { formatDate } from "@/utils/dateTime";
 import { useOcorrenciaColetorContext } from "@/contexts/OcorrenciaColetorContext";
 
 interface Props { onNavigate: (path: string) => void; }
@@ -44,6 +45,10 @@ interface MovimentoArmazenagem {
   notas: string | null;
   qtd_documentos: number;
   placa_veiculo: string | null;
+  /** HUs Abertas/Fechadas com itens deste movimento (vão para o pulmão). */
+  hus_pendentes?: number | null;
+  /** Itens com quantidade fora de HU para armazenar (vão para o picking). */
+  itens_soltos?: number | null;
 }
 
 export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
@@ -59,17 +64,16 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
 
   const fetchMovimentos = useCallback(async (): Promise<MovimentoArmazenagem[]> => {
     if (!tenantId || !empresaId) return [];
-    const { data, error } = await supabase.rpc("rpc_coletor_armazenagem_listar_movimentos" as any, {
+    const data = await chamarRpcArmazenagem<MovimentoArmazenagem[] | null>("rpc_coletor_armazenagem_listar_movimentos", {
       p_tenant_id: tenantId,
       p_empresa_id: empresaId,
       p_armazem_id: null,
     });
-    if (error) throw error;
-    return (data || []) as MovimentoArmazenagem[];
+    return data || [];
   }, [tenantId, empresaId]);
 
   const { data, loading, isFromCache, refetch } = useOfflineCache<MovimentoArmazenagem[]>(
-    `armazenagem_movimentos_v3_${empresaId}`,
+    `armazenagem_movimentos_v4_${empresaId}`,
     fetchMovimentos,
     15,
   );
@@ -121,27 +125,26 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
   };
 
   return (
-    <ColetorLayout title="Armazenagem" onNavigate={onNavigate} showBack backPath="/coletor/armazenagem">
+    <ColetorLayout title="Armazenar entradas" onNavigate={onNavigate} showBack backPath="/coletor/armazenagem">
       {loading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[hsl(217,91%,60%)]" />
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label="Carregando movimentos">
+          <Skeleton className="h-28 w-full rounded-lg" />
+          <Skeleton className="h-28 w-full rounded-lg" />
+          <Skeleton className="h-28 w-full rounded-lg" />
         </div>
       ) : movimentos.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3">
-          <Package size={40} className="text-[hsl(213,31%,55%)]" />
-          <p className="text-sm text-[hsl(213,31%,55%)]">Nenhum movimento pendente de armazenagem.</p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <p className="text-body text-muted-foreground">Os movimentos aparecem aqui quando a conferência libera a armazenagem.</p>
           <RefreshListButton onRefresh={atualizar} />
         </div>
       ) : (
         <div className="flex flex-col flex-1 min-h-0 gap-3">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <p className="text-xs text-[hsl(213,31%,55%)] truncate">{movimentosFiltrados.length} movimento(s) pendente(s)</p>
-              {isFromCache && (
-                <span className="shrink-0 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-400 border border-yellow-500/30">
-                  <Database size={10} /> Cache
-                </span>
-              )}
+              <p className="truncate text-body text-muted-foreground tabular-nums">
+                {movimentosFiltrados.length.toLocaleString("pt-BR")} {movimentosFiltrados.length === 1 ? "movimento" : "movimentos"}
+              </p>
+              {isFromCache && <StatusPill tone="warning">Salvo no aparelho</StatusPill>}
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <FilterListButton onClick={() => setFiltroOpen(true)} activeCount={activeCount} />
@@ -151,11 +154,11 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
 
           {movimentosFiltrados.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3">
-              <p className="text-sm text-[hsl(213,31%,55%)]">Nenhum movimento corresponde aos filtros.</p>
+              <p className="text-body text-muted-foreground">Nenhum movimento corresponde aos filtros.</p>
               <button
                 type="button"
                 onClick={clear}
-                className="h-9 px-4 rounded-xl border border-amber-500/40 text-xs font-medium text-amber-400 active:scale-95 transition-all"
+                className="min-h-[48px] rounded-md border border-border px-4 text-body font-medium text-foreground transition-colors active:bg-muted"
               >
                 Limpar filtros
               </button>
@@ -163,7 +166,6 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
           ) : (
             <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto">
               {movimentosFiltrados.map((mov) => {
-                const pct = Math.min(mov.percentual_concluido ?? 0, 100);
                 const at = atribuicoes[mov.movimento_entrada_id];
                 return (
                   <MovimentoEntradaCard
@@ -185,17 +187,7 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
                     atribuidoAoUsuario={at?.atribuido_ao_usuario === true}
                     selecionado={selectedId === mov.movimento_entrada_id}
                     onClick={() => setSelectedId(mov.movimento_entrada_id === selectedId ? null : mov.movimento_entrada_id)}
-                    rodape={
-                      <div className="space-y-1 mt-1">
-                        <div className="w-full h-2 rounded-full bg-[hsl(222,35%,18%)] overflow-hidden">
-                          <div className="h-full rounded-full bg-[hsl(142,76%,36%)] transition-all duration-500" style={{ width: `${pct}%` }} />
-                        </div>
-                        <div className="flex justify-between text-[10px] text-[hsl(213,31%,55%)]">
-                          <span>{mov.itens_armazenados} armazenado(s) · {formatDate(mov.created_at)}</span>
-                          <span>{pct.toFixed(0)}%</span>
-                        </div>
-                      </div>
-                    }
+                    resumo={textoPendenciasArmazenagem(mov.hus_pendentes, mov.itens_soltos) || null}
                   />
                 );
               })}
@@ -210,7 +202,7 @@ export function ArmazenagemMovimentosPage({ onNavigate }: Props) {
             )}
             {sairEtapa.folha}
             <ActionButton onClick={() => selecionado && handleSelectMovimento(selecionado)} disabled={!selecionado || sairEtapa.saindo}>
-              {atribSel?.atribuido_ao_usuario ? "Continuar armazenagem" : "Iniciar armazenagem"}
+              {atribSel?.atribuido_ao_usuario ? "Continuar armazenagem" : "Armazenar movimento"}
             </ActionButton>
           </div>
         </div>

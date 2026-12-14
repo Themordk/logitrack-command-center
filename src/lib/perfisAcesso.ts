@@ -24,9 +24,13 @@ export const ROTULO_ACAO_COLETOR: Record<Acao, string> = {
   EXECUTE: "Executar",
 };
 
-/** Ações que merecem atenção ao conceder: exclusões, cortes, remoções, cancelamentos e limpezas. */
+/** Ações do coletor que tiram uma liberação das mãos do supervisor (o operador libera a etapa seguinte). */
+const ACOES_COLETOR_SENSIVEIS = new Set(["coletor.recebimento.liberar-armazenagem"]);
+
+/** Ações que merecem atenção ao conceder: exclusões, cortes, remoções, cancelamentos, limpezas e liberações pelo coletor. */
 export function ehAcaoSensivel(modulo: Pick<Modulo, "codigo">, acao: Acao): boolean {
   if (acao === "DELETE") return true;
+  if (acao === "EXECUTE" && ACOES_COLETOR_SENSIVEIS.has(modulo.codigo)) return true;
   return acao === "EXECUTE" && /\.(cortar|remover-documento|cancelar|cancelar-excluir-documento|limpar-separacao(-item)?|limpar-conferencia(-item)?)$/.test(modulo.codigo);
 }
 

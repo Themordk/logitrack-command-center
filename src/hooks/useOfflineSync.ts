@@ -20,7 +20,16 @@ export interface OfflineSyncState {
 }
 
 /** Recusas do servidor que não adianta reenviar (coleta acima do pedido/saldo, tarefa encerrada). */
-const CODIGOS_FALHA_DEFINITIVA = new Set(["QUANTIDADE_EXCEDE_ITEM", "QUANTIDADE_EXCEDE_SALDO", "TAREFA_CANCELADA", "TAREFA_JA_CONCLUIDA"]);
+const CODIGOS_FALHA_DEFINITIVA = new Set([
+  "QUANTIDADE_EXCEDE_ITEM", "QUANTIDADE_EXCEDE_SALDO", "TAREFA_CANCELADA", "TAREFA_JA_CONCLUIDA",
+  // Inventário (Onda 1): reenviar não muda o resultado
+  "CONTAGEM_DESATUALIZADA", "QUANTIDADE_INVALIDA", "JA_CONTADO",
+  // Inventário (Onda 2): par em outro inventário aberto
+  "INVENTARIO_SOBREPOSTO",
+  // Inventário geral por endereço: endereço já fechado/descartado, de outro operador, contagem antiga
+  "RODADA_FECHADA", "RODADA_NAO_ENCONTRADA", "RODADA_DE_OUTRO_OPERADOR", "EAN_NAO_ENCONTRADO", "CONTAGEM_POR_ENDERECO",
+  "PRODUTO_FORA_DO_ESCOPO", "ENDERECO_FORA_DO_ESCOPO",
+]);
 
 export function isNetworkError(err: any): boolean {
   const msg = String(err?.message ?? err ?? "").toLowerCase();

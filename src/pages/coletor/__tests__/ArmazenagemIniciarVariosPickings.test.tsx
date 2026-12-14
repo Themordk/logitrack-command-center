@@ -68,12 +68,12 @@ describe("/iniciar com produto de vários pickings (cancelamento)", () => {
   it("picking cheio e sem pulmão: segue para outro picking em vez de registrar ocorrência", async () => {
     mocks.destino.mockResolvedValue(outroPicking);
     await montar();
-    expect(botao(/REGISTRAR OCORRÊNCIA/)).toBeUndefined();
+    expect(botao(/Registrar ocorrência/)).toBeUndefined();
     expect(container.textContent).toMatch(/Outro endereço/);
     expect(container.textContent).toMatch(/informe o mínimo e o máximo/);
-    const seguir = botao(/SEGUIR PARA OUTRO PICKING/);
+    const seguir = botao(/Seguir para outro picking/);
     expect(seguir?.disabled).toBe(false);
-    await clicar(/SEGUIR PARA OUTRO PICKING/);
+    await clicar(/Seguir para outro picking/);
     expect(mocks.navegar).toHaveBeenCalledWith("/coletor/armazenagem/execucao");
     expect(sessionStorage.getItem("coletor_armazenagem_destino_tipo")).toBe("PICKING");
     expect(sessionStorage.getItem("coletor_armazenagem_destino_endereco_id")).toBe("");
@@ -86,17 +86,17 @@ describe("/iniciar com produto de vários pickings (cancelamento)", () => {
     await montar();
     await clicar(/Ver pickings ou outro endereço/);
     expect(container.textContent).toMatch(/R5000-P02-N01-A01/);
-    expect(container.textContent).toMatch(/não é picking dele/);
+    expect(container.textContent).toMatch(/não é picking dele/i);
     await clicar(/R5000-P02-N01-A01/);
-    await clicar(/SEGUIR PARA OUTRO PICKING/);
+    await clicar(/Seguir para outro picking/);
     expect(sessionStorage.getItem("coletor_armazenagem_destino_endereco_id")).toBe("G");
   });
 
   it("picking fixo continua sem destino e pede ocorrência", async () => {
     mocks.destino.mockResolvedValue(semDestinoFixo);
     await montar();
-    expect(botao(/REGISTRAR OCORRÊNCIA/)).toBeDefined();
-    expect(botao(/SEGUIR PARA OUTRO PICKING/)).toBeUndefined();
+    expect(botao(/Registrar ocorrência/)).toBeDefined();
+    expect(botao(/Seguir para outro picking/)).toBeUndefined();
     expect(botao(/outro endereço/i)).toBeUndefined();
     expect(sessionStorage.getItem("coletor_armazenagem_permite_outro_picking")).toBeNull();
   });
@@ -104,10 +104,10 @@ describe("/iniciar com produto de vários pickings (cancelamento)", () => {
   it("espaço só para parte: picking recebe 2; escolhendo outro endereço a sugestão é o restante (6)", async () => {
     mocks.destino.mockResolvedValue(parcial);
     await montar();
-    expect(container.textContent).toMatch(/6 vão para outro endereço de picking/);
+    expect(container.textContent).toMatch(/6 un\. vão para outro endereço de picking/);
     await clicar(/Ver pickings ou outro endereço/);
     await clicar(/Outro endereço de picking/);
-    await clicar(/SEGUIR PARA OUTRO PICKING/);
+    await clicar(/Seguir para outro picking/);
     expect(sessionStorage.getItem("coletor_armazenagem_destino_endereco_id")).toBe("");
     expect(sessionStorage.getItem("coletor_armazenagem_qtd_sugerida")).toBe("6");
   });
@@ -115,7 +115,7 @@ describe("/iniciar com produto de vários pickings (cancelamento)", () => {
   it("espaço só para parte: seguindo para o picking recomendado a sugestão é a parte que cabe (2)", async () => {
     mocks.destino.mockResolvedValue(parcial);
     await montar();
-    await clicar(/SEGUIR PARA O PICKING/);
+    await clicar(/Seguir para o picking/);
     expect(sessionStorage.getItem("coletor_armazenagem_destino_endereco_id")).toBe("A");
     expect(sessionStorage.getItem("coletor_armazenagem_qtd_sugerida")).toBe("2");
   });
