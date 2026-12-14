@@ -11,7 +11,7 @@ interface Endereco {
 
 interface Props {
   value: string | null;
-  onChange: (id: string | null, codigo?: string | null) => void;
+  onChange: (id: string | null, codigo?: string | null, descricao?: string | null) => void;
   armazemId: string | null;
   tenantId: string | null;
   disabled?: boolean;
@@ -107,7 +107,7 @@ export function EnderecoSearchInput({
     setTerm("");
     setResults([]);
     setOpen(false);
-    onChange(e.id, e.codigo_endereco);
+    onChange(e.id, e.codigo_endereco, e.descricao);
   };
 
   const clear = () => {

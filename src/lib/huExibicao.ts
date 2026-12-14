@@ -25,6 +25,11 @@ export const EVENTO_HU_LABEL: Record<string, string> = {
   DESMONTADA: "Desmontada", EXPEDIDA: "Expedida", DESCARTADA: "Descartada", IMPRESSA: "Etiqueta enviada",
   VERIFICADA: "Local verificado", DIVIDIDA: "Dividida", JUNTADA: "Juntada",
   ACIMA_DO_PALLET: "Passou do pallet do produto",
+  // Movimentos do pulmão
+  PALETIZADA: "Paletizada no pulmão", PARTE_RETIRADA: "Parte retirada", PARTE_RECEBIDA: "Parte recebida",
+  CONSOLIDADA: "Consolidada", SUBIDA_PICKING: "Subiu do picking", DESCIDA_AVULSA: "Desceu para o picking",
+  EM_MOVIMENTO: "Em movimento", DEVOLVIDA_ORIGEM: "Devolvida à origem", MOVIMENTO_DESFEITO: "Movimento desfeito",
+  RECEBEU_JUNCAO: "Recebeu outra HU",
 };
 
 export interface CardResumoHU {
