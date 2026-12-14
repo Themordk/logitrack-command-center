@@ -131,9 +131,10 @@ export function ParametrosHttp(p: FormNoProps) {
   );
 }
 
+// Tons do design system (warning = atenção, danger = impede), legíveis nos dois temas.
 function Aviso({ cor, children }: { cor: "amber" | "rose"; children: React.ReactNode }) {
-  const c = cor === "amber" ? "border-amber-500/30 bg-amber-500/10 text-amber-400" : "border-rose-500/30 bg-rose-500/10 text-rose-400";
-  return <p className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs", c)}><AlertTriangle size={13} className="shrink-0" aria-hidden /> {children}</p>;
+  const c = cor === "amber" ? "border-warning/25 bg-warning/10 text-warning" : "border-danger/25 bg-danger/10 text-danger";
+  return <p className={cn("flex items-start gap-2 rounded-md border px-3 py-2 text-caption", c)}><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden /> {children}</p>;
 }
 
 /** Requisição como o servidor monta (previaRequisicao), com o corpo do payload do caminho. */

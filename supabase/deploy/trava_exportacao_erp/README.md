@@ -96,4 +96,10 @@ Todos os outros nós existentes recebem `nao`, para manter o comportamento de ho
 
 ### Frontend · 14/12/2026
 
-Branch `feat/trava-ajustes-erp` a partir da `main` `dc93082` (inclui #89). O patch entrou sem conflito. Resultados: `tsc` ok; `vitest` 169 arquivos, 1.094 testes ok; `design:check` sem piora (1915 · 1329 · 648 · 80 · 18 · 13 · 35); `build` ok. O `package-lock.json` da `main` está fora de sincronia com o `package.json` (`@lovable.dev/vite-plugin-dev-server-bridge`), problema anterior a este pacote: testado com `npm install` e o lock não entra no commit.
+Branch `feat/trava-ajustes-erp` a partir da `main` `dc93082` (inclui #89). O patch entrou sem conflito. Preview da Vercel conferido: usa o endereço e a chave do QA.
+
+Teste de usabilidade do formulário do nó (página de teste com o componente real, Chrome em 1440 px, temas claro e escuro, teclado e leitor de rótulo):
+- campo com rótulo ligado, abre e troca pelo teclado, sem erro no console;
+- ajustes feitos: nó novo em fluxo de **entrada** nasce com "Não travar" (antes vinha Automático e o canvas mostrava "trava ajustes" sem efeito); texto de ajuda do Automático de 5 para 3 linhas; o aviso do formulário passou a usar os tons `warning`/`danger` (no tema claro o amarelo antigo ficava ilegível), o que tirou 6 cores fora do padrão (catraca atualizada: 1915 → 1909).
+
+Resultados finais: `tsc` ok; `vitest` 170 arquivos, 1.098 testes ok (4 novos em `travaAjustes.test.ts`); `design:check` melhorou e foi travado; `build` ok. O `package-lock.json` da `main` está fora de sincronia com o `package.json` (`@lovable.dev/vite-plugin-dev-server-bridge`), problema anterior a este pacote: testado com `npm install` e o lock não entra no commit.

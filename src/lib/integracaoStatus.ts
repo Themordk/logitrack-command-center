@@ -142,7 +142,7 @@ export type TravaAjustesNo = "automatico" | "sempre" | "nao";
 export const OPCOES_TRAVA_AJUSTES: { valor: TravaAjustesNo; rotulo: string; ajuda: string; efeito: string }[] = [
   { valor: "automatico", rotulo: "Automático (se algum envio deu certo)",
     efeito: "travados (limpeza e corte) se algum envio deste caminho deu certo",
-    ajuda: "Use quando este caminho envia dados de itens ao ERP (quantidades separadas, cortes). Conta como envio a Ação do ERP, o Webhook e a Requisição HTTP que grava (PUT, PATCH, POST, DELETE); consulta GET não conta. Depois do envio, a onda não aceita mais limpar separação, limpar conferência nem cortar item; o ajuste passa a ser feito pela alteração do pedido no ERP." },
+    ajuda: "Para caminhos que enviam quantidades de itens ao ERP. Depois do envio, a onda não aceita limpar separação, limpar conferência nem cortar item. Conta como envio: Ação do ERP, Webhook e Requisição HTTP que grava (consulta GET não conta)." },
   { valor: "sempre", rotulo: "Sempre que este nó rodar",
     efeito: "travados (limpeza e corte), mesmo sem envio neste caminho",
     ajuda: "Trava a onda mesmo que nenhum envio deste caminho tenha dado certo. Use só quando os itens foram enviados por outro caminho." },
