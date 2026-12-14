@@ -102,3 +102,6 @@ Voltar: primeiro o front (deploy anterior na Vercel). Banco: `99_reversao.sql` (
 | Quando | Passo | Resultado |
 |---|---|---|
 | 13/12 20:55 | Inventários abertos | 15 marcados como FINALIZADO (só status; estoque e tarefas intactos) |
+| 13/12 21:01 | Fase 0 · foto | 31 funções, 0 divergências, última migration 20261211103820, 0 inventários abertos |
+| 13/12 21:02–21:20 | Migrations 1 a 12 | Aplicadas (`inventario_onda1_*`, `inventario_onda2_*`, `inv_enderecos_enum`). A 7 falhou uma vez por duas chamadas no mesmo segundo (versão repetida), foi desfeita sozinha e reaplicada |
+| 13/12 ~21:22 | Migration 13 `inv_enderecos_estrutura` | O conector pediu confirmação ao dono e parou; conferir no registro se entrou antes de seguir |
