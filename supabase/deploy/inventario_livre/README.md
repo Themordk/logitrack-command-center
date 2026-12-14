@@ -86,12 +86,12 @@ Produção, 14/12/2026, aprovado pelo dono às 09:18 (Fortaleza).
 |---|---|---|
 | 12:18 | Fase 0 · foto | 13 funções guardadas em `deploy_inventario_livre.funcao`; sem marcador; enum sem LIVRE; última migration 20261214013531; 2 inventários abertos |
 | 12:19 | `inv_livre_enum` | ok |
-| 12:20 | `inv_livre_funcoes` | ok (todas as âncoras uma vez) |
-| 12:21 | `inv_livre_escopo` | ok |
-| 12:21 | `inv_livre_acompanhamento` | ok |
-| 12:22 | 98 · verificação | enum ok; 11 funções com marcador; 6 de 6 clientes com a permissão; 6 concessões, todas em perfil de acesso total; seed sem execução pública; 0 livres |
-| 12:22 | Comparação com o QA | 13 funções iguais (2 só diferem por comentário: a produção guarda o corpo sem linhas `--`) |
-| 12:23 | Advisors de segurança | nada novo sobre os objetos da release |
-| 12:27 | Frontend | PR #89 na `main` (dc93082a); Vercel `dpl_EkcsuWFWALyqjmdmHHjRh5s8bcgc` READY |
+| 12:19 | `inv_livre_funcoes` | ok (todas as âncoras uma vez) |
+| 12:20 | `inv_livre_escopo` | ok |
+| 12:20 | `inv_livre_acompanhamento` | ok |
+| 12:20 | 98 · verificação | enum ok; 11 funções com marcador; 6 de 6 clientes com a permissão; 6 concessões, todas em perfil de acesso total; seed sem execução pública; 0 livres |
+| 12:20 | Comparação com o QA | 13 funções iguais (2 só diferem por comentário: a produção guarda o corpo sem linhas `--`) |
+| 12:20 | Advisors de segurança | nada novo sobre os objetos da release |
+| 12:21 | Frontend | PR #89 na `main` (dc93082a); Vercel `dpl_EkcsuWFWALyqjmdmHHjRh5s8bcgc` READY |
 
 Limpeza: o schema `deploy_inventario_livre` pode sair a partir de 28/12/2026 sem incidente, com aprovação do dono.
