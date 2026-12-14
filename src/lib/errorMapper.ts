@@ -466,6 +466,12 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Não há saldo disponível para cortar nesta tarefa.",
     instruction: "Verifique se o item já foi cortado ou separado.",
   },
+  // Trava de ajustes após envio de itens ao ERP (2026-12-11): limpeza/corte recusados porque o fluxo de retorno
+  // já enviou os itens (ou está enviando). O detalhe (onda, pedido, regra e hora) vem na mensagem do banco.
+  ONDA_EXPORTADA_ERP: {
+    title: "Os itens desta onda já foram enviados ao ERP. O ajuste foi bloqueado.",
+    instruction: "Peça a alteração do pedido no ERP (corte, estorno ou devolução). Se o envio ainda estiver em andamento, aguarde o retorno.",
+  },
   LIMPEZA_NAO_PERMITIDA: {
     title: "Este item não pode ser limpo no status atual.",
     instruction: "Verifique o status do item e tente novamente.",

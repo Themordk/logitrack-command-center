@@ -134,3 +134,27 @@ export function valorResultadoIntegracao(v: unknown): ResultadoNoIntegracao {
 export function rotuloResultadoIntegracao(v: unknown): string {
   return OPCOES_RESULTADO_INTEGRACAO.find((o) => o.valor === valorResultadoIntegracao(v))!.rotulo;
 }
+
+// Trava de limpeza e corte no WMS (config.travar_ajustes). Quem aplica é o banco, quando a execução
+// termina (_fn_retorno_execucao_aplicar_trava); sem a chave, o banco também usa "automatico".
+export type TravaAjustesNo = "automatico" | "sempre" | "nao";
+
+export const OPCOES_TRAVA_AJUSTES: { valor: TravaAjustesNo; rotulo: string; ajuda: string; efeito: string }[] = [
+  { valor: "automatico", rotulo: "Automático (se algum envio deu certo)",
+    efeito: "travados (limpeza e corte) se algum envio deste caminho deu certo",
+    ajuda: "Use quando este caminho envia dados de itens ao ERP (quantidades separadas, cortes). Conta como envio a Ação do ERP, o Webhook e a Requisição HTTP que grava (PUT, PATCH, POST, DELETE); consulta GET não conta. Depois do envio, a onda não aceita mais limpar separação, limpar conferência nem cortar item; o ajuste passa a ser feito pela alteração do pedido no ERP." },
+  { valor: "sempre", rotulo: "Sempre que este nó rodar",
+    efeito: "travados (limpeza e corte), mesmo sem envio neste caminho",
+    ajuda: "Trava a onda mesmo que nenhum envio deste caminho tenha dado certo. Use só quando os itens foram enviados por outro caminho." },
+  { valor: "nao", rotulo: "Não travar (só envia status)",
+    efeito: "sem trava",
+    ajuda: "Para caminhos que só mudam o status do pedido no ERP (bloqueio, desbloqueio, cancelamento). A onda continua aceitando limpeza e corte." },
+];
+
+export function valorTravaAjustes(v: unknown): TravaAjustesNo {
+  return v === "sempre" || v === "nao" ? v : "automatico";
+}
+
+export function opcaoTravaAjustes(v: unknown) {
+  return OPCOES_TRAVA_AJUSTES.find((o) => o.valor === valorTravaAjustes(v))!;
+}

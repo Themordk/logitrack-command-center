@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   avisoErrosAnteriores, linhaIntegracao, motivoNaoEnviado, valorResultadoIntegracao, rotuloResultadoIntegracao, AUTOMATICO,
+  OPCOES_TRAVA_AJUSTES, opcaoTravaAjustes, valorTravaAjustes,
 } from "@/lib/integracaoStatus";
 import { atendeFiltroErp, erpBadgeApplies } from "@/components/movimentos/ErpStatusBadge";
 
@@ -58,5 +59,19 @@ describe("eventos de embarque e entrega", () => {
     expect(nomeEventoCurto("saida.entregue")).toBe("Entregue");
     expect(nomeEventoCurto("saida.carga_fechada")).toBe("Carga fechada");
     expect(nomeEventoCurto("saida.entrega_estornada")).toBe("Entrega estornada");
+  });
+});
+
+describe("trava de limpeza e corte do nó Atualizar documento", () => {
+  it("sem a chave ou com valor desconhecido vale Automático (padrão travado)", () => {
+    expect(valorTravaAjustes(undefined)).toBe("automatico");
+    expect(valorTravaAjustes("qualquer")).toBe("automatico");
+    expect(valorTravaAjustes("nao")).toBe("nao");
+    expect(valorTravaAjustes("sempre")).toBe("sempre");
+  });
+  it("descreve o efeito para a prévia do nó", () => {
+    expect(opcaoTravaAjustes(undefined).efeito).toMatch(/algum envio deste caminho deu certo/);
+    expect(opcaoTravaAjustes("nao").efeito).toBe("sem trava");
+    expect(OPCOES_TRAVA_AJUSTES.map((o) => o.valor)).toEqual(["automatico", "sempre", "nao"]);
   });
 });

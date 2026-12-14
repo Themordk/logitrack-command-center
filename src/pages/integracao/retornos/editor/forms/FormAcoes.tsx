@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { AUTOMATICO, OPCOES_RESULTADO_INTEGRACAO, valorResultadoIntegracao } from "@/lib/integracaoStatus";
+import { AUTOMATICO, OPCOES_RESULTADO_INTEGRACAO, OPCOES_TRAVA_AJUSTES, opcaoTravaAjustes, valorResultadoIntegracao, valorTravaAjustes } from "@/lib/integracaoStatus";
 import { obterCaminho, renderTemplate } from "../avaliacao";
 import type { Destino, MetodoHttp } from "../../retornos.types";
 import { BlocoCodigo, Campo, Secao } from "../campos/Campo";
@@ -272,6 +272,34 @@ export function ResultadoProvedor(p: FormNoProps) {
 }
 
 // ---------- Atualizar documento ----------
+const TIPOS_ENVIO = new Set(["acao.http", "acao.provedor", "acao.webhook"]);
+
+/** Trava de limpeza e corte no WMS. O banco aplica quando a execução termina; aqui só se escolhe. */
+function CampoTravaAjustes({ p }: { p: FormNoProps }) {
+  const valor = valorTravaAjustes(p.config.travar_ajustes);
+  const opcao = opcaoTravaAjustes(valor);
+  const entidade = entidadeDoGatilho(p.nos, p.catalogo);
+  const temEnvio = p.nos.some((n) => TIPOS_ENVIO.has(n.data.tipo));
+  return (
+    <Campo rotulo="Travar limpeza e corte no WMS" htmlFor="at-trava">
+      <Select value={valor} disabled={p.somenteLeitura}
+        onValueChange={(v) => p.alterar({ ...p.config, travar_ajustes: v })}>
+        <SelectTrigger id="at-trava" className="h-10 rounded-lg bg-secondary/40"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {OPCOES_TRAVA_AJUSTES.map((o) => <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">{opcao.ajuda}</p>
+      {entidade && entidade !== "documento_saida" && (
+        <p className="text-xs text-muted-foreground">Vale só para pedidos de saída; neste fluxo não tem efeito.</p>
+      )}
+      {valor === "nao" && temEnvio && entidade === "documento_saida" && (
+        <Aviso cor="amber">Este fluxo envia dados ao ERP. Se o envio levar quantidades de itens, use Automático.</Aviso>
+      )}
+    </Campo>
+  );
+}
+
 export function ParametrosAtualizar(p: FormNoProps) {
   const resultado = valorResultadoIntegracao(p.config.resultado_integracao);
   const opcao = OPCOES_RESULTADO_INTEGRACAO.find((o) => o.valor === resultado)!;
@@ -302,6 +330,7 @@ export function ParametrosAtualizar(p: FormNoProps) {
           onChange={(v) => p.alterar({ ...p.config, status_integracao: v })} />
         <p className="text-xs text-muted-foreground">Texto livre gravado no documento (campo status_integracao, devolvido pela API). Não define o status de integração.</p>
       </Campo>
+      <CampoTravaAjustes p={p} />
       <div className="flex items-start gap-3">
         <Switch id="at-exp" checked={!!p.config.marcar_exportado} disabled={p.somenteLeitura}
           onCheckedChange={(v) => p.alterar({ ...p.config, marcar_exportado: v })} />
@@ -328,6 +357,7 @@ export function ResultadoAtualizar(p: FormNoProps) {
         {mensagem ? `\nerro = ${mensagem}` : ""}
         {`\nmarcador = ${renderTemplate((p.config.status_integracao as string) ?? "", p.contexto) || "(sem alteração)"}`}
         {p.config.marcar_exportado ? "\nonda/recebimento = exportado (se todos os documentos estiverem integrados)" : ""}
+        {entidadeDoGatilho(p.nos, p.catalogo) !== "documento_entrada" ? `\najustes na onda = ${opcaoTravaAjustes(p.config.travar_ajustes).efeito}` : ""}
       </BlocoCodigo>
       <p className="text-xs text-muted-foreground">Se a execução terminar com erro, o documento fica com Erro de qualquer forma. Em Testar/Simular nada é gravado.</p>
     </div>
