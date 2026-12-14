@@ -32,3 +32,5 @@ A regra não muda: fator = maior `fator` de embalagem ativa > 1, senão `produto
 |---|---|---|
 | 13/12 22:50 | Teste em produção (cópia temporária) | 4 cenários iguais; 54 s → 0,9 s |
 | 13/12 23:00 | QA | Aplicada; 53 cenários iguais; baterias 0 falhas; hash novo `6a988cef…` |
+| 13/12 22:36 | Produção (ok do dono às 22:34) | Aplicada; hash `6a988cef…`, registrada, sem acesso de `anon`/`authenticated` |
+| 13/12 22:38 | Tempos como usuário | Cliente grande: necessidades 0,76 s (antes 55 s), simulação 0,81 s, fila 0,74 s. Cliente que usa abastecimento: necessidades 0,11 s, simulação preventiva 0,12 s |
