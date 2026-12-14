@@ -24,7 +24,7 @@ const ACTION_LABELS: Record<string, string> = {
   finalizar_armazenagem: "Finalizar armazenagem",
   // Inventário
   fn_inventario_registrar_contagem: "Registrar contagem de inventário",
-  fn_inventario_contagem_livre: "Registrar contagem livre",
+  fn_inventario_contagem_livre: "Registrar contagem sem endereço",
   rpc_coletor_inventario_endereco_parte: "Registrar leitura no endereço (inventário)",
   // Recebimento
   finalizar_conferencia_entrada_item: "Confirmar item de recebimento",

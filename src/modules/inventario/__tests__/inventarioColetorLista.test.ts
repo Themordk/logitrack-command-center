@@ -15,7 +15,8 @@ describe("cards de inventário no coletor", () => {
   it("escopo: tipo com o que será contado", () => {
     expect(linhaEscopo(inv("PRODUTO"), card({ escopo: "123456 · FILTRO AR GOL" }))).toBe("Por produto · 123456 · FILTRO AR GOL");
     expect(linhaEscopo(inv("GERAL"), card({ modalidade_apuracao: "SALDO" }))).toBe("Geral · Contagem × saldo");
-    expect(linhaEscopo(inv("GERAL"), card())).toBe("Geral · Contagem livre");
+    expect(linhaEscopo(inv("GERAL"), card())).toBe("Geral · Contagem sem endereço");
+    expect(linhaEscopo(inv("LIVRE"), card({ modalidade_apuracao: "UNICA" }))).toBe("Livre · Qualquer endereço · só os itens lidos");
     expect(linhaEscopo(inv("ROTATIVO"), card({ criterio_selecao: "SAIDAS" }))).toBe("Rotativo · Saídas do período");
     expect(linhaEscopo(inv("GRUPO_PRODUTO"))).toBe("Por grupo de produto");
   });

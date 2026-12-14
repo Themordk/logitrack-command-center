@@ -248,8 +248,13 @@ export const chaveCacheAContar = (inventarioId: string) => `inv_end_a_contar_${i
 // Escopo do inventário aberto no coletor (o aparelho recusa produto fora dele antes de enviar)
 const CHAVE_ESCOPO = "coletor_inv_escopo";
 
+/** Geral e livre: qualquer produto e qualquer endereço do armazém (mesma regra de _fn_inv_no_escopo). */
+export function tipoSemEscopo(tipo: string | null | undefined): boolean {
+  return tipo === "GERAL" || tipo === "LIVRE";
+}
+
 export function guardarEscopo(e: EscopoInventario | null | undefined) {
-  if (e && e.tipo && e.tipo !== "GERAL") sessionStorage.setItem(CHAVE_ESCOPO, JSON.stringify(e));
+  if (e && e.tipo && !tipoSemEscopo(e.tipo)) sessionStorage.setItem(CHAVE_ESCOPO, JSON.stringify(e));
   else sessionStorage.removeItem(CHAVE_ESCOPO);
 }
 
@@ -262,12 +267,12 @@ export function lerEscopo(): EscopoInventario | null {
   }
 }
 
-/** Mesma regra de _fn_inv_no_escopo: geral aceita tudo; sem escopo conhecido, o servidor decide. */
+/** Mesma regra de _fn_inv_no_escopo: geral e livre aceitam tudo; sem escopo conhecido, o servidor decide. */
 export function produtoNoEscopo(
   escopo: EscopoInventario | null,
   p: { id: string; grupo_id?: string | null; subgrupo_id?: string | null },
 ): boolean {
-  if (!escopo || escopo.tipo === "GERAL") return true;
+  if (!escopo || tipoSemEscopo(escopo.tipo)) return true;
   if (escopo.tipo === "PRODUTO") return p.id === escopo.produto_id;
   if (escopo.tipo === "GRUPO_PRODUTO") return !!p.grupo_id && p.grupo_id === escopo.grupo_id;
   if (escopo.tipo === "SUBGRUPO_PRODUTO") return !!p.subgrupo_id && p.subgrupo_id === escopo.subgrupo_id;
@@ -276,6 +281,7 @@ export function produtoNoEscopo(
 
 export const TIPO_ESCOPO_ROTULO: Record<string, string> = {
   GERAL: "Geral",
+  LIVRE: "Livre",
   PRODUTO: "Por produto",
   GRUPO_PRODUTO: "Por grupo de produto",
   SUBGRUPO_PRODUTO: "Por subgrupo de produto",
@@ -291,12 +297,12 @@ export function escopoLimitaEndereco(e: EscopoInventario | null | undefined): bo
 
 /** Escopo que limita produtos (produto, grupo, subgrupo, rotativo): mostra o produto a contar no endereço. */
 export function escopoLimitaProduto(e: EscopoInventario | null | undefined): boolean {
-  return !!e && e.tipo !== "GERAL" && !escopoLimitaEndereco(e);
+  return !!e && !tipoSemEscopo(e.tipo) && !escopoLimitaEndereco(e);
 }
 
-/** "Por produto · 123456 · FILTRO AR GOL"; no geral, null. */
+/** "Por produto · 123456 · FILTRO AR GOL"; no geral e no livre, null. */
 export function textoEscopo(e: EscopoInventario | null | undefined): string | null {
-  if (!e || e.tipo === "GERAL") return null;
+  if (!e || tipoSemEscopo(e.tipo)) return null;
   const tipo = TIPO_ESCOPO_ROTULO[e.tipo] ?? e.tipo;
   return e.rotulo ? `${tipo} · ${e.rotulo}` : tipo;
 }

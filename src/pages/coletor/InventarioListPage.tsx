@@ -181,7 +181,7 @@ export function InventarioListPage({ onNavigate }: Props) {
         await cacheData(cacheKey, tarefas, 120).catch(() => {});
       }
 
-      // Detectar modo contagem livre (inventário GERAL)
+      // Contagem sem endereço (inventário GERAL antigo, sem forma de apurar)
       const isContagemLivre = tarefas.length === 1 && tarefas[0]?.status === "CONTAGEM_LIVRE";
 
       sessionStorage.setItem("coletor_inventario_id", selectedId);
@@ -190,7 +190,7 @@ export function InventarioListPage({ onNavigate }: Props) {
 
       if (isContagemLivre) {
         sessionStorage.setItem("coletor_inventario_modo", "CONTAGEM_LIVRE");
-        result.showSuccess(`Inventário #${inv.numero_inventario} — Contagem Livre iniciada!`, {
+        result.showSuccess(`Inventário #${inv.numero_inventario}: contagem sem endereço iniciada.`, {
           onClose: navigateAfterStart,
         });
       } else {

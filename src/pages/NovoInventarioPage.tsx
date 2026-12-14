@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { toast } from "sonner";
 import { Loader2, Info, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,13 +12,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { BarraAcoesCelular, ESPACO_BARRA_CELULAR, PageHeader, SectionCard, fmtNumero } from "@/components/ds";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { MODALIDADE_OPCOES, contadoPorEndereco, paramsApuracao, temEscopoDeProduto, textoContagemPorEndereco, toleranciaValida } from "@/modules/inventario/novoInventarioApuracao";
+import {
+  MODALIDADE_OPCOES, PERMISSAO_CRIAR_LIVRE, TEXTO_LIVRE, contadoPorEndereco, ehLivre, paramsApuracao, temEscopoDeProduto,
+  textoContagemPorEndereco, toleranciaValida,
+} from "@/modules/inventario/novoInventarioApuracao";
 import { MODALIDADE_ROTULO, type ModalidadeApuracao } from "@/modules/inventario/inventarioEndereco.service";
 import { formatDate } from "@/utils/dateTime";
 import { CRITERIO_ROTATIVO_OPTIONS, CRITERIO_LABELS, type CriterioRotativo } from "@/modules/inventario/criterios";
 
 const TIPO_OPTIONS = [
   { value: "GERAL", label: "Geral" },
+  { value: "LIVRE", label: "Livre" },
   { value: "ROTATIVO", label: "Rotativo" },
   { value: "ZONA", label: "Por zona" },
   { value: "ENDERECO", label: "Por endereço" },
@@ -110,6 +115,9 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   const { tenantId, empresaId, armazemId, armazemNome, armazemLoading, armazemErro, usuarioId } = useTenant();
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
+  // Livre só aparece para quem tem a permissão (o banco recusa sem ela: SEM_PERMISSAO_INVENTARIO_LIVRE)
+  const tiposVisiveis = TIPO_OPTIONS.filter((o) => o.value !== "LIVRE" || can(PERMISSAO_CRIAR_LIVRE, "EXECUTE"));
   // A lista de inventários fica em cache; depois de criar (mesmo se a geração falhar), ela busca de novo
   const atualizarLista = () => queryClient.invalidateQueries({ queryKey: ["inventarios-list"] });
 
@@ -289,7 +297,8 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   // Prévia: Total Endereços / SKUs por escopo (consulta estoque_geral)
   useEffect(() => {
     const RESET = { enderecos: 0, skus: 0, enderecosCadastrados: 0, skusCadastrados: 0, codigo: null as string | null, loading: false, truncado: false, erro: null as string | null, calculado: false, comSaldo: 0, picking: 0 };
-    if (!tenantId || !empresaId || !armazemId || !tipo) {
+    // Livre não tem prévia: não há lista de endereços, conta só o que o operador ler
+    if (!tenantId || !empresaId || !armazemId || !tipo || ehLivre(tipo)) {
       setResumo(RESET);
       return;
     }
@@ -580,10 +589,10 @@ export function NovoInventarioPage({ onNavigate }: Props) {
 
   // Escopo sem posições de estoque: nenhuma tarefa será gerada (GERAL é contagem livre)
   const semEstoque =
-    tipo !== "" && tipo !== "GERAL" &&
+    tipo !== "" && tipo !== "GERAL" && !ehLivre(tipo) &&
     resumo.calculado && !resumo.loading && !resumo.erro && resumo.enderecos === 0;
   // GERAL é contagem livre: nunca bloqueado por estoque zerado.
-  const criacaoBloqueadaPeloResumo = tipo !== "GERAL" && (
+  const criacaoBloqueadaPeloResumo = tipo !== "GERAL" && !ehLivre(tipo) && (
     resumo.loading || !resumo.calculado || !!resumo.erro || resumo.enderecos === 0
   );
   const motivoBloqueio = !contextoPronto
@@ -667,9 +676,11 @@ export function NovoInventarioPage({ onNavigate }: Props) {
   const contextoBarra = !isValid
     ? "Preencha o tipo de inventário, a execução e o escopo."
     : motivoBloqueio
-      ?? (tipo && resumo.calculado && !resumo.erro
-        ? `${numeroResumo(resumo.enderecos)} endereços · ${numeroResumo(resumo.skus)} SKUs`
-        : undefined);
+      ?? (ehLivre(tipo)
+        ? "Contagem única · só os itens lidos"
+        : tipo && resumo.calculado && !resumo.erro
+          ? `${numeroResumo(resumo.enderecos)} endereços · ${numeroResumo(resumo.skus)} SKUs`
+          : undefined);
 
   return (
     <div className={cn("space-y-6", isMobile && ESPACO_BARRA_CELULAR)}>
@@ -706,7 +717,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                 <label htmlFor="inv-tipo" className={labelClass}>Tipo de inventário</label>
                 <select id="inv-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as Tipo)} className={inputClass}>
                   <option value="">Selecione</option>
-                  {TIPO_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {tiposVisiveis.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
@@ -742,6 +753,16 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                     Contagem por endereço: o operador abre um endereço no coletor, lê os produtos e fecha o endereço antes de abrir outro.
                   </p>
                   {blocoApuracao}
+                </div>
+              )}
+
+              {ehLivre(tipo) && (
+                <div className="flex flex-col gap-2">
+                  <p className="flex items-start gap-2 text-body-sm text-foreground">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    {TEXTO_LIVRE}
+                  </p>
+                  <p className={ajudaClass}>Sempre contagem única.</p>
                 </div>
               )}
 
@@ -858,7 +879,7 @@ export function NovoInventarioPage({ onNavigate }: Props) {
                 </div>
               )}
 
-              {tipo !== "GERAL" && contadoPorEndereco(tipo) && (
+              {tipo !== "GERAL" && !ehLivre(tipo) && contadoPorEndereco(tipo) && (
                 <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
                   <p className="flex items-start gap-2 text-body-sm text-foreground">
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -882,9 +903,12 @@ export function NovoInventarioPage({ onNavigate }: Props) {
               {linhaResumo("Tipo", tipoLabel)}
               {linhaResumo("Execução", execLabel)}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Critério", CRITERIO_LABELS[criterio] || criterio)}
-              {contadoPorEndereco(tipo) && linhaResumo("Apuração", MODALIDADE_ROTULO[modalidade])}
+              {contadoPorEndereco(tipo) && linhaResumo("Apuração", MODALIDADE_ROTULO[ehLivre(tipo) ? "UNICA" : modalidade])}
+              {ehLivre(tipo) && linhaResumo("Endereços", "Qualquer endereço do armazém")}
+              {ehLivre(tipo) && linhaResumo("Ajusta", "Só os itens lidos")}
+              {ehLivre(tipo) && linhaResumo("ERP", "Não envia")}
               {tipo === "ROTATIVO" && criterio && linhaResumo("Período", periodoLabel)}
-              {!contextoCarregando && !resumo.erro && (
+              {!contextoCarregando && !resumo.erro && !ehLivre(tipo) && (
                 <>
                   {linhaResumo(tipo === "GERAL" ? "Endereços cadastrados" : temEscopoDeProduto(tipo) ? "Endereços a contar" : "Endereços elegíveis", numeroResumo(resumo.enderecos), true)}
                   {linhaResumo(tipo === "GERAL" ? "SKUs cadastrados" : temEscopoDeProduto(tipo) ? "SKUs do escopo" : "SKUs elegíveis", numeroResumo(resumo.skus), true)}

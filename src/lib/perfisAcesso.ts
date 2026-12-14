@@ -26,11 +26,13 @@ export const ROTULO_ACAO_COLETOR: Record<Acao, string> = {
 
 /** Ações do coletor que tiram uma liberação das mãos do supervisor (o operador libera a etapa seguinte). */
 const ACOES_COLETOR_SENSIVEIS = new Set(["coletor.recebimento.liberar-armazenagem"]);
+/** Ações da web que mudam estoque sem a conferência de sempre (inventário livre ajusta só o que foi lido). */
+const ACOES_WEB_SENSIVEIS = new Set(["web.atividades.inventario.criar-livre"]);
 
 /** Ações que merecem atenção ao conceder: exclusões, cortes, remoções, cancelamentos, limpezas e liberações pelo coletor. */
 export function ehAcaoSensivel(modulo: Pick<Modulo, "codigo">, acao: Acao): boolean {
   if (acao === "DELETE") return true;
-  if (acao === "EXECUTE" && ACOES_COLETOR_SENSIVEIS.has(modulo.codigo)) return true;
+  if (acao === "EXECUTE" && (ACOES_COLETOR_SENSIVEIS.has(modulo.codigo) || ACOES_WEB_SENSIVEIS.has(modulo.codigo))) return true;
   return acao === "EXECUTE" && /\.(cortar|remover-documento|cancelar|cancelar-excluir-documento|limpar-separacao(-item)?|limpar-conferencia(-item)?)$/.test(modulo.codigo);
 }
 

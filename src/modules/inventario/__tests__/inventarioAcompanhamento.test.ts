@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  acaoPrincipal, faseDoInventario, fmtDif, fmtMoeda, haQuantoTempo, itensParaFinalizar, larguraPartes, linhaColetor,
+  acaoPrincipal, ehInventarioLivre, faseDoInventario, partesProgresso, fmtDif, fmtMoeda, haQuantoTempo, itensParaFinalizar, larguraPartes, linhaColetor,
   linhaDecisao, linhaItem, motivoNaoFinaliza, textoProgresso,
   type Acompanhamento, type ParaFinalizar, type ProgressoInventario,
 } from "../inventarioAcompanhamento.service";
@@ -14,6 +14,27 @@ const prog = (p: Partial<ProgressoInventario> = {}): ProgressoInventario => ({
   esperados: 150, concluidos: 128, em_contagem: 2, para_recontar: 3, com_diferenca: 2, falta_contar: 15, pct_concluido: 85.3, ...p,
 });
 const tudo = { encerrar: true, finalizar: true, erp: true };
+
+describe("acompanhamento · inventário livre", () => {
+  const livre = (e: Partial<Acompanhamento["estado"]>) =>
+    ({ estado: est(e), inventario: { tipo_inventario: "LIVRE" } }) as Acompanhamento;
+
+  it("finaliza direto da contagem; sem a permissão de finalizar, volta para encerrar", () => {
+    expect(ehInventarioLivre(livre({ em_contagem: true }))).toBe(true);
+    expect(acaoPrincipal(livre({ em_contagem: true }), tudo)).toBe("FINALIZAR");
+    expect(acaoPrincipal(livre({ em_contagem: true }), { ...tudo, finalizar: false })).toBe("ENCERRAR");
+    expect(acaoPrincipal({ estado: est({ em_contagem: true }), inventario: { tipo_inventario: "GERAL" } } as Acompanhamento, tudo)).toBe("ENCERRAR");
+  });
+
+  it("progresso sem total esperado e sem falta contar", () => {
+    expect(textoProgresso(prog({ esperados: 0, concluidos: 3, com_diferenca: 0, para_recontar: 0, em_contagem: 1, falta_contar: 0 }), true))
+      .toBe("3 endereços contados · 1 em contagem");
+    expect(textoProgresso(prog({ esperados: 0, concluidos: 0, com_diferenca: 0, para_recontar: 0, em_contagem: 0 }), true))
+      .toBe("Nenhum endereço contado ainda");
+    expect(partesProgresso(true).map((p) => p.chave)).not.toContain("falta_contar");
+    expect(partesProgresso().map((p) => p.chave)).toContain("falta_contar");
+  });
+});
 
 describe("acompanhamento · fase e ação principal", () => {
   it("uma ação principal por fase, só com a permissão", () => {

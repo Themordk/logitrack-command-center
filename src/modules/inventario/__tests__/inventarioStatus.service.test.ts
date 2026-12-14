@@ -9,6 +9,12 @@ import {
 } from "../inventarioStatus.service";
 
 describe("acoesDoStatus", () => {
+  it("o livre finaliza direto da contagem; os demais por endereço só em apuração", () => {
+    expect(acoesDoStatus("EM_CONTAGEM", true, true)).toEqual(["PAUSAR", "FINALIZAR", "ENCERRAR", "CANCELAR"]);
+    expect(acoesDoStatus("EM_CONTAGEM", true)).toEqual(["PAUSAR", "ENCERRAR", "CANCELAR"]);
+    expect(acoesDoStatus("EM_APURACAO", true, true)).toEqual(["RETOMAR", "FINALIZAR", "ENCERRAR", "CANCELAR"]);
+  });
+
   it("oferece só cancelar antes da contagem", () => {
     expect(acoesDoStatus("CRIADO")).toEqual(["CANCELAR"]);
   });

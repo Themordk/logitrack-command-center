@@ -184,7 +184,7 @@ export function InventarioPage({ onNavigate }: Props) {
   }, [lista.error]);
 
   const menuAcoes = (inv: Inventario) => {
-    const acoes = acoesDoStatus(inv.status, !!inv.modalidade_apuracao).filter(podeAcao);
+    const acoes = acoesDoStatus(inv.status, !!inv.modalidade_apuracao, inv.tipo_inventario === "LIVRE").filter(podeAcao);
     const comuns = acoes.filter((a) => !acaoDeSupervisao(a));
     const supervisao = acoes.filter(acaoDeSupervisao);
     return (
