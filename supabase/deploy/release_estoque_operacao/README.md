@@ -104,4 +104,18 @@ Voltar: primeiro o front (deploy anterior na Vercel). Banco: `99_reversao.sql` (
 | 13/12 20:55 | Inventários abertos | 15 marcados como FINALIZADO (só status; estoque e tarefas intactos) |
 | 13/12 21:01 | Fase 0 · foto | 31 funções, 0 divergências, última migration 20261211103820, 0 inventários abertos |
 | 13/12 21:02–21:20 | Migrations 1 a 12 | Aplicadas (`inventario_onda1_*`, `inventario_onda2_*`, `inv_enderecos_enum`). A 7 falhou uma vez por duas chamadas no mesmo segundo (versão repetida), foi desfeita sozinha e reaplicada |
-| 13/12 ~21:22 | Migration 13 `inv_enderecos_estrutura` | O conector pediu confirmação ao dono e parou; conferir no registro se entrou antes de seguir |
+| 13/12 ~21:22 | Migration 13 `inv_enderecos_estrutura` | O conector pediu confirmação ao dono e o tempo esgotou; não entrou. Reaplicada às 21:25 com sucesso |
+| 13/12 21:27–21:32 | Migrations 14 a 20 | Aplicadas. Antes da 15, hashes de `rpc_inventario_alterar_status` e `rpc_inventario_resolver_divergencia` conferidos |
+| 13/12 21:38 | Migration 21 `inv_escopo_produto_grupo` | Dois ajustes, porque os corpos em produção não têm linhas de comentário: (1) a guarda passou a usar o md5 sem comentários e espaços (`86e8e61b…`, conferido reaplicando o patch 16 sobre a cópia do QA); (2) a âncora de `fn_inventario_buscar_tarefas` passou de `-- GERAL: contagem livre` para `IF v_tipo_inventario = 'GERAL' THEN`. A 1ª tentativa foi desfeita sozinha |
+| 13/12 21:41–22:01 | Migrations 22 a 43 | Aplicadas uma por vez; âncoras de 22 a 28 conferidas antes (uma ocorrência cada) |
+| 13/12 22:04 | Migration 44 `abast_rpcs_web` | Aplicada |
+| 13/12 22:05–22:09 | Migration 45 `abast_rpcs_coletor` | Desvio: as linhas 1–343 (só `CREATE OR REPLACE`/`REVOKE`, iguais ao arquivo) foram enviadas por engano pelo `execute_sql`; o arquivo inteiro foi reaplicado pelo `apply_migration` e registrado. A verificação 98 confirmou os corpos iguais ao QA |
+| 13/12 22:10–22:12 | Migrations 46 a 51 | Aplicadas. Antes da 49 e da 50, conferidos o corpo atual de `fn_conferencia_buscar_produto_por_barcode` e a âncora de `rpc_coletor_armazenagem_destino` |
+| 13/12 22:15 | Verificação 98 | Parte 1: 179/179 funções presentes, 178 iguais ao QA; `fn_provisionar_tenant_completo` difere só pela chamada `fn_seed_modulos_ocorrencias`, que existe no QA por outro trabalho (fora da release). Parte 2: igual ao esperado (51 migrations, 12 tabelas, 3 gatilhos, Realtime, 0 inventários abertos, 0 execuções fracionadas novas) |
+| 13/12 22:20 | Tempos como usuário (cliente com mais tarefas) | Acompanhamento 20 ms, resumo do recebimento 37 ms, movimento da armazenagem 63 ms, HU 3 ms, painel do abastecimento 154 ms, **necessidades do abastecimento 54,9 s** |
+| 13/12 22:30 | Causa da lentidão | O armazém tem 8.188 pickings, 3.334 abaixo do mínimo e nenhum pulmão. `_fn_abast_sugerir` busca o fator da caixa em `produto_embalagem` (153 mil linhas) sem índice que sirva, uma vez por picking (~41 s), e soma os máximos por produto linha contra linha (~9,6 s). No cliente que usa abastecimento (226 pickings) painel, necessidades, simulação e lista do coletor responderam em menos de 0,1 s. Correção a preparar (índice + ajuste na função), QA primeiro |
+| 13/12 22:35 | Segurança | Nenhuma função da release executável por `anon`; funções internas fechadas para `authenticated`; tabelas novas com RLS. O relatório do conector estava com data de 11/12 |
+| 13/12 22:40 | Front | Dono aprovou publicar o front com a lentidão do abastecimento pendente (o cliente afetado não usa abastecimento) |
+
+Os 51 arquivos exatamente como foram aplicados em produção (sem linhas de comentário, com os ajustes da 21) ficam em
+`aplicado_producao/`, com o registro em UTC (`registro_utc.txt`).
