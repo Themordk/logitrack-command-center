@@ -275,7 +275,7 @@ export function ResultadoProvedor(p: FormNoProps) {
 // ---------- Atualizar documento ----------
 const TIPOS_ENVIO = new Set(["acao.http", "acao.provedor", "acao.webhook"]);
 
-/** Trava de limpeza e corte no WMS. O banco aplica quando a execução termina; aqui só se escolhe. */
+/** Trava de limpeza e corte no WMS. Padrão "Não travar"; o banco aplica quando a execução termina; aqui só se escolhe. */
 function CampoTravaAjustes({ p }: { p: FormNoProps }) {
   const valor = valorTravaAjustes(p.config.travar_ajustes);
   const opcao = opcaoTravaAjustes(valor);
@@ -290,12 +290,13 @@ function CampoTravaAjustes({ p }: { p: FormNoProps }) {
           {OPCOES_TRAVA_AJUSTES.map((o) => <SelectItem key={o.valor} value={o.valor}>{o.rotulo}</SelectItem>)}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">{opcao.ajuda}</p>
+      <p className="text-caption text-muted-foreground">{opcao.ajuda}</p>
       {entidade && entidade !== "documento_saida" && (
-        <p className="text-xs text-muted-foreground">Vale só para pedidos de saída; neste fluxo não tem efeito.</p>
+        <p className="text-caption text-muted-foreground">Vale só para pedidos de saída; neste fluxo não tem efeito.</p>
       )}
+      {/* Padrão "Não travar" (dono, 14/12/2026): dica neutra, não aviso, porque é a escolha normal. */}
       {valor === "nao" && temEnvio && entidade === "documento_saida" && (
-        <Aviso cor="amber">Este fluxo envia dados ao ERP. Se o envio levar quantidades de itens, use Automático.</Aviso>
+        <p className="text-caption text-muted-foreground">Este fluxo envia dados ao ERP. Se o envio levar quantidades de itens, escolha Automático para travar limpeza e corte na onda.</p>
       )}
     </Campo>
   );

@@ -3,18 +3,17 @@
 --
 -- Quem decide a trava é o fluxo de retorno ao ERP: o nó "Atualizar documento" ganha a opção
 -- config.travar_ajustes:
---   'automatico' (padrão, também quando a chave não existe): trava se algum envio deste caminho
---                deu certo na execução (Ação do ERP, Webhook ou Requisição HTTP que grava:
---                PUT, PATCH, POST, DELETE; consulta GET não conta);
---   'sempre'    : trava sempre que o nó for executado;
---   'nao'       : não trava (caminho que só envia status: bloqueio, desbloqueio, cancelamento).
+--   'nao'       (padrão, também quando a chave não existe; decisão do dono em 14/12/2026): não trava;
+--   'automatico': trava se algum envio deste caminho deu certo na execução (Ação do ERP, Webhook ou
+--                 Requisição HTTP que grava: PUT, PATCH, POST, DELETE; consulta GET não conta);
+--   'sempre'    : trava sempre que o nó for executado.
+-- Quem configura a exportação escolhe, fluxo a fluxo, onde travar. Nada trava na publicação.
 -- A trava é gravada em documento_saida_trava_ajuste quando a execução termina (passos já gravados)
 -- e vale para a onda do evento. Enquanto um fluxo que trava está na fila para um pedido da onda, a
 -- onda também fica travada ("envio em andamento").
 -- Nenhuma mudança no retorno-dispatcher: o banco lê a configuração do nó na versão do fluxo da
 -- execução e os passos que o próprio dispatcher já grava.
--- Esta migration NÃO liga nada sozinha: os gatilhos entram na 3/5, depois da 2/5 gravar a opção
--- nos nós existentes.
+-- Esta migration NÃO liga nada sozinha: os gatilhos entram na 3/5.
 -- =====================================================================
 
 -- 1) Registro da trava (uma linha por pedido × onda) --------------------------------------------
@@ -52,14 +51,14 @@ GRANT SELECT ON public.documento_saida_trava_ajuste TO authenticated;
 GRANT ALL ON public.documento_saida_trava_ajuste TO service_role;
 
 -- 2) Opção do nó, lida da definição do fluxo ------------------------------------------------------
--- Sem a chave (ou valor desconhecido) = 'automatico': o padrão é travar.
+-- Sem a chave (ou valor desconhecido) = 'nao': o padrão é não travar; só trava o que foi escolhido no nó.
 CREATE OR REPLACE FUNCTION public._fn_trava_ajuste_modo(p_config jsonb)
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 SET search_path TO 'public'
 AS $function$
-  SELECT CASE WHEN p_config->>'travar_ajustes' IN ('nao', 'sempre') THEN p_config->>'travar_ajustes' ELSE 'automatico' END;
+  SELECT CASE WHEN p_config->>'travar_ajustes' IN ('automatico', 'sempre') THEN p_config->>'travar_ajustes' ELSE 'nao' END;
 $function$;
 
 -- A definição tem algum "Atualizar documento" que trava?

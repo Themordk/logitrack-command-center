@@ -3,11 +3,11 @@
 -- - Tira os gatilhos (limpeza e retorno ao ERP).
 -- - Remove das 7 RPCs só os blocos marcados [trava-exportacao-erp 2026-12-11]; o resto de cada
 --   função (inclusive mudanças feitas depois da publicação) fica como está.
--- - Tira a chave travar_ajustes dos nós "Atualizar documento" (rascunho, publicado e versões) e
---   devolve o catálogo do nó ao texto anterior.
+-- - Devolve o catálogo do nó ao texto anterior. A opção travar_ajustes escolhida nos nós fica (inerte
+--   sem as funções; o editor antigo preserva chaves que não conhece).
 -- - Apaga a tabela de travas (é recalculável pela carga inicial) e as funções novas.
--- Ficam no banco como plano B: as cópias *_bkp_20261211 das RPCs e integracao._bkp_trava_ajuste_20261211.
--- O frontend não precisa voltar: sem a chave, o editor mostra "Automático", mas o banco não aplica nada.
+-- Ficam no banco como plano B: as cópias *_bkp_20261211 das RPCs.
+-- O frontend não precisa voltar: o campo continua no editor, mas o banco não aplica nada.
 -- =====================================================================
 
 BEGIN;
@@ -58,34 +58,8 @@ BEGIN
 END
 $do$;
 
--- 3) Opção dos nós e catálogo
-CREATE OR REPLACE FUNCTION pg_temp.fn_def_sem_trava(p_def jsonb)
-RETURNS jsonb
-LANGUAGE sql
-IMMUTABLE
-AS $function$
-  SELECT CASE
-    WHEN p_def IS NULL OR jsonb_typeof(p_def->'nos') IS DISTINCT FROM 'array' THEN p_def
-    ELSE jsonb_set(p_def, '{nos}', (
-      SELECT coalesce(jsonb_agg(
-               CASE WHEN n->>'tipo' = 'acao.atualizar_documento' AND jsonb_typeof(n->'config') = 'object'
-                    THEN jsonb_set(n, '{config}', (n->'config') - 'travar_ajustes') ELSE n END
-               ORDER BY o), '[]'::jsonb)
-        FROM jsonb_array_elements(p_def->'nos') WITH ORDINALITY a(n, o)))
-  END;
-$function$;
-
-ALTER TABLE integracao.retorno_fluxo DISABLE TRIGGER trg_retorno_fluxo_updated_at;
-UPDATE integracao.retorno_fluxo
-   SET definicao_rascunho = pg_temp.fn_def_sem_trava(definicao_rascunho),
-       definicao_publicada = pg_temp.fn_def_sem_trava(definicao_publicada)
- WHERE definicao_rascunho::text LIKE '%travar_ajustes%' OR definicao_publicada::text LIKE '%travar_ajustes%';
-ALTER TABLE integracao.retorno_fluxo ENABLE TRIGGER trg_retorno_fluxo_updated_at;
-
-UPDATE integracao.retorno_fluxo_versao
-   SET definicao = pg_temp.fn_def_sem_trava(definicao)
- WHERE definicao::text LIKE '%travar_ajustes%';
-
+-- 3) Catálogo do nó. A opção travar_ajustes que o usuário escolheu nos nós fica como está: sem as
+--    funções abaixo ela não faz nada, e volta a valer se o pacote for publicado de novo.
 UPDATE integracao.retorno_no_catalogo
    SET descricao = 'Declara o resultado da integração deste caminho (integrado, não precisou enviar, erro de negócio) e grava o marcador da regra no documento.',
        config_exemplo = '{"status_integracao": "retornado", "resultado_integracao": "integrado", "marcar_exportado": false}'::jsonb
@@ -104,5 +78,4 @@ DROP TABLE IF EXISTS public.documento_saida_trava_ajuste;
 COMMIT;
 
 -- Limpeza opcional, só depois de alguns dias estável:
--- DROP TABLE integracao._bkp_trava_ajuste_20261211;
 -- DROP FUNCTION public.separacao_limpar_item_bkp_20261211(uuid,uuid,uuid,uuid,uuid); … (as 7 cópias)

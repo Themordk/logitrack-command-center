@@ -63,15 +63,15 @@ describe("eventos de embarque e entrega", () => {
 });
 
 describe("trava de limpeza e corte do nó Atualizar documento", () => {
-  it("sem a chave ou com valor desconhecido vale Automático (padrão travado)", () => {
-    expect(valorTravaAjustes(undefined)).toBe("automatico");
-    expect(valorTravaAjustes("qualquer")).toBe("automatico");
-    expect(valorTravaAjustes("nao")).toBe("nao");
+  it("sem a chave ou com valor desconhecido vale Não travar (padrão, dono 14/12/2026)", () => {
+    expect(valorTravaAjustes(undefined)).toBe("nao");
+    expect(valorTravaAjustes("qualquer")).toBe("nao");
+    expect(valorTravaAjustes("automatico")).toBe("automatico");
     expect(valorTravaAjustes("sempre")).toBe("sempre");
   });
-  it("descreve o efeito para a prévia do nó", () => {
-    expect(opcaoTravaAjustes(undefined).efeito).toMatch(/algum envio deste caminho deu certo/);
-    expect(opcaoTravaAjustes("nao").efeito).toBe("sem trava");
-    expect(OPCOES_TRAVA_AJUSTES.map((o) => o.valor)).toEqual(["automatico", "sempre", "nao"]);
+  it("descreve o efeito para a prévia do nó e lista o padrão primeiro", () => {
+    expect(opcaoTravaAjustes(undefined).efeito).toBe("sem trava");
+    expect(opcaoTravaAjustes("automatico").efeito).toMatch(/algum envio deste caminho deu certo/);
+    expect(OPCOES_TRAVA_AJUSTES.map((o) => o.valor)).toEqual(["nao", "automatico", "sempre"]);
   });
 });

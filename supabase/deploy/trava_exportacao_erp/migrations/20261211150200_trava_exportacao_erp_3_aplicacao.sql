@@ -1,24 +1,14 @@
 -- =====================================================================
--- Trava de ajustes após envio de itens ao ERP · 3/5 — Aplicação e carga inicial · 2026-12-11
+-- Trava de ajustes após envio de itens ao ERP · 3/5 — Aplicação e carga inicial · 2026-12-11 (revisada em 14/12/2026)
 --
 -- 1) Gatilhos de fim de transação em integracao.retorno_execucao: quando uma execução real de
 --    pedido de saída termina (sucesso ou erro), grava a trava conforme o nó "Atualizar documento"
 --    que rodou. Mesmo padrão do S1 (DEFERRABLE INITIALLY DEFERRED: os passos já estão gravados).
 --    Uma falha aqui vira WARNING e nunca derruba o dispatcher (que poderia reenviar ao ERP).
--- 2) Carga inicial: aplica a mesma regra às execuções já concluídas (origem CARGA_INICIAL).
--- Pré-requisito: 2/5 aplicada (os nós existentes já têm travar_ajustes).
+-- 2) Carga inicial: aplica a mesma regra às execuções já concluídas (origem CARGA_INICIAL). Com o padrão
+--    "Não travar" (14/12/2026) e nenhum nó configurado, não trava nada na publicação; serve para
+--    republicar depois de uma reversão sem perder as travas de nós já configurados.
 -- =====================================================================
-
-DO $do$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM integracao.retorno_fluxo_versao v,
-           jsonb_array_elements(CASE WHEN jsonb_typeof(v.definicao->'nos') = 'array' THEN v.definicao->'nos' ELSE '[]'::jsonb END) n
-     WHERE n->>'tipo' = 'acao.atualizar_documento' AND NOT (coalesce(n->'config', '{}'::jsonb) ? 'travar_ajustes')) THEN
-    RAISE EXCEPTION 'trava-exportacao-erp: aplique a migration 2/5 antes (há nós sem travar_ajustes). Nada foi aplicado.';
-  END IF;
-END
-$do$;
 
 CREATE OR REPLACE FUNCTION integracao.trg_retorno_execucao_trava_ajuste()
 RETURNS trigger

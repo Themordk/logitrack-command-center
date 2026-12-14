@@ -136,23 +136,24 @@ export function rotuloResultadoIntegracao(v: unknown): string {
 }
 
 // Trava de limpeza e corte no WMS (config.travar_ajustes). Quem aplica é o banco, quando a execução
-// termina (_fn_retorno_execucao_aplicar_trava); sem a chave, o banco também usa "automatico".
-export type TravaAjustesNo = "automatico" | "sempre" | "nao";
+// termina (_fn_retorno_execucao_aplicar_trava). Padrão "nao" (dono, 14/12/2026): sem a chave, o banco
+// também não trava; quem configura a exportação liga a trava fluxo a fluxo.
+export type TravaAjustesNo = "nao" | "automatico" | "sempre";
 
 export const OPCOES_TRAVA_AJUSTES: { valor: TravaAjustesNo; rotulo: string; ajuda: string; efeito: string }[] = [
+  { valor: "nao", rotulo: "Não travar",
+    efeito: "sem trava",
+    ajuda: "A onda continua aceitando limpar separação, limpar conferência e cortar item. Padrão para caminhos que só mudam o status do pedido no ERP." },
   { valor: "automatico", rotulo: "Automático (se algum envio deu certo)",
     efeito: "travados (limpeza e corte) se algum envio deste caminho deu certo",
     ajuda: "Para caminhos que enviam quantidades de itens ao ERP. Depois do envio, a onda não aceita limpar separação, limpar conferência nem cortar item. Conta como envio: Ação do ERP, Webhook e Requisição HTTP que grava (consulta GET não conta)." },
   { valor: "sempre", rotulo: "Sempre que este nó rodar",
     efeito: "travados (limpeza e corte), mesmo sem envio neste caminho",
     ajuda: "Trava a onda mesmo que nenhum envio deste caminho tenha dado certo. Use só quando os itens foram enviados por outro caminho." },
-  { valor: "nao", rotulo: "Não travar (só envia status)",
-    efeito: "sem trava",
-    ajuda: "Para caminhos que só mudam o status do pedido no ERP (bloqueio, desbloqueio, cancelamento). A onda continua aceitando limpeza e corte." },
 ];
 
 export function valorTravaAjustes(v: unknown): TravaAjustesNo {
-  return v === "sempre" || v === "nao" ? v : "automatico";
+  return v === "automatico" || v === "sempre" ? v : "nao";
 }
 
 export function opcaoTravaAjustes(v: unknown) {

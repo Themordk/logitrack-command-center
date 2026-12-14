@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Conferência prévia (SOMENTE LEITURA) — rodar em produção ANTES das migrations 1 a 5.
--- Tudo deve voltar "ok". Se alguma âncora não estiver com 1 ocorrência, PARE: alguém mudou a função
+-- Tudo deve voltar "ok" e a parte 3 deve vir vazia. Se alguma âncora não estiver com 1 ocorrência, PARE: alguém mudou a função
 -- desde 11/12/2026 e o pacote precisa ser revisto.
 -- =====================================================================
 
@@ -31,31 +31,19 @@ SELECT n.nspname, p.proname
    AND p.prosrc ~ '(separacao_limpar_item|separacao_conferencia_limpar_item|separacao_limpar_total|separacao_conferencia_limpar_total|_fn_cortar_item_separacao_core|cortar_item_onda_web)\('
  ORDER BY 1, 2;
 
--- 3) Os 2 fluxos que enviam itens existem com esse id e nome (esperado: 2 linhas, ativo = true)
-SELECT f.id, f.nome, f.evento, f.ativo, f.versao_publicada
-  FROM integracao.retorno_fluxo f
- WHERE (f.id, f.nome) IN (('6a3e19b7-abb7-4fc3-8d13-a1ad68735315'::uuid, 'Separação Finalizada (Corte Parcial)'),
-                          ('861c8c3e-df34-4c2c-a8f8-ca07b51ab845'::uuid, 'Separação Finalizada (Corte Total)'));
-
--- 4) Nós "Atualizar documento" por fluxo e o valor que a migration 2/5 vai gravar
-SELECT t.nome AS tenant, f.nome AS fluxo, f.evento, f.ativo,
-       CASE WHEN f.id IN ('6a3e19b7-abb7-4fc3-8d13-a1ad68735315', '861c8c3e-df34-4c2c-a8f8-ca07b51ab845') THEN 'automatico' ELSE 'nao' END AS travar_ajustes
-  FROM integracao.retorno_fluxo f JOIN tenant t ON t.id = f.tenant_id
- WHERE f.definicao_publicada::text LIKE '%acao.atualizar_documento%' OR f.definicao_rascunho::text LIKE '%acao.atualizar_documento%'
+-- 3) Nenhum nó "Atualizar documento" já tem a opção travar_ajustes (esperado: 0 linhas).
+--    Padrão "Não travar" (14/12/2026): o pacote não altera fluxos e nada trava na publicação.
+SELECT t.nome AS tenant, f.nome AS fluxo, n->'config'->>'travar_ajustes' AS travar_ajustes
+  FROM integracao.retorno_fluxo f JOIN tenant t ON t.id = f.tenant_id,
+       jsonb_array_elements(CASE WHEN jsonb_typeof(f.definicao_publicada->'nos') = 'array' THEN f.definicao_publicada->'nos' ELSE '[]'::jsonb END) n
+ WHERE n->>'tipo' = 'acao.atualizar_documento' AND (n->'config') ? 'travar_ajustes'
  ORDER BY 1, 2;
 
--- 5) Prévia da carga inicial: ondas que ficarão travadas, por status (só leitura, mesma regra da trava:
---    nó Atualizar documento executado + algum envio com sucesso, nos 2 fluxos)
-WITH tr AS (
-  SELECT DISTINCT re.movimento_id
-    FROM integracao.retorno_execucao x
-    JOIN integracao.retorno_evento re ON re.id = x.evento_id
-   WHERE x.fluxo_id IN ('6a3e19b7-abb7-4fc3-8d13-a1ad68735315', '861c8c3e-df34-4c2c-a8f8-ca07b51ab845')
-     AND x.modo NOT IN ('teste', 'simulacao') AND x.status IN ('sucesso', 'erro')
-     AND EXISTS (SELECT 1 FROM integracao.retorno_execucao_passo p WHERE p.execucao_id = x.id AND p.no_tipo = 'acao.atualizar_documento' AND p.status = 'sucesso')
-     AND EXISTS (SELECT 1 FROM integracao.retorno_execucao_passo p WHERE p.execucao_id = x.id AND p.status = 'sucesso' AND (p.no_tipo IN ('acao.provedor', 'acao.webhook') OR (p.no_tipo = 'acao.http' AND upper(coalesce(p.request->>'metodo', 'POST')) NOT IN ('GET', 'HEAD', 'OPTIONS')))))
-SELECT ms.status::text AS status_onda, count(*) AS ondas_travadas
-  FROM movimento_saida ms JOIN tr ON tr.movimento_id = ms.id
- GROUP BY 1 ORDER BY 1;
--- Referência em 13/12/2026 (consulta GET não conta como envio): 874 ondas no total; abertas: Criada 1, Separado 7,
--- Em conferência 11, Conferido 26. Diferença grande no dia da publicação = PARAR e entender antes da migration 3.
+-- 4) Fluxos com o nó "Atualizar documento" (informativo: são os candidatos a ligar a trava pelo editor
+--    depois da publicação; em 13/12/2026, os que enviam itens eram "Separação Finalizada (Corte Parcial)"
+--    e "Separação Finalizada (Corte Total)", da Tiaotruck)
+SELECT t.nome AS tenant, f.nome AS fluxo, f.evento, f.ativo
+  FROM integracao.retorno_fluxo f JOIN tenant t ON t.id = f.tenant_id
+ WHERE f.arquivado_em IS NULL
+   AND (f.definicao_publicada::text LIKE '%acao.atualizar_documento%' OR f.definicao_rascunho::text LIKE '%acao.atualizar_documento%')
+ ORDER BY 1, 2;

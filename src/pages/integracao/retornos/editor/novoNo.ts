@@ -85,9 +85,8 @@ export function configInicial(tipo: TipoNo, nodes: FluxoNode[], catalogo?: Catal
       return { provedor: "omie", operacao: op?.operacao ?? "", parametros: { ...(op?.parametros ?? {}) } };
     }
     case "acao.atualizar_documento":
-      // A trava de limpeza e corte só existe na saída; em fluxo de entrada o nó nasce sem trava.
-      return { resultado_integracao: "integrado", status_integracao: "retornado", marcar_exportado: false,
-        travar_ajustes: entidadeDoGatilho(nodes, catalogo) === "documento_entrada" ? "nao" : "automatico" };
+      // Nasce sem trava (dono, 14/12/2026): quem configura a exportação liga a trava no fluxo que envia itens.
+      return { resultado_integracao: "integrado", status_integracao: "retornado", marcar_exportado: false, travar_ajustes: "nao" };
     case "acao.notificar":
       return { titulo: "Falha no retorno ao ERP", mensagem: "Documento {{documento.numero}}: {{erro.mensagem}}", cor: "red" };
     case "logica.confirmar_usuario":

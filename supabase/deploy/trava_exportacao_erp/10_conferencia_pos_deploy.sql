@@ -3,6 +3,7 @@
 -- =====================================================================
 
 -- 1) Peças no lugar (esperado: 7 | 7 | 2 | 1 | 0)
+--    O último número conta nós "Atualizar documento" publicados que travam: 0 na publicação (padrão "Não travar").
 SELECT
   (SELECT count(*) FROM unnest(ARRAY[
      'public.separacao_limpar_item(uuid,uuid,uuid,uuid,uuid)',
@@ -18,18 +19,18 @@ SELECT
   (SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_zz_retorno_execucao_trava_ajuste_ins', 'trg_zz_retorno_execucao_trava_ajuste_upd')) AS gatilhos_retorno,
   (SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_tarefa_execucao_trava_exportacao_erp') AS gatilho_limpeza,
   (SELECT count(*)
-     FROM (SELECT f.definicao_publicada AS d FROM integracao.retorno_fluxo f
-           UNION ALL SELECT v.definicao FROM integracao.retorno_fluxo_versao v) x,
-          jsonb_array_elements(CASE WHEN jsonb_typeof(x.d->'nos') = 'array' THEN x.d->'nos' ELSE '[]'::jsonb END) n
-    WHERE n->>'tipo' = 'acao.atualizar_documento' AND NOT (coalesce(n->'config', '{}'::jsonb) ? 'travar_ajustes')) AS nos_sem_opcao;
+     FROM integracao.retorno_fluxo f,
+          jsonb_array_elements(CASE WHEN jsonb_typeof(f.definicao_publicada->'nos') = 'array' THEN f.definicao_publicada->'nos' ELSE '[]'::jsonb END) n
+    WHERE n->>'tipo' = 'acao.atualizar_documento'
+      AND public._fn_trava_ajuste_modo(coalesce(n->'config', '{}'::jsonb)) <> 'nao') AS nos_que_travam;
 
--- 2) Fluxos publicados que travam (esperado: os 2 de itens da Tiaotruck)
+-- 2) Fluxos publicados que travam (esperado na publicação: nenhum; depois, os que forem ligados no editor)
 SELECT t.nome AS tenant, f.nome AS fluxo, f.evento
   FROM integracao.retorno_fluxo f JOIN tenant t ON t.id = f.tenant_id
  WHERE public._fn_trava_ajuste_definicao_trava(f.definicao_publicada)
  ORDER BY 1, 2;
 
--- 3) Carga inicial: travas por origem e ondas abertas travadas (comparar com a prévia do 00)
+-- 3) Travas por origem e ondas travadas por status (esperado na publicação: nenhuma linha)
 SELECT origem, count(*) AS pedidos_x_onda, count(DISTINCT movimento_saida_id) AS ondas
   FROM public.documento_saida_trava_ajuste GROUP BY 1;
 SELECT ms.status::text AS status_onda, count(DISTINCT ms.id) AS ondas_travadas

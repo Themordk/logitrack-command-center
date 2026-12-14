@@ -1,7 +1,7 @@
 -- Bateria da trava de ajustes após envio de itens ao ERP — SÓ QA. Tudo roda numa subtransação e é desfeito no fim.
 -- Simula execuções do retorno ao ERP com a definição do nó na própria execução (definicao_teste em modo real)
 -- e dispara os gatilhos de fim de transação com SET CONSTRAINTS ALL IMMEDIATE.
--- Uso: SELECT qa.fn_teste_trava_exportacao_erp();   → {ok, falhas, casos[]} (esperado: 19 ok, 0 falhas; T18 é pulado se não houver 3ª onda livre)
+-- Uso: SELECT qa.fn_teste_trava_exportacao_erp();   → {ok, falhas, casos[]} (esperado: 20 ok, 0 falhas; T18 é pulado se não houver 3ª onda livre)
 
 CREATE SCHEMA IF NOT EXISTS qa;
 
@@ -202,6 +202,23 @@ BEGIN
     SET CONSTRAINTS ALL DEFERRED;
     v_res := v_res || jsonb_build_object('caso', 'T16b consulta GET não conta como envio',
       'ok', NOT EXISTS (SELECT 1 FROM public.documento_saida_trava_ajuste WHERE movimento_saida_id = ms2));
+
+    -- T16c nó sem a opção (padrão "Não travar", 14/12/2026) não trava, mesmo com envio que grava
+    INSERT INTO integracao.retorno_evento (id, tenant_id, empresa_id, evento, entidade, documento_id, movimento_id, contexto, status)
+    VALUES ('00000000-0000-4000-8000-0000000000e4', t, emp, 'saida.separacao_finalizada', 'documento_saida', d2, ms2, '{}'::jsonb, 'roteado');
+    INSERT INTO integracao.retorno_execucao (id, tenant_id, empresa_id, fluxo_id, fluxo_versao, definicao_teste, evento_id, evento, entidade, documento_id, modo, status)
+    VALUES ('00000000-0000-4000-8000-0000000000a4', t, emp, fl, fv,
+            '{"nos":[{"id":"http_qa","tipo":"acao.http","config":{}},{"id":"atualizar_qa","tipo":"acao.atualizar_documento","config":{}}]}'::jsonb,
+            '00000000-0000-4000-8000-0000000000e4', 'saida.separacao_finalizada', 'documento_saida', d2, 'automatico', 'executando');
+    INSERT INTO integracao.retorno_execucao_passo (tenant_id, execucao_id, no_id, no_tipo, tentativa, status, request)
+    VALUES (t, '00000000-0000-4000-8000-0000000000a4', 'http_qa', 'acao.http', 1, 'sucesso', '{"metodo":"PUT"}'::jsonb),
+           (t, '00000000-0000-4000-8000-0000000000a4', 'atualizar_qa', 'acao.atualizar_documento', 1, 'sucesso', NULL);
+    UPDATE integracao.retorno_execucao SET status = 'sucesso', finalizado_em = now() WHERE id = '00000000-0000-4000-8000-0000000000a4';
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+    v_res := v_res || jsonb_build_object('caso', 'T16c nó sem a opção não trava (padrão)',
+      'ok', NOT EXISTS (SELECT 1 FROM public.documento_saida_trava_ajuste WHERE movimento_saida_id = ms2)
+            AND public._fn_trava_ajuste_modo('{}'::jsonb) = 'nao');
 
     -- T17 reaplicar não duplica
     v_res := v_res || jsonb_build_object('caso', 'T17 reaplicar não duplica',

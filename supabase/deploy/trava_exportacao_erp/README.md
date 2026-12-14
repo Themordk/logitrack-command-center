@@ -1,14 +1,14 @@
 # Trava de ajustes após envio de itens ao ERP
 
-Pacote de 11/12/2026, versão 3 (13/12/2026: consulta GET não conta como envio). Quem decide a trava é o nó "Atualizar documento" do fluxo de retorno ao ERP.
+Pacote de 11/12/2026, versão 4 (13/12/2026: consulta GET não conta como envio; 14/12/2026: padrão "Não travar"). Quem decide a trava é o nó "Atualizar documento" do fluxo de retorno ao ERP.
 Análise feita na produção (`dcpmykhxysvxnpgmlyli`) só com consultas de leitura. **Aplicado no QA (`pwynobnbftqcqygjtrdk`) em 14/12/2026; produção ainda não.**
 
 ## Como funciona
 
 1. O nó "Atualizar documento" ganha a opção **Travar limpeza e corte no WMS** (`config.travar_ajustes`):
-   - `automatico` (padrão; também quando a chave não existe): trava se algum envio do caminho deu certo. Envio = Ação do ERP, Webhook ou Requisição HTTP que grava (PUT, PATCH, POST, DELETE); consulta GET não conta;
-   - `sempre`: trava sempre que o nó roda;
-   - `nao`: não trava (caminho que só envia status).
+   - `nao` (**padrão**, também quando a chave não existe; decisão do dono em 14/12/2026): não trava;
+   - `automatico`: trava se algum envio do caminho deu certo. Envio = Ação do ERP, Webhook ou Requisição HTTP que grava (PUT, PATCH, POST, DELETE); consulta GET não conta;
+   - `sempre`: trava sempre que o nó roda.
 2. Quando a execução termina (sucesso ou erro), um gatilho de fim de transação lê a opção do nó na versão do fluxo daquela execução e os passos gravados pelo dispatcher. Se for o caso, grava o pedido × onda em `documento_saida_trava_ajuste`.
 3. Enquanto um fluxo que trava está na fila para um pedido da onda, a onda também fica travada ("envio em andamento").
 4. As 6 rotinas de ajuste recusam com `ONDA_EXPORTADA_ERP`: limpar separação (item e onda), limpar conferência (item e onda) e cortar (web e coletor). A mensagem traz a onda, o pedido, a regra e a hora.
@@ -17,42 +17,40 @@ Análise feita na produção (`dcpmykhxysvxnpgmlyli`) só com consultas de leitu
 
 **O `retorno-dispatcher` não muda.** O banco lê a configuração do nó e os passos que o dispatcher já grava.
 
-**Fluxos que travam** (confirmado pelo dono em 11/12/2026): "Separação Finalizada (Corte Parcial)" e "Separação Finalizada (Corte Total)", da Tiaotruck.
-
-Todos os outros nós existentes recebem `nao`, para manter o comportamento de hoje. Isso inclui "Separação Finalizada (Desbloqueio)", que só muda status. Inclui também os fluxos Omie das outras empresas, que ainda estão por decidir.
+**Nada trava na publicação** (decisão do dono em 14/12/2026). O pacote não altera nenhum fluxo: todos ficam em "Não travar" e a operação segue como hoje. Quem configura a exportação liga "Automático" (ou "Sempre") no nó "Atualizar documento" dos fluxos que devem travar e publica o fluxo; a trava vale das execuções seguintes em diante, sem carga do histórico. Candidatos levantados em 11/12: "Separação Finalizada (Corte Parcial)" e "Separação Finalizada (Corte Total)", da Tiaotruck ("Separação Finalizada (Desbloqueio)" só muda status e fica sem trava).
 
 ## Arquivos
 
 | Arquivo | Para quê |
 |---|---|
-| `00_conferencia_previa.sql` | Só leitura. Âncoras das RPCs, os 2 fluxos, valor que cada nó vai receber e prévia da carga inicial. |
+| `00_conferencia_previa.sql` | Só leitura. Âncoras das RPCs, quem chama as RPCs, nós que já tenham a opção (esperado: nenhum) e fluxos candidatos. |
 | `migrations/…_1_estrutura.sql` | Tabela `documento_saida_trava_ajuste` (RLS, só leitura pela API) e as funções. Não liga nada sozinha. |
-| `migrations/…_2_fluxos.sql` | Grava `travar_ajustes` nos nós existentes (rascunho, publicado e versões) e atualiza o catálogo do nó. Guarda cópia em `integracao._bkp_trava_ajuste_20261211`. Não altera o `updated_at` dos fluxos. |
-| `migrations/…_3_aplicacao.sql` | Gatilhos em `integracao.retorno_execucao` e a carga inicial (histórico). |
+| `migrations/…_2_catalogo.sql` | Só a descrição e o exemplo do nó no catálogo do editor. Não altera fluxos. |
+| `migrations/…_3_aplicacao.sql` | Gatilhos em `integracao.retorno_execucao` e a carga inicial (na publicação não trava nada; serve para republicar depois de uma reversão). |
 | `migrations/…_4_rpcs.sql` | Cópia `*_bkp_20261211` e o bloco da trava nas 7 funções. Para tudo se a âncora não bater. |
 | `migrations/…_5_gatilho_limpeza.sql` | Gatilho em `tarefa_execucao` |
 | `10_conferencia_pos_deploy.sql` | Só leitura. Conferência logo depois e acompanhamento diário. |
-| `99_reversao.sql` | Desfaz tudo numa transação: tira os blocos marcados, a chave dos nós, os gatilhos e as funções |
-| `qa_teste_trava_exportacao_erp.sql` | Bateria do QA: `SELECT qa.fn_teste_trava_exportacao_erp();` → 19/19 |
+| `99_reversao.sql` | Desfaz tudo numa transação: tira os blocos marcados, os gatilhos, as funções e a tabela e devolve o catálogo. A opção escolhida nos nós fica (inerte) |
+| `qa_teste_trava_exportacao_erp.sql` | Bateria do QA: `SELECT qa.fn_teste_trava_exportacao_erp();` → 20/20 |
 | Frontend | Branch `feat/trava-ajustes-erp`: opção no nó, padrão para nós novos, resumo no canvas, prévia, mensagem de erro, testes e regra no `AGENTS.md` |
 
 ## Publicação (ordem)
 
 1. **QA:**
-   - se os 2 fluxos não existirem lá, rodar antes `SET trava.permitir_sem_fluxos = 'on';`;
    - aplicar as migrations 1 a 5;
-   - rodar a bateria (19 ok);
+   - rodar a bateria (20 ok);
    - testar na tela uma onda com itens enviados e uma sem.
-2. **Produção**, fora do horário de ondas: rodar `00_conferencia_previa.sql`. Se alguma âncora não estiver com 1 ocorrência, ou se os 2 fluxos não aparecerem, **parar**.
-3. Aplicar as migrations 1 a 5, nessa ordem e na mesma janela. A 3 confere se a 2 foi aplicada.
+2. **Produção**, fora do horário de ondas: rodar `00_conferencia_previa.sql`. Se alguma âncora não estiver com 1 ocorrência, **parar**.
+3. Aplicar as migrations 1 a 5, nessa ordem e na mesma janela.
 4. Rodar `10_conferencia_pos_deploy.sql`. Esperado:
    - peças: 7 | 7 | 2 | 1 | 0;
-   - 2 fluxos que travam;
+   - nenhum fluxo que trava e nenhuma trava gravada;
    - permissões: f, f, t, t, f, t, f.
 5. **Frontend:** merge do branch `feat/trava-ajustes-erp` na `main` (antes, atualizar com a `main` do dia e rodar `tsc`, `vitest`, `npm run design:check` e `build`).
-6. Avisar os supervisores.
+6. Avisar os supervisores e quem configura fluxos.
+7. Quando decidir, ligar "Automático" no nó "Atualizar documento" dos fluxos que enviam itens e publicar o fluxo.
 
-## Testes de 11/12
+## Testes de 11/12 (regra anterior: sem a opção = Automático; ver o Registro para o padrão atual)
 
 - **Banco local** (PostgreSQL 16, mesmas assinaturas e âncoras): 29 cenários ok.
   - Configuração dos nós: os 2 fluxos ficaram com `automatico` e os demais com `nao`; o `updated_at` dos fluxos não mudou.
@@ -103,3 +101,17 @@ Teste de usabilidade do formulário do nó (página de teste com o componente re
 - ajustes feitos: nó novo em fluxo de **entrada** nasce com "Não travar" (antes vinha Automático e o canvas mostrava "trava ajustes" sem efeito); texto de ajuda do Automático de 5 para 3 linhas; o aviso do formulário passou a usar os tons `warning`/`danger` (no tema claro o amarelo antigo ficava ilegível), o que tirou 6 cores fora do padrão (catraca atualizada: 1915 → 1909).
 
 Resultados finais: `tsc` ok; `vitest` 170 arquivos, 1.098 testes ok (4 novos em `travaAjustes.test.ts`); `design:check` melhorou e foi travado; `build` ok. O `package-lock.json` da `main` está fora de sincronia com o `package.json` (`@lovable.dev/vite-plugin-dev-server-bridge`), problema anterior a este pacote: testado com `npm install` e o lock não entra no commit.
+
+### Padrão "Não travar" · 14/12/2026, tarde (decisão do dono)
+
+O dono pediu que o nó venha em "Não travar" por padrão, para não haver impacto na operação, e que quem configura a exportação ligue a trava fluxo a fluxo. Decidiu também subir tudo em "Não travar", inclusive os 2 fluxos da Tiaotruck.
+
+| Passo | Resultado |
+|---|---|
+| Mudanças no pacote | `_fn_trava_ajuste_modo`: sem a chave ou valor desconhecido = `nao`. A migration 2 passou a `…_2_catalogo.sql`, que só atualiza o catálogo e não altera fluxos (sem cópia `_bkp_trava_ajuste`, sem liberação de QA). A 3 perdeu a pré-checagem. A reversão não apaga mais a opção escolhida nos nós. `00` e `10` esperam nenhum fluxo travando na publicação. Bateria com o caso T16c (nó sem a opção, com PUT, não trava) |
+| Reversão no QA (texto novo) | As 7 funções idênticas às cópias `_bkp`; nada sobrou; `integracao._bkp_trava_ajuste_20261211` apagada |
+| Migrations 1 a 5 revisadas no QA | Todas ok. A 4 falhou na 1ª vez só no registro (colisão de horário com a 3, aplicadas no mesmo segundo; a transação foi desfeita inteira) e entrou na 2ª. Na produção, aplicar uma por vez, conferindo cada resultado |
+| Código das funções no QA | md5 do corpo das 9 funções igual ao arquivo; bateria idêntica ao arquivo |
+| Conferência | Peças 7 \| 7 \| 2 \| 1 \| 1. O 1 é o fluxo "teste" que o dono publicou no preview às 12:39 com "Sempre"; o padrão (`{}`) = `nao`; catálogo com `nao`; permissões f, f, t, t, f, t, f |
+| Bateria | 20 ok, 0 falhas (T18 pulado: a onda 2744 está travada por "envio em andamento" de uma execução pendente do fluxo "teste" do dono, comportamento correto) |
+| Frontend | Nó novo e nó sem a opção = "Não travar", que vem primeiro na lista. O aviso âmbar vira dica neutra ("escolha Automático para travar…"). `tsc` ok; `vitest` 170 arquivos, 1.096 testes; `design:check` sem piora |
