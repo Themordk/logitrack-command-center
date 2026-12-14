@@ -100,7 +100,7 @@ export function InventarioLivreEnderecoPage({ onNavigate }: Props) {
         <div className="rounded-2xl border border-[hsl(222,35%,22%)] bg-[hsl(222,40%,12%)] p-4">
           <div className="flex items-center gap-2">
             <MapPin className="h-5 w-5 text-[hsl(217,91%,60%)]" aria-hidden />
-            <span className="text-base font-semibold text-white">Contagem livre</span>
+            <span className="text-base font-semibold text-white">Contagem sem endereço</span>
           </div>
           <p className="mt-1 text-sm text-[hsl(213,31%,70%)]">Leia qualquer endereço do armazém e depois os produtos dele.</p>
         </div>

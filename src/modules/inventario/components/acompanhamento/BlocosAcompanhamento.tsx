@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/utils/dateTime";
 import {
-  PARTES_PROGRESSO, fmtInt, fmtPct, fmtQtd, fmtMoeda, itensParaFinalizar, larguraPartes, linhaColetor, linhaDecisao,
+  PARTES_PROGRESSO, partesProgresso, fmtInt, fmtPct, fmtQtd, fmtMoeda, itensParaFinalizar, larguraPartes, linhaColetor, linhaDecisao,
   linhaItem, motivoNaoFinaliza, textoProgresso,
   type Acompanhamento, type EnderecoDecisao, type EnderecoNoColetor, type OrdemFila, type ParteProgresso,
   type ParaFinalizar, type ProgressoInventario, type ResultadoInventario,
@@ -22,23 +22,26 @@ import { situacaoIntegracaoInventario } from "../../inventarioErp.service";
 interface ProgressoProps {
   progresso: ProgressoInventario;
   onFiltrar: (situacao: string) => void;
+  /** Inventário livre: sem "falta contar" e sem total esperado. */
+  livre?: boolean;
 }
 
 /** Progresso real do inventário: barra por situação, com o número escrito em cada parte. */
-export function ProgressoBloco({ progresso, onFiltrar }: ProgressoProps) {
+export function ProgressoBloco({ progresso, onFiltrar, livre = false }: ProgressoProps) {
   const partes = larguraPartes(progresso);
+  const legenda = partesProgresso(livre);
   return (
     <SectionCard title="Progresso">
-      <p className="mb-3 text-body font-medium text-foreground tabular-nums">{textoProgresso(progresso)}</p>
+      <p className="mb-3 text-body font-medium text-foreground tabular-nums">{textoProgresso(progresso, livre)}</p>
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" role="img"
-        aria-label={PARTES_PROGRESSO.map((p) => `${p.rotulo} ${progresso[p.chave]}`).join(", ")}>
+        aria-label={legenda.map((p) => `${p.rotulo} ${progresso[p.chave]}`).join(", ")}>
         {partes.map((p) => {
           const def = PARTES_PROGRESSO.find((x) => x.chave === p.chave);
           return <div key={p.chave} className={cn("h-full", def ? toneDot[def.tom] : "")} style={{ width: `${p.pct}%` }} />;
         })}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-        {PARTES_PROGRESSO.map((p) => (
+        {legenda.map((p) => (
           <button key={p.chave} type="button" onClick={() => onFiltrar(p.situacao)}
             className="inline-flex min-h-[32px] items-center gap-2 rounded-md text-body-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className={cn("h-2 w-2 rounded-full", toneDot[p.tom])} aria-hidden />

@@ -15637,6 +15637,7 @@ export type Database = {
         | "ZONA"
         | "GRUPO_PRODUTO"
         | "SUBGRUPO_PRODUTO"
+        | "LIVRE"
       enum_tipo_ocorrencia:
         | "FALTA"
         | "SOBRA"
@@ -16079,6 +16080,7 @@ export const Constants = {
         "ZONA",
         "GRUPO_PRODUTO",
         "SUBGRUPO_PRODUTO",
+        "LIVRE",
       ],
       enum_tipo_ocorrencia: [
         "FALTA",

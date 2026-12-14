@@ -34,7 +34,22 @@ export function toleranciaValida(pct: string, un: string): boolean {
 }
 
 /** Tipos contados por endereço (com apuração). Desde 30/11/2026 são todos; o fluxo por tarefa fica só para os antigos. */
-export const TIPOS_POR_ENDERECO = ["GERAL", "PRODUTO", "GRUPO_PRODUTO", "SUBGRUPO_PRODUTO", "ZONA", "ENDERECO", "ROTATIVO"] as const;
+export const TIPOS_POR_ENDERECO = ["GERAL", "PRODUTO", "GRUPO_PRODUTO", "SUBGRUPO_PRODUTO", "ZONA", "ENDERECO", "ROTATIVO", "LIVRE"] as const;
+
+/** Permissão própria (Perfis de Acesso › Operação › Inventário); nasce desligada e o banco confere de novo. */
+export const PERMISSAO_CRIAR_LIVRE = "web.atividades.inventario.criar-livre";
+
+/**
+ * Inventário livre: contagem única em qualquer endereço do armazém. Só os itens lidos
+ * mudam (para mais ou para menos); o que não foi lido fica como está. Sem lista de
+ * endereços, sem bloqueio e sem envio ao ERP.
+ */
+export function ehLivre(tipo: string): boolean {
+  return tipo === "LIVRE";
+}
+
+export const TEXTO_LIVRE =
+  "O operador abre qualquer endereço no coletor, lê os produtos que quiser e fecha. Cada item lido fica com a quantidade contada, para mais ou para menos. Produto não lido e endereço não aberto não mudam. Não há lista de endereços nem bloqueio, e o inventário não é enviado ao ERP.";
 
 export function contadoPorEndereco(tipo: string): boolean {
   return (TIPOS_POR_ENDERECO as readonly string[]).includes(tipo);
@@ -61,6 +76,8 @@ export function textoContagemPorEndereco(tipo: string): string {
 /** Parâmetros de apuração de fn_criar_inventario_v2 (só os tipos contados por endereço levam). */
 export function paramsApuracao(tipo: string, modalidade: ModalidadeApuracao, pct: string, un: string, mesmoOperador: boolean) {
   if (!contadoPorEndereco(tipo)) return {};
+  // O livre é sempre contagem única (o banco força de novo)
+  if (ehLivre(tipo)) modalidade = "UNICA";
   const comTolerancia = modalidade !== "UNICA";
   return {
     p_modalidade_apuracao: modalidade,

@@ -30,11 +30,11 @@ BEGIN
   IF NOT FOUND THEN RETURN 0; END IF;
 
   INSERT INTO public.modulo (tenant_id, codigo, descricao, ambiente, ativo, menu_grupo)
-  VALUES (p_tenant_id, 'web.atividades.inventario.criar_livre', 'Inventário · Criar inventário livre', v_pai.ambiente, true,
+  VALUES (p_tenant_id, 'web.atividades.inventario.criar-livre', 'Inventário · Criar inventário livre', v_pai.ambiente, true,
           coalesce(v_pai.menu_grupo, 'operacao'))
   ON CONFLICT (tenant_id, codigo) DO NOTHING;
   SELECT id INTO v_mod_id FROM public.modulo
-   WHERE tenant_id = p_tenant_id AND codigo = 'web.atividades.inventario.criar_livre';
+   WHERE tenant_id = p_tenant_id AND codigo = 'web.atividades.inventario.criar-livre';
 
   INSERT INTO public.permissao (tenant_id, modulo_id, acao, descricao)
   VALUES (p_tenant_id, v_mod_id, 'EXECUTE',
@@ -66,7 +66,7 @@ BEGIN
   d := pg_temp.trocar_uma_vez(d,
     E'  IF v_modalidade IS NULL AND p_tipo_inventario <> ''GERAL'' THEN\n',
     E'  IF p_tipo_inventario = ''LIVRE'' THEN /* inv_livre */\n'
-    || E'    IF NOT public.fn_usuario_tem_permissao(p_usuario_id, ''web.atividades.inventario.criar_livre'', ''EXECUTE'') THEN\n'
+    || E'    IF NOT public.fn_usuario_tem_permissao(p_usuario_id, ''web.atividades.inventario.criar-livre'', ''EXECUTE'') THEN\n'
     || E'      RETURN json_build_object(''sucesso'', false, ''codigo'', ''SEM_PERMISSAO_INVENTARIO_LIVRE'',\n'
     || E'        ''mensagem'', ''Seu perfil não pode criar inventário livre. Peça ao administrador em Perfis de Acesso.'');\n'
     || E'    END IF;\n'

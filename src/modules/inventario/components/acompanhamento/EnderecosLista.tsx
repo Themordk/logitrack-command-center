@@ -21,6 +21,8 @@ interface Props {
   onSituacao: (s: SituacaoEndereco | "") => void;
   intervalo: number | false;
   onAbrir: (enderecoId: string) => void;
+  /** Inventário livre: sem lista de endereços, então sem "Falta contar". */
+  livre?: boolean;
 }
 
 const CHIPS: { valor: SituacaoEndereco | ""; rotulo: string; conta: (p: ProgressoInventario) => number }[] = [
@@ -50,7 +52,8 @@ function itensTexto(e: ApuracaoEndereco): string {
 }
 
 /** Lista completa de endereços, para procurar. Tocar no endereço abre o detalhe. */
-export function EnderecosLista({ inventarioId, progresso, situacao, onSituacao, intervalo, onAbrir }: Props) {
+export function EnderecosLista({ inventarioId, progresso, situacao, onSituacao, intervalo, onAbrir, livre = false }: Props) {
+  const chips = livre ? CHIPS.filter((c) => c.valor !== "FALTA_CONTAR") : CHIPS;
   const [busca, setBusca] = useState("");
   const buscaDeb = useDebounce(busca, 400);
   const [pagina, setPagina] = useState(1);
@@ -78,7 +81,7 @@ export function EnderecosLista({ inventarioId, progresso, situacao, onSituacao, 
       flush
     >
       <div className="flex gap-2 overflow-x-auto border-b border-border px-4 py-3" role="group" aria-label="Situação">
-        {CHIPS.map((c) => {
+        {chips.map((c) => {
           const ativo = situacao === c.valor;
           return (
             <Button key={c.rotulo} size="sm" variant={ativo ? "secondary" : "outline"} aria-pressed={ativo}

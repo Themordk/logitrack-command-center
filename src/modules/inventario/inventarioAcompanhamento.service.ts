@@ -166,12 +166,22 @@ export function faseDoInventario(e: EstadoInventario | undefined): Fase {
 
 export type AcaoPrincipal = "ENCERRAR" | "FINALIZAR" | "ENVIAR_ERP" | null;
 
+/**
+ * Inventário livre: conta só o que o operador ler, em qualquer endereço. Não tem lista
+ * de endereços (sem "falta contar") e finaliza direto da contagem (o banco libera em
+ * rpc_inventario_acompanhamento.para_finalizar e em rpc_inventario_alterar_status).
+ */
+export function ehInventarioLivre(d: { inventario?: { tipo_inventario?: string } } | undefined): boolean {
+  return d?.inventario?.tipo_inventario === "LIVRE";
+}
+
 /** A única ação principal da fase. A permissão do perfil é conferida fora (can) e de novo no banco. */
 export function acaoPrincipal(
   d: Acompanhamento | undefined,
   pode: { encerrar: boolean; finalizar: boolean; erp: boolean },
 ): AcaoPrincipal {
   const fase = faseDoInventario(d?.estado);
+  if (fase === "CONTAGEM" && ehInventarioLivre(d) && pode.finalizar) return "FINALIZAR";
   if (fase === "CONTAGEM" && pode.encerrar) return "ENCERRAR";
   if (fase === "APURACAO" && pode.finalizar) return "FINALIZAR";
   if (fase === "FINALIZADO" && pode.erp && d?.erp?.elegivel && (d.erp.status === "nao_enviado" || d.erp.status === "erro")) return "ENVIAR_ERP";
@@ -206,6 +216,11 @@ export const PARTES_PROGRESSO: { chave: ParteProgresso; rotulo: string; tom: Ton
   { chave: "falta_contar", rotulo: "Falta contar", tom: "neutral", situacao: "FALTA_CONTAR" },
 ];
 
+/** Partes que a tela mostra: o livre não tem lista, então não tem "falta contar". */
+export function partesProgresso(livre = false) {
+  return livre ? PARTES_PROGRESSO.filter((p) => p.chave !== "falta_contar") : PARTES_PROGRESSO;
+}
+
 /** Largura de cada parte da barra (0–100), só das partes com valor. */
 export function larguraPartes(p: ProgressoInventario): { chave: ParteProgresso; pct: number }[] {
   const total = PARTES_PROGRESSO.reduce((s, x) => s + num(p[x.chave]), 0);
@@ -213,7 +228,14 @@ export function larguraPartes(p: ProgressoInventario): { chave: ParteProgresso; 
   return PARTES_PROGRESSO.filter((x) => num(p[x.chave]) > 0).map((x) => ({ chave: x.chave, pct: (100 * num(p[x.chave])) / total }));
 }
 
-export function textoProgresso(p: ProgressoInventario): string {
+export function textoProgresso(p: ProgressoInventario, livre = false): string {
+  if (livre) {
+    const contados = p.concluidos + p.com_diferenca + p.para_recontar;
+    const abertos = p.em_contagem > 0 ? ` · ${fmtInt(p.em_contagem)} em contagem` : "";
+    return contados || p.em_contagem
+      ? `${fmtInt(contados)} ${contados === 1 ? "endereço contado" : "endereços contados"}${abertos}`
+      : "Nenhum endereço contado ainda";
+  }
   if (!p.esperados) return "Nenhum endereço com saldo no escopo";
   return `${fmtInt(p.concluidos)} de ${fmtInt(p.esperados)} endereços concluídos · ${fmtPct(p.pct_concluido)}`;
 }

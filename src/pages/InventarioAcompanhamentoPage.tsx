@@ -30,7 +30,7 @@ import {
   podeEncerrarContagem, podeSupervisionar, type AcaoEndereco, type SituacaoEndereco,
 } from "@/modules/inventario/inventarioApuracao.service";
 import {
-  ROTULO_ACAO_PRINCIPAL, acaoPrincipal, acompanhamentoKeys, faseDoInventario, fetchAcompanhamento, fmtInt,
+  ROTULO_ACAO_PRINCIPAL, acaoPrincipal, acompanhamentoKeys, ehInventarioLivre, faseDoInventario, fetchAcompanhamento, fmtInt,
   motivoNaoFinaliza, type OrdemFila,
 } from "@/modules/inventario/inventarioAcompanhamento.service";
 import { useAcompanhamentoTempoReal } from "@/modules/inventario/useAcompanhamentoTempoReal";
@@ -170,7 +170,8 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
     </Tooltip>
   );
 
-  const escopo = d ? textoEscopo(d.inventario.escopo) : "";
+  const livre = ehInventarioLivre(d);
+  const escopo = d ? (livre ? "Inventário livre · só os itens lidos" : textoEscopo(d.inventario.escopo)) : "";
   const descricao = d ? (
     <span className="inline-flex flex-wrap items-center gap-x-1">
       {[escopo, d.inventario.armazem].filter(Boolean).join(" · ")}
@@ -266,7 +267,7 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
         </div>
       ) : (
         <>
-          {fase === "CONTAGEM" && <ProgressoBloco progresso={d.progresso} onFiltrar={filtrarLista} />}
+          {fase === "CONTAGEM" && <ProgressoBloco progresso={d.progresso} onFiltrar={filtrarLista} livre={livre} />}
           {fase === "APURACAO" && <ResumoContagem d={d} />}
           {fase === "FINALIZADO" && d.resultado && <ResultadoBloco r={d.resultado} />}
           {fase === "FINALIZADO" && d.erp?.elegivel && <ErpLinha erp={d.erp} onVer={() => setVerErp(true)} />}
@@ -311,6 +312,7 @@ export function InventarioAcompanhamentoPage({ onNavigate, inventarioId, numeroI
               onSituacao={setSituacao}
               intervalo={intervalo}
               onAbrir={setAberto}
+              livre={livre}
             />
           </div>
         </>

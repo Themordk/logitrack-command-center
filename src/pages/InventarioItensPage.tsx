@@ -253,7 +253,7 @@ export function InventarioItensPage({ onNavigate, inventarioId, numeroInventario
   // ---------------- Ações de status (mesmo diálogo da lista) ----------------
   const [acao, setAcao] = useState<AcaoStatusInventario | null>(null);
   const porEndereco = !!inv?.modalidade_apuracao;
-  const acoesStatus = acoesDoStatus(inv?.status, porEndereco).filter(podeAcao);
+  const acoesStatus = acoesDoStatus(inv?.status, porEndereco, inv?.tipo === "LIVRE").filter(podeAcao);
 
   // ---------------- Render ----------------
   const statusInv = inv ? STATUS_INVENTARIO[inv.status] ?? { rotulo: inv.status, tom: "neutral" as const } : null;

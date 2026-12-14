@@ -71,6 +71,7 @@ export const EXECUCAO_COLETOR: Record<string, { rotulo: string; efeito: string }
 
 export const TIPO_INVENTARIO_COLETOR: Record<string, string> = {
   GERAL: "Geral",
+  LIVRE: "Livre",
   ROTATIVO: "Rotativo",
   ZONA: "Por zona",
   ENDERECO: "Por endereço",
@@ -84,7 +85,8 @@ export function linhaEscopo(inv: InventarioListaColetor, d?: DadosCardInventario
   const tipo = TIPO_INVENTARIO_COLETOR[inv.tipo_inventario] ?? inv.tipo_inventario;
   if (!d) return tipo;
   let detalhe: string | null = null;
-  if (inv.tipo_inventario === "GERAL") detalhe = d.modalidade_apuracao ? MODALIDADE_ROTULO[d.modalidade_apuracao] : "Contagem livre";
+  if (inv.tipo_inventario === "GERAL") detalhe = d.modalidade_apuracao ? MODALIDADE_ROTULO[d.modalidade_apuracao] : "Contagem sem endereço";
+  else if (inv.tipo_inventario === "LIVRE") detalhe = "Qualquer endereço · só os itens lidos";
   else if (inv.tipo_inventario === "ROTATIVO") {
     const criterio = d.criterio_selecao ? CRITERIO_LABELS[d.criterio_selecao] ?? d.criterio_selecao : null;
     detalhe = [criterio, d.curva ? `curva ${d.curva}` : null].filter(Boolean).join(" · ") || null;

@@ -29,7 +29,7 @@ export interface InventarioCabecalho {
   finalizado_em: string | null;
   finalizado_por: string | null;
   bloqueia_enderecos: boolean | null;
-  /** Inventário geral por endereço: SALDO | CONTAGENS | UNICA (null = contagem livre ou por tarefa). */
+  /** Inventário geral por endereço: SALDO | CONTAGENS | UNICA (null = contagem sem endereço ou por tarefa). */
   modalidade_apuracao?: string | null;
 }
 
@@ -193,6 +193,7 @@ export const STATUS_INVENTARIO: Record<string, { rotulo: string; tom: Tone }> = 
 
 export const TIPO_INVENTARIO: Record<string, string> = {
   GERAL: "Geral",
+  LIVRE: "Livre",
   ROTATIVO: "Rotativo",
   ENDERECO: "Por endereço",
   PRODUTO: "Por produto",

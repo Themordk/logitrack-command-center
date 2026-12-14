@@ -153,12 +153,13 @@ BEGIN
     p := rpc_coletor_inventario_endereco_parte(rod, f->'produtos'->0->>'ean', 7, NULL, NULL, NULL, gen_random_uuid());
     x := jsonb_build_object('finalizar_aberto', rpc_inventario_alterar_status(inv, 'FINALIZAR', NULL)->>'codigo');
     p := rpc_coletor_inventario_endereco_fechar(rod, gen_random_uuid());
+    x := x || jsonb_build_object('pode_finalizar', rpc_inventario_acompanhamento(inv, NULL)->'dados'->'para_finalizar'->>'pode_finalizar');
     x := x || jsonb_build_object('finalizar', rpc_inventario_alterar_status(inv, 'FINALIZAR', NULL));
     PERFORM qa._abast_como(NULL);
     v_det := x || jsonb_build_object('reabrir', a->>'codigo', 'ciclo', a->'dados'->>'ciclo',
       'A', qa._livre_saldo(pA, (f->>'endereco')::uuid), 'status', (SELECT status FROM inventario WHERE id = inv));
     v_ok := v_det->>'reabrir' = 'ENDERECO_ABERTO' AND v_det->>'ciclo' = '2' AND (v_det->>'A')::numeric = 7
-        AND v_det->>'finalizar_aberto' = 'INVENTARIO_COM_PENDENCIAS'
+        AND v_det->>'finalizar_aberto' = 'INVENTARIO_COM_PENDENCIAS' AND v_det->>'pode_finalizar' = 'true'
         AND (v_det->'finalizar'->>'sucesso')::boolean AND v_det->>'status' = 'FINALIZADO';
     RAISE EXCEPTION 'QA_DESFAZER';
   EXCEPTION WHEN OTHERS THEN
