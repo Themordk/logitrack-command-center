@@ -115,3 +115,18 @@ O dono pediu que o nó venha em "Não travar" por padrão, para não haver impac
 | Conferência | Peças 7 \| 7 \| 2 \| 1 \| 1. O 1 é o fluxo "teste" que o dono publicou no preview às 12:39 com "Sempre"; o padrão (`{}`) = `nao`; catálogo com `nao`; permissões f, f, t, t, f, t, f |
 | Bateria | 20 ok, 0 falhas (T18 pulado: a onda 2744 está travada por "envio em andamento" de uma execução pendente do fluxo "teste" do dono, comportamento correto) |
 | Frontend | Nó novo e nó sem a opção = "Não travar", que vem primeiro na lista. O aviso âmbar vira dica neutra ("escolha Automático para travar…"). `tsc` ok; `vitest` 170 arquivos, 1.096 testes; `design:check` sem piora |
+
+### Produção · 14/12/2026 (`dcpmykhxysvxnpgmlyli`), aprovado pelo dono ("pode aplicar em produção", 12:56)
+
+| Hora | Passo | Resultado |
+|---|---|---|
+| 12:57 | Foto (`00`) | 8 âncoras com 1 ocorrência; as 7 rotinas iguais às de 11/12; chamadores iguais; nenhum nó com a opção; nenhuma peça da trava; movimento baixo (12 execuções de tarefa em 10 min), nenhuma transação longa |
+| 12:58 | Migration 1 (com `lock_timeout` de 5 s) | ok; corpo das 7 funções igual ao pacote (md5) |
+| 12:58 | Migration 2 | ok; catálogo com `travar_ajustes: nao` |
+| 12:59 | Migration 3 | ok; 2 gatilhos; carga inicial travou 0 pedidos |
+| 12:59 | Migration 4 | ok; 7/7 rotinas com o bloco; sem o bloco, cada uma é idêntica à cópia `_bkp_20261211`; modo de segurança igual; cópias sem acesso pela API |
+| 13:00 | Migration 5 | ok; gatilho de limpeza |
+| 13:00 | `10_conferencia_pos_deploy.sql` | Peças 7 \| 7 \| 2 \| 1 \| 0; 0 travas; permissões f, f, t, t, f, t, f; as 6 rotinas continuam executáveis pela tela; nenhum erro novo no retorno ao ERP |
+| 13:00 | Avisos de segurança | Só os 2 esperados (`_fn_onda_trava_exportacao` e `rpc_onda_trava_exportacao`) |
+| 13:01 | Fumaça como supervisor da Tiaotruck (`role authenticated`, transação desfeita) | Trava simulada na onda 7677: limpar separação (item e onda), limpar conferência (item e onda) e corte web recusados com `ONDA_EXPORTADA_ERP`; leitura da tela: travada / livre. Depois: 0 travas gravadas, onda inalterada |
+| — | Frontend | Merge do PR #91 na `main` (abaixo) |
