@@ -146,7 +146,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                               <span className="tabular-nums">{fmtNumero(p.quantidade)} un</span>
                             </div>
                             <p className="text-caption text-muted-foreground tabular-nums">
-                              {[`${fmtNumero(p.quantidade_informada)} ${p.embalagem ?? ""}`.trim(), rotuloControle(p), formatTime(p.criado_em)].filter(Boolean).join(" · ")}
+                              {[p.zerado ? "Zerado na leitura" : `${fmtNumero(p.quantidade_informada)} ${p.embalagem ?? ""}`.trim(), rotuloControle(p), formatTime(p.criado_em)].filter(Boolean).join(" · ")}
                             </p>
                           </li>
                         ))}
@@ -169,7 +169,7 @@ export function ApuracaoEnderecoSheet({ inventarioId, enderecoId, podeAgir, onCl
                                 <span className="font-mono">{p.sku}</span>
                                 {rotuloControle(p) && <span className="block text-caption text-muted-foreground">{rotuloControle(p)}</span>}
                               </td>
-                              <td className="py-1 pr-3">{fmtNumero(p.quantidade_informada)} {p.embalagem ?? ""}</td>
+                              <td className="py-1 pr-3">{p.zerado ? "Zerado na leitura" : `${fmtNumero(p.quantidade_informada)} ${p.embalagem ?? ""}`}</td>
                               <td className="py-1 pr-3 text-right tabular-nums">{fmtNumero(p.quantidade)}</td>
                               <td className="py-1 text-right tabular-nums">{formatTime(p.criado_em)}</td>
                             </tr>

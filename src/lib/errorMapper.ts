@@ -290,6 +290,8 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
   MODALIDADE_NAO_PERMITIDA: { title: "Este tipo de inventário não é contado por endereço.", instruction: "Use geral, por produto, por grupo ou por subgrupo de produto." },
   ENDERECO_FORA_DO_ESCOPO: { title: "Este endereço não faz parte do inventário.", instruction: "Leia um endereço da lista do inventário." },
   PRODUTO_FORA_DO_ESCOPO: { title: "Este produto não faz parte do inventário.", instruction: "Leia só os produtos do inventário. A leitura não foi registrada." },
+  PRODUTO_LIDO_COM_ZERO: { title: "Este produto foi lido com 0 neste endereço.", instruction: "Desfaça a leitura zero para contar a quantidade. A leitura não foi registrada." },
+  PRODUTO_JA_CONTADO: { title: "Este produto já tem quantidade lida neste endereço.", instruction: "Desfaça essas leituras para zerar o produto. A leitura não foi registrada." },
   ESCOPO_SUBGRUPO_OBRIGATORIO: { title: "Escolha o subgrupo de produto.", instruction: "O inventário por subgrupo precisa do subgrupo." },
   TOLERANCIA_INVALIDA: { title: "Tolerância inválida.", instruction: "Use de 0 a 100% e unidades não negativas." },
   INVENTARIO_CONFIG_IMUTAVEL: { title: "A forma de apurar e a tolerância não mudam depois de criadas.", instruction: "Crie outro inventário se precisar mudar." },

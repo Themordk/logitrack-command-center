@@ -14,7 +14,7 @@ import { useFeedback } from "@/hooks/useFeedback";
 import { useOffline } from "@/contexts/OfflineContext";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, escopoLimitaEndereco, guardarEscopo, guardarRodada,
+  MODALIDADE_DICA, MODALIDADE_ROTULO, chaveCacheAContar, chaveCacheSituacao, escopoLimitaEndereco, guardarEscopo, guardarRodada, guardarTipoInventario,
   inventarioEnderecoService, lerRodada, proximoEndereco, resolverCodigoEndereco, rotuloEndereco, rotuloRodada, textoEscopo,
   type EnderecoAContar, type EnderecosAContar, type RodadaAberta, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
@@ -82,6 +82,7 @@ export function InventarioEnderecosPage({ onNavigate }: Props) {
       setMinha(r.dados.minha_rodada);
       guardarRodada(r.dados.minha_rodada);
       guardarEscopo(r.dados.inventario.escopo);
+      guardarTipoInventario(r.dados.inventario.tipo_inventario);
       await cacheData(chaveCacheSituacao(inventarioId), r.dados, 720).catch(() => {});
       if (rl?.sucesso && rl.dados) {
         setLista(rl.dados);

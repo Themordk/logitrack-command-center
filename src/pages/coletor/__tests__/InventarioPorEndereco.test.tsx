@@ -53,7 +53,10 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 import { InventarioEnderecosPage } from "@/pages/coletor/InventarioEnderecosPage";
 import { InventarioEnderecoContagemPage } from "@/pages/coletor/InventarioEnderecoContagemPage";
 import { InventarioListPage } from "@/pages/coletor/InventarioListPage";
-import { escopoLimitaEndereco, escopoLimitaProduto, lerRodada, paramsParte, rotuloRodada, textoEscopo } from "@/modules/inventario/inventarioEndereco.service";
+import {
+  aceitaLeituraZero, escopoLimitaEndereco, escopoLimitaProduto, guardarTipoInventario, lerRodada, lerTipoInventario, paramsParte, rotuloRodada,
+  textoEscopo,
+} from "@/modules/inventario/inventarioEndereco.service";
 
 let raiz: Root | undefined;
 let container: HTMLDivElement;
@@ -68,6 +71,10 @@ const clicar = async (b: HTMLButtonElement | undefined) => {
   expect(b).toBeTruthy();
   await act(async () => { b?.click(); });
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+};
+const digitar = async (el: HTMLInputElement, valor: string) => {
+  const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  await act(async () => { definir?.call(el, valor); el.dispatchEvent(new Event("input", { bubbles: true })); });
 };
 const chamadas = (nome: string) => mocks.rpc.mock.calls.filter((c) => c[0] === nome);
 
@@ -399,6 +406,67 @@ describe("Inventário geral por endereço no coletor", () => {
     sessionStorage.setItem("coletor_inv_escopo", JSON.stringify({ tipo: "ENDERECO", produto_id: null, grupo_id: null, subgrupo_id: null, por_endereco: true, rotulo: "R01-P01-N01-A01" }));
     await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
     expect(container.querySelector('[aria-label="Produto a contar"]')?.textContent).toContain("O sistema não tem saldo neste endereço");
+  });
+
+  it("contagem no inventário livre: quantidade 0 vira Zerar produto, confirma e envia 0 sem lote nem datas", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inventario_tipo", "LIVRE");
+    mocks.codigo = "789";
+    mocks.execute.mockResolvedValue({ success: true, data: { sucesso: true, codigo: "PARTE_REGISTRADA",
+      dados: { parte_id: "z1", zerado: true, quantidade: 0 } } });
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Ler produto/)[0]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    await digitar(container.querySelector('input[type="number"]') as HTMLInputElement, "0");
+    expect(botao(/^Registrar leitura$/)).toHaveLength(0);
+    expect(container.textContent).toContain("Com 0, o produto vai para 0 neste endereço ao fechar.");
+    await clicar(botao(/^Zerar produto$/)[0]);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Zerar 123456 neste endereço?");
+    const noSheet = botao(/^Zerar produto$/);
+    await clicar(noSheet[noSheet.length - 1]);
+    expect(mocks.execute).toHaveBeenCalledWith("rpc_coletor_inventario_endereco_parte", expect.objectContaining({
+      p_rodada_id: "r1", p_ean: "789", p_quantidade: 0, p_lote: null, p_validade: null, p_fabricacao: null }));
+  });
+
+  it("contagem fora do livre: quantidade 0 não registra nem oferece zerar", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    mocks.codigo = "789";
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    await clicar(botao(/Ler produto/)[0]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    await digitar(container.querySelector('input[type="number"]') as HTMLInputElement, "0");
+    expect(botao(/^Zerar produto$/)).toHaveLength(0);
+    expect(botao(/^Registrar leitura$/)[0]?.disabled).toBe(true);
+  });
+
+  it("contagem: produto lido com 0 aparece como Zerado, com a leitura e o Desfazer", async () => {
+    sessionStorage.setItem("coletor_inv_end_rodada", JSON.stringify(rodada));
+    sessionStorage.setItem("coletor_inventario_tipo", "LIVRE");
+    mocks.rpc.mockImplementation(async (nome: string) => {
+      if (nome === "rpc_coletor_inventario_endereco_resumo") {
+        return { data: { sucesso: true, dados: { rodada_id: "r1", rodada: 1, status: "ABERTO", endereco: rodada.endereco,
+          produtos: [{ produto_id: "p9", sku: "SKU-9", descricao: "Produto 9", lote: null, validade: null, quantidade: 0, zerado: true,
+            partes: [{ parte_id: "z9", embalagem: "UN", fator: 1, quantidade_informada: 0, quantidade: 0, zerado: true, criado_em: "2026-12-15T10:00:00Z" }] }],
+          total_produtos: 1, total_partes: 1 } }, error: null };
+      }
+      return { data: [], error: null };
+    });
+    await montar(<InventarioEnderecoContagemPage onNavigate={mocks.navegar} />);
+    expect(container.textContent).toContain("Zerado");
+    expect(container.textContent).toContain("Lido com 0");
+    expect(container.textContent).not.toContain("A ler");
+    expect(botao(/^Desfazer$/)).toHaveLength(1);
+  });
+
+  it("serviço: só o inventário livre aceita leitura com 0", () => {
+    expect(aceitaLeituraZero("LIVRE")).toBe(true);
+    expect(aceitaLeituraZero("GERAL")).toBe(false);
+    expect(aceitaLeituraZero(null)).toBe(false);
+    guardarTipoInventario("LIVRE");
+    expect(lerTipoInventario()).toBe("LIVRE");
+    guardarTipoInventario(null);
+    expect(lerTipoInventario()).toBeNull();
   });
 
   it("serviço: escopo que limita endereço × produto e rótulos dos tipos", () => {
