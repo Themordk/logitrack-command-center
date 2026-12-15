@@ -66,4 +66,15 @@ Frontend: vitest 1100/1100; `tsc` só com os 2 erros antigos; build ok; `design:
 
 ## Registro
 
-(preencher na subida para produção)
+Produção, 15/12/2026, aprovado pelo dono às 07:24 (Fortaleza), depois do teste dele no link de prévia.
+
+| Hora (UTC) | Passo | Resultado |
+|---|---|---|
+| 10:24 | Fase 0 · foto | 4 funções em `deploy_inventario_livre_zerar.funcao`; sem marcador; sem coluna; regra antiga presente; 107 leituras; 2 endereços abertos; última migration 20261214160018 |
+| 10:24 | `inv_livre_zerar` | ok (8 âncoras uma vez) |
+| 10:25 | 98 · verificação | coluna e regra nova ok; regra antiga removida; 4 funções com marcador; 0 leituras zero; migration registrada |
+| 10:25 | Comparação com o QA | 4 funções iguais (sem contar comentários) |
+| 10:25 | Advisors de segurança | nada sobre os objetos da release |
+| 10:25 | Frontend | PR #95 na `main` (b36d3700); Vercel `dpl_CQgfCXmFy6bJKfPmoaNtLPdyFaqM` READY |
+
+Limpeza: o schema `deploy_inventario_livre_zerar` pode sair a partir de 29/12/2026 sem incidente, com aprovação do dono.
