@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { aceitaFracao, erroFracao, textoCaixas, textoQuantidadeCaixas } from "@/lib/quantidadeCaixa";
 import { supabase } from "@/integrations/supabase/client";
 import { ColetorLayout } from "@/components/coletor/ColetorLayout";
@@ -6,7 +6,9 @@ import { ScanField } from "@/components/coletor/ScanField";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/coletor/ActionButton";
 import { StatusOverlay, OverlayType } from "@/components/coletor/StatusOverlay";
-import { DestinoItensHU, FaixaHUEmUso, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
+import { FaixaDestinoHU, FaixaHUEmUso, OpcoesHUSheet, UsarHUSheet, CriarHUSheet } from "@/components/coletor/ConferenciaHU";
+import { StickyFooter } from "@/components/coletor/StickyFooter";
+import { OcorrenciaRodapeButton } from "@/components/ocorrencia/OcorrenciaRodapeButton";
 import { ConfirmacaoSheet } from "@/components/coletor/ConfirmacaoSheet";
 import { AvisoPalletSheet, BlocoMontagemPallet } from "@/components/coletor/MontagemPallet";
 import {
@@ -23,9 +25,10 @@ import { pareceCodigoHU } from "@/lib/huService";
 import { lerContextoMovimento } from "@/modules/recebimento/recebimentoColetor";
 import { buscarResumoConferencia } from "@/modules/recebimento/recebimentoService";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { Loader2, Trash2, Printer } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusPill } from "@/components/ds";
+import { EmptyState } from "@/components/ds";
 import { markTarefaIniciadaByTarefa } from "@/lib/lmsTimestamp";
 import { formatDateTimeShort } from "@/utils/dateTime";
 import { useSolicitarImpressao } from "@/hooks/useSolicitarImpressao";
@@ -104,9 +107,9 @@ function detalhesProduto(p: ProdutoInfo, semEmpilhamento = false): string {
 
 export function RecebimentoExecucaoPage({ onNavigate }: Props) {
   const { setFabVisivel, setContexto } = useOcorrenciaColetorContext();
+  // Nesta tela a ocorrência fica no rodapé fixo (OcorrenciaRodapeButton), não no botão flutuante
   useEffect(() => {
-    setFabVisivel(true);
-    return () => setFabVisivel(false);
+    setFabVisivel(false);
   }, [setFabVisivel]);
 
   const movimentoId = sessionStorage.getItem("coletor_movimento_id") || "";
@@ -139,7 +142,7 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
   const [cancelConfirm, setCancelConfirm] = useState<ConferenciaItem | null>(null);
   // HU em uso neste recebimento (cada recebimento começa sem HU) e os painéis de HU
   const huConf = useHUConferencia(movimentoId);
-  const [painelHU, setPainelHU] = useState<"usar" | "criar" | "fechar" | null>(null);
+  const [painelHU, setPainelHU] = useState<"opcoes" | "usar" | "criar" | "fechar" | null>(null);
   const [criandoHU, setCriandoHU] = useState(false);
   const [fechandoHU, setFechandoHU] = useState(false);
   const [documentoEntradaId, setDocumentoEntradaId] = useState<string | null>(null);
@@ -153,16 +156,17 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     if (doc) setDocumentoEntradaId(doc);
   }, [movimentoId]);
 
-  // Publica contexto para o FAB de ocorrência
+  // Contexto da ocorrência: vai para o botão do rodapé e continua publicado no contexto do coletor
+  const contextoOcorrencia = useMemo(() => ({
+    etapa: "RECEBIMENTO",
+    produto_id: currentProduct?.produto_id || undefined,
+    produto_descricao: currentProduct?.descricao || undefined,
+    documento_origem_id: movimentoId || undefined,
+    tipo_documento_origem: movimentoId ? "MOVIMENTO_ENTRADA" : undefined,
+  }), [currentProduct, movimentoId]);
   useEffect(() => {
-    setContexto({
-      etapa: "RECEBIMENTO",
-      produto_id: currentProduct?.produto_id || undefined,
-      produto_descricao: currentProduct?.descricao || undefined,
-      documento_origem_id: movimentoId || undefined,
-      tipo_documento_origem: movimentoId ? "MOVIMENTO_ENTRADA" : undefined,
-    });
-  }, [setContexto, currentProduct, movimentoId]);
+    setContexto(contextoOcorrencia);
+  }, [setContexto, contextoOcorrencia]);
 
   // Lote/validade modal
   const [showLoteModal, setShowLoteModal] = useState(false);
@@ -235,6 +239,35 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
       refreshTarefas();
     }
   }, [movimentoId, loadConferencia, refreshTarefas]);
+
+  // Realce do item recém-conferido (2 s), para o operador ver o que acabou de registrar.
+  // Na primeira carga nada é realçado: só os itens que entram depois.
+  const idsConhecidos = useRef<Set<string> | null>(null);
+  const [realcados, setRealcados] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (loading) return;
+    const atuais = new Set(items.map((i) => i.tarefa_execucao_id));
+    const anteriores = idsConhecidos.current;
+    idsConhecidos.current = atuais;
+    if (!anteriores) return;
+    const novos = [...atuais].filter((id) => !anteriores.has(id));
+    if (novos.length === 0) return;
+    setRealcados(new Set(novos));
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-item-conferido="${CSS.escape(novos[0])}"]`)?.scrollIntoView({ block: "nearest" });
+    });
+  }, [items, loading]);
+  useEffect(() => {
+    if (realcados.size === 0) return;
+    const t = setTimeout(() => setRealcados(new Set()), 2000);
+    return () => clearTimeout(t);
+  }, [realcados]);
+
+  // Produto lido: traz o campo de quantidade para o meio da área visível, acima do rodapé fixo
+  useEffect(() => {
+    if (!currentProduct) return;
+    requestAnimationFrame(() => document.getElementById("conf-quantidade")?.scrollIntoView({ block: "center" }));
+  }, [currentProduct]);
 
   const applyProdutoResult = (code: string, prod: any) => {
     // LMS: mark task as started on first scan
@@ -626,6 +659,8 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
     return months;
   };
 
+  const conteudoHUEmUso = huConf.hu ? conteudoHU(huConf.hu.codigo, items) : { produtos: 0, unidades: 0 };
+
   return (
     <ColetorLayout title="Conferência" onNavigate={onNavigate} showBack backPath="/coletor/recebimento/iniciar">
       <StatusOverlay type={overlay} message={overlayMsg} onDone={() => setOverlay(null)} />
@@ -665,22 +700,18 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         </section>
       )}
 
-      {/* Para onde vão os itens: sem HU, HU existente ou HU nova (a HU é opcional) */}
+      {/* Para onde vão os itens: faixa de uma linha; as opções de HU abrem num painel (a HU é opcional) */}
       {!currentProduct && (
-        <DestinoItensHU
+        <FaixaDestinoHU
           hu={huConf.hu}
-          conteudo={huConf.hu ? conteudoHU(huConf.hu.codigo, items) : { produtos: 0, unidades: 0 }}
-          onUsar={() => setPainelHU("usar")}
-          onCriar={() => setPainelHU("criar")}
-          onTrocar={() => setPainelHU("usar")}
-          onSoltar={() => { huConf.soltar(); toast.info("Os próximos itens vão sem HU."); }}
-          onFechar={() => setPainelHU("fechar")}
+          conteudo={conteudoHUEmUso}
+          onAbrirOpcoes={() => setPainelHU("opcoes")}
         />
       )}
       {currentProduct && huConf.hu && <FaixaHUEmUso hu={huConf.hu} onTrocar={() => setPainelHU("usar")} />}
 
       {/* Leitura: EAN do produto ou etiqueta da HU */}
-      <ScanField label="Ler produto ou HU" placeholder="EAN do produto ou etiqueta da HU" lastScanned={lastScanned}
+      <ScanField compact label="Ler produto ou HU" placeholder="EAN do produto ou etiqueta da HU" lastScanned={lastScanned}
         onScan={handleScan} disabled={painelHU !== null} />
 
       {/* Produto lido */}
@@ -761,33 +792,37 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
               <span className="text-center text-body text-foreground tabular-nums" data-testid="conversao-pallet">{conversaoQtd}</span>
             )}
           </div>
-          <p className="text-center text-body text-foreground">
-            {huConf.hu ? <>Vai para <span className="font-mono font-medium">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
-          </p>
-          <ActionButton onClick={() => handleConfirmQty()} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="primary">
-            Confirmar quantidade
-          </ActionButton>
         </div>
       )}
 
-      {/* Itens conferidos (conferência cega: só o que já foi lido) */}
+      {/* Itens conferidos (conferência cega: só o que já foi lido). A lista rola junto com a página:
+          sem rolagem própria, ela nunca é espremida a zero em tela pequena. */}
       {!currentProduct && (
-        <section aria-label="Itens conferidos" className="flex min-h-0 flex-1 flex-col gap-2">
-          <h2 className="shrink-0 text-body font-medium text-foreground tabular-nums">
+        <section aria-label="Itens conferidos" className="flex flex-col gap-2">
+          <h2 className="text-body font-medium text-foreground tabular-nums">
             Itens conferidos{items.length > 0 ? ` · ${items.length}` : ""}
           </h2>
           {loading ? (
             <div className="flex flex-col gap-2">
-              {[0, 1].map((k) => <Skeleton key={k} className="h-[88px] w-full rounded-lg" />)}
+              {[0, 1].map((k) => <Skeleton key={k} className="h-[84px] w-full rounded-lg" />)}
             </div>
           ) : items.length === 0 ? (
-            <p className="py-4 text-center text-body text-muted-foreground">
-              Os itens aparecem aqui conforme você lê e confirma cada produto.
-            </p>
+            <EmptyState
+              className="py-6"
+              title="Nenhum item conferido"
+              description="Os itens aparecem aqui conforme você lê e confirma cada produto."
+            />
           ) : (
-            <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+            <ul className="flex flex-col gap-2">
               {items.map((item) => (
-                <li key={item.tarefa_execucao_id} className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-4 py-3">
+                <li
+                  key={item.tarefa_execucao_id}
+                  data-item-conferido={item.tarefa_execucao_id}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-4 py-2.5 transition-colors",
+                    realcados.has(item.tarefa_execucao_id) ? "border-info/40 bg-info/10" : "border-border bg-card",
+                  )}
+                >
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-body font-medium text-foreground">{item.sku}</span>
@@ -825,10 +860,29 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         </section>
       )}
 
-      {!currentProduct && items.length > 0 && (
-        <div className="shrink-0 pt-1">
-          <ActionButton onClick={() => onNavigate("/coletor/recebimento/conferencia")}>Ver resumo e finalizar</ActionButton>
-        </div>
+      {/* Rodapé fixo: ação principal da etapa + ocorrência. Fica sempre visível e nunca cobre a lista. */}
+      {!showLoteModal && (
+        <StickyFooter>
+          <div className="flex flex-col gap-2">
+            {currentProduct && (
+              <p className="text-center text-body text-muted-foreground">
+                {huConf.hu ? <>Vai para <span className="font-mono font-medium text-foreground">{rotuloHU(huConf.hu.codigo)}</span></> : "Vai sem HU (solto)"}
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <OcorrenciaRodapeButton contexto={contextoOcorrencia} />
+              {currentProduct ? (
+                <ActionButton className="min-w-0 flex-1" onClick={() => handleConfirmQty()} disabled={!quantidade || Number(quantidade) <= 0} loading={saving} variant="primary">
+                  Confirmar quantidade
+                </ActionButton>
+              ) : (
+                <ActionButton className="min-w-0 flex-1" onClick={() => onNavigate("/coletor/recebimento/conferencia")} disabled={items.length === 0}>
+                  Ver resumo e finalizar
+                </ActionButton>
+              )}
+            </div>
+          </div>
+        </StickyFooter>
       )}
 
       <ConfirmacaoSheet
@@ -916,6 +970,17 @@ export function RecebimentoExecucaoPage({ onNavigate }: Props) {
         );
       })()}
 
+      <OpcoesHUSheet
+        open={painelHU === "opcoes"}
+        hu={huConf.hu}
+        conteudo={conteudoHUEmUso}
+        onFechar={() => setPainelHU(null)}
+        onUsar={() => setPainelHU("usar")}
+        onCriar={() => setPainelHU("criar")}
+        onTrocar={() => setPainelHU("usar")}
+        onSoltar={() => { huConf.soltar(); setPainelHU(null); toast.info("Os próximos itens vão sem HU."); }}
+        onFecharHU={() => setPainelHU("fechar")}
+      />
       <UsarHUSheet
         open={painelHU === "usar"}
         onBuscar={(c) => buscarHUParaConferencia(tenantId || "", c)}

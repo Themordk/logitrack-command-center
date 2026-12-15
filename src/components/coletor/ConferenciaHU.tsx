@@ -1,6 +1,7 @@
 /**
  * Peças de HU da conferência de entrada no coletor (plano de 09/12/2026, telas 05 a 08 do design):
- * o bloco "Os itens vão para", a faixa curta da HU em uso e os painéis Usar HU existente e Criar HU nova.
+ * a faixa "Os itens vão para" com o painel de opções de HU, a faixa curta da HU em uso e os painéis
+ * Usar HU existente e Criar HU nova.
  * Só exibem e chamam; quem decide se a HU aceita itens é o banco (módulo recebimento/huConferencia).
  */
 import { useEffect, useState } from "react";
@@ -18,31 +19,73 @@ import {
 // Sem efeito de hover: no toque ele fica "preso" depois do toque (coletor não tem hover)
 const BOTAO = "h-12 w-full justify-center gap-2 text-body font-medium hover:bg-background hover:text-foreground";
 
-/* ───────────── Bloco "Os itens vão para" ───────────── */
+/* ───────────── Faixa "Os itens vão para" ───────────── */
 
 interface DestinoProps {
   hu: HuEmUso | null;
   conteudo: { produtos: number; unidades: number };
+  /** Abre o painel com as opções de HU (escolher, trocar, fechar, conferir sem HU). */
+  onAbrirOpcoes: () => void;
+}
+
+/**
+ * Destino dos itens numa faixa de uma linha (revisão de 15/12/2026 para coletores de tela pequena):
+ * a escolha de HU acontece uma vez por pallet, então as opções ficam num painel e a lista de itens
+ * conferidos ganha a altura da tela. Ler a etiqueta da HU no campo de leitura continua valendo.
+ */
+export function FaixaDestinoHU({ hu, conteudo, onAbrirOpcoes }: DestinoProps) {
+  if (!hu) {
+    return (
+      <section aria-label="Destino dos itens" className="flex min-h-14 shrink-0 items-center gap-3 rounded-lg border border-border bg-card py-1 pl-3 pr-1">
+        <Package className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+        <p className="min-w-0 flex-1 text-heading-sm text-foreground">
+          <span className="sr-only">Os itens vão para </span>Sem HU (soltos)
+        </p>
+        <Button variant="outline" className={cn(BOTAO, "w-auto shrink-0 px-3")} onClick={onAbrirOpcoes}>
+          Escolher HU
+        </Button>
+      </section>
+    );
+  }
+  return (
+    <section aria-label="Destino dos itens" className="flex min-h-14 shrink-0 items-center gap-3 rounded-lg border border-info/40 bg-info/10 py-1 pl-3 pr-1">
+      <Package className="h-5 w-5 shrink-0 text-info" aria-hidden />
+      <div className="flex min-w-0 flex-1 flex-col py-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="sr-only">Os itens vão para a HU </span>
+          <span className="min-w-0 truncate font-mono text-heading-sm text-foreground">{rotuloHU(hu.codigo)}</span>
+          {/* Em telas de 320 px o código da HU tem prioridade; a faixa azul já indica que ela está em uso */}
+          <StatusPill tone="info" className="hidden shrink-0 min-[360px]:inline-flex">Em uso</StatusPill>
+        </div>
+        <span className="truncate text-body text-muted-foreground tabular-nums">{textoConteudoHU(conteudo)}</span>
+      </div>
+      <Button variant="outline" className={cn(BOTAO, "w-auto shrink-0 px-3")} onClick={onAbrirOpcoes}>
+        Opções
+      </Button>
+    </section>
+  );
+}
+
+interface OpcoesProps {
+  open: boolean;
+  hu: HuEmUso | null;
+  conteudo: { produtos: number; unidades: number };
+  onFechar: () => void;
   onUsar: () => void;
   onCriar: () => void;
   onTrocar: () => void;
   onSoltar: () => void;
-  onFechar: () => void;
+  onFecharHU: () => void;
 }
 
-export function DestinoItensHU({ hu, conteudo, onUsar, onCriar, onTrocar, onSoltar, onFechar }: DestinoProps) {
+/** Painel das opções de HU: sem HU, escolher uma; com HU em uso, trocar, fechar ou conferir sem HU. */
+export function OpcoesHUSheet({ open, hu, conteudo, onFechar, onUsar, onCriar, onTrocar, onSoltar, onFecharHU }: OpcoesProps) {
+  if (!open) return null;
   if (!hu) {
     return (
-      <section aria-label="Destino dos itens" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-        <div className="flex items-center gap-3">
-          <Package className="h-6 w-6 shrink-0 text-muted-foreground" aria-hidden />
-          <div className="flex flex-col">
-            <span className="text-body text-muted-foreground">Os itens vão para</span>
-            <span className="text-heading-sm text-foreground">Sem HU (soltos)</span>
-          </div>
-        </div>
+      <Painel titulo="Escolher HU" onFechar={onFechar}>
         <p className="text-body text-muted-foreground">
-          Para colocar numa HU, leia a etiqueta dela no campo abaixo ou escolha uma opção.
+          Leia a etiqueta da HU no campo de leitura ou escolha uma opção. Sem HU, os itens vão soltos.
         </p>
         <div className="flex flex-col gap-2">
           <Button variant="outline" className={BOTAO} onClick={onUsar}>
@@ -52,34 +95,35 @@ export function DestinoItensHU({ hu, conteudo, onUsar, onCriar, onTrocar, onSolt
             <Plus className="h-5 w-5" aria-hidden /> Criar HU nova
           </Button>
         </div>
-      </section>
+      </Painel>
     );
   }
   return (
-    <section aria-label="Destino dos itens" className="flex flex-col gap-3 rounded-lg border border-info/40 bg-info/10 p-4">
-      <div className="flex items-center gap-3">
-        <Package className="h-6 w-6 shrink-0 text-info" aria-hidden />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-body text-muted-foreground">Os itens vão para a HU</span>
-          <span className="break-all font-mono text-heading text-foreground">{hu.codigo}</span>
+    <Painel titulo="Opções da HU" onFechar={onFechar}>
+      <div className="flex flex-col gap-1 rounded-lg border border-info/40 bg-info/10 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 break-all font-mono text-heading-sm text-foreground">{hu.codigo}</span>
+          <StatusPill tone="info">Em uso</StatusPill>
         </div>
-        <StatusPill tone="info">Em uso</StatusPill>
+        <span className="text-body text-muted-foreground tabular-nums">
+          {[descreverHU(hu), textoConteudoHU(conteudo)].filter(Boolean).join(" · ")}
+        </span>
       </div>
-      <p className="text-body text-foreground tabular-nums">
-        {[descreverHU(hu), textoConteudoHU(conteudo)].filter(Boolean).join(" · ")}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="flex flex-col gap-2">
         <Button variant="outline" className={BOTAO} onClick={onTrocar}>
           <RefreshCw className="h-5 w-5" aria-hidden /> Trocar HU
         </Button>
-        <Button variant="outline" className={BOTAO} onClick={onFechar} disabled={conteudo.produtos === 0}>
+        <Button variant="outline" className={BOTAO} onClick={onFecharHU} disabled={conteudo.produtos === 0}>
           <Check className="h-5 w-5" aria-hidden /> Fechar HU
         </Button>
-        <Button variant="outline" className={cn(BOTAO, "col-span-2")} onClick={onSoltar}>
+        <Button variant="outline" className={BOTAO} onClick={onSoltar}>
           <X className="h-5 w-5" aria-hidden /> Conferir sem HU
         </Button>
       </div>
-    </section>
+      {conteudo.produtos === 0 && (
+        <p className="text-body text-muted-foreground">A HU só pode ser fechada depois de receber algum item.</p>
+      )}
+    </Painel>
   );
 }
 
