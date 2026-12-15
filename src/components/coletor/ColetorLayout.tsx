@@ -56,7 +56,8 @@ export function ColetorLayout({ children, title = "CORE Coletor", titleBadge, on
 
   return (
     <OcorrenciaColetorProvider>
-      <div className="h-screen bg-[#0f1117] flex flex-col overflow-hidden">
+      {/* Altura visível real (dvh): no Android, 100vh inclui as barras do sistema e corta a base da tela */}
+      <div className="h-[100vh] supports-[height:100dvh]:h-[100dvh] bg-[#0f1117] flex flex-col overflow-hidden">
         {/* Header – 56px fixed */}
         <header className="h-14 bg-[hsl(217,91%,40%)] flex items-center justify-between px-3 shrink-0 z-50">
           <div className="flex items-center gap-2">
