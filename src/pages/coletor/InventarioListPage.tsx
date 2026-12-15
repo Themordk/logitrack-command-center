@@ -17,7 +17,7 @@ import { buscarAtribuicoesInventario, type AtribuicaoInventario } from "@/lib/in
 import { useSairEtapaColetor } from "@/hooks/useSairEtapaColetor";
 import type { ParamsSair, ResultadoSair } from "@/lib/sairEtapaService";
 import {
-  chaveCacheSituacao, guardarEscopo, guardarRodada, inventarioEnderecoService, type SituacaoInventario,
+  chaveCacheSituacao, guardarEscopo, guardarRodada, guardarTipoInventario, inventarioEnderecoService, type SituacaoInventario,
 } from "@/modules/inventario/inventarioEndereco.service";
 
 
@@ -112,6 +112,7 @@ export function InventarioListPage({ onNavigate }: Props) {
     sessionStorage.setItem("coletor_inventario_modo", "ENDERECO");
     guardarRodada(sit.minha_rodada);
     guardarEscopo(sit.inventario.escopo);
+    guardarTipoInventario(sit.inventario.tipo_inventario);
     onNavigate("/coletor/inventario/enderecos");
     return true;
   };

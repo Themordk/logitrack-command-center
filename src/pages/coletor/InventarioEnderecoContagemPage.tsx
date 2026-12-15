@@ -18,7 +18,8 @@ import { getEanFromCache, saveEanToCache } from "@/lib/offlineEanCache";
 import { OfflineStore, type PendingAction } from "@/lib/offlineStore";
 import { novaChaveOperacao } from "@/lib/inventarioOperacao";
 import {
-  RPC_PARTE, escopoLimitaEndereco, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, paramsParte, produtoNoEscopo,
+  RPC_PARTE, aceitaLeituraZero, escopoLimitaEndereco, guardarRodada, inventarioEnderecoService, leiturasNaFila, lerEscopo, lerRodada, lerTipoInventario,
+  paramsParte, produtoNoEscopo,
   rotuloEndereco, rotuloRodada, type ResumoRodada, type RetornoRpc, type ParteRegistrada,
 } from "@/modules/inventario/inventarioEndereco.service";
 
@@ -62,9 +63,28 @@ interface ItemEndereco {
   descricao: string;
   esperado: boolean;
   quantidade: number;
+  /** Inventário livre: lido com 0 (vai para 0 ao fechar o endereço). */
+  zerado: boolean;
   /** Leituras do produto, a mais recente primeiro. */
   partes: LeituraParte[];
   naFila: boolean;
+}
+
+/** Selo do produto na lista do endereço: na fila, zerado, quantidade lida ou a ler. */
+function SeloLeitura({ item }: { item: ItemEndereco }) {
+  if (item.naFila) {
+    return (
+      <StatusPill tone="warning" className="h-7 shrink-0 text-body tabular-nums">
+        {item.quantidade ? `Na fila · ${fmt(item.quantidade)}` : "Na fila · zerar"}
+      </StatusPill>
+    );
+  }
+  if (item.zerado) return <StatusPill tone="warning" className="h-7 shrink-0 text-body">Zerado</StatusPill>;
+  return (
+    <StatusPill tone={item.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+      {item.quantidade ? `${fmt(item.quantidade)} UN` : "A ler"}
+    </StatusPill>
+  );
 }
 
 /** Linha de leituras do produto com o Desfazer (desfaz a leitura mais recente dele). */
@@ -125,6 +145,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   const [registrando, setRegistrando] = useState(false);
   const [desfazendo, setDesfazendo] = useState<string | null>(null);
   const [confirmarFechar, setConfirmarFechar] = useState(false);
+  const [confirmarZerar, setConfirmarZerar] = useState(false);
   const [fechando, setFechando] = useState(false);
   const [overlay, setOverlay] = useState<OverlayType>(null);
   const [overlayMsg, setOverlayMsg] = useState("");
@@ -162,6 +183,8 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   }, [isOnline]);
 
   const totalProdutos = resumo?.total_produtos ?? 0;
+  // Inventário livre: ler com 0 zera o produto no endereço ao fechar (o banco confere de novo)
+  const permiteZero = useMemo(() => aceitaLeituraZero(lerTipoInventario()), []);
 
   // Inventário com escopo: depois de confirmar o endereço, o destaque é o produto a contar nele
   const escopo = useMemo(() => lerEscopo(), []);
@@ -184,19 +207,21 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
       for (const e of esperados) {
         porProduto.set(e.produto_id, {
           chave: e.produto_id, sku: e.sku, referencia: e.referencia?.trim() || null, descricao: e.descricao,
-          esperado: true, quantidade: 0, partes: [], naFila: false,
+          esperado: true, quantidade: 0, zerado: false, partes: [], naFila: false,
         });
       }
     }
     for (const p of resumo?.produtos ?? []) {
       const it = porProduto.get(p.produto_id) ?? {
-        chave: p.produto_id, sku: p.sku, referencia: null, descricao: p.descricao, esperado: false, quantidade: 0, partes: [], naFila: false,
+        chave: p.produto_id, sku: p.sku, referencia: null, descricao: p.descricao, esperado: false, quantidade: 0, zerado: false, partes: [], naFila: false,
       };
       it.quantidade += Number(p.quantidade ?? 0);
+      if (p.zerado) it.zerado = true;
       for (const pt of p.partes) {
         it.partes.push({
           id: pt.parte_id, criado: pt.criado_em, quantidade: pt.quantidade,
-          detalhe: pt.fator > 1 ? `${fmt(pt.quantidade_informada)} ${pt.embalagem ?? ""} × ${fmt(pt.fator)}` : (p.lote ? `Lote ${p.lote}` : ""),
+          detalhe: pt.zerado ? "Lido com 0"
+            : pt.fator > 1 ? `${fmt(pt.quantidade_informada)} ${pt.embalagem ?? ""} × ${fmt(pt.fator)}` : (p.lote ? `Lote ${p.lote}` : ""),
         });
       }
       porProduto.set(p.produto_id, it);
@@ -204,11 +229,11 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
     const lista = [...porProduto.values()];
     for (const it of lista) it.partes.sort((x, y) => (x.criado < y.criado ? 1 : -1));
     // Os que faltam ler primeiro, depois os já lidos (cada grupo na ordem do servidor)
-    const aLer = lista.filter((i) => !i.quantidade);
-    const lidos = lista.filter((i) => i.quantidade);
+    const aLer = lista.filter((i) => !i.quantidade && !i.zerado);
+    const lidos = lista.filter((i) => i.quantidade || i.zerado);
     const daFila: ItemEndereco[] = fila.map((a) => ({
       chave: a.id, sku: String(a.params?.p_ean ?? ""), referencia: null, descricao: "Esperando sinal para enviar",
-      esperado: false, quantidade: Number(a.params?.p_quantidade ?? 0), partes: [], naFila: true,
+      esperado: false, quantidade: Number(a.params?.p_quantidade ?? 0), zerado: false, partes: [], naFila: true,
     }));
     return [...daFila, ...aLer, ...lidos];
   }, [escopoProduto, esperados, resumo, fila]);
@@ -218,7 +243,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   const destaqueUnico = comEsperados && esperados.length === 1;
   const itemUnico = destaqueUnico ? itensEndereco.find((i) => i.esperado) : undefined;
   const semUnico = itensEndereco.filter((i) => i !== itemUnico);
-  const aLerTodos = semUnico.filter((i) => i.esperado && !i.quantidade);
+  const aLerTodos = semUnico.filter((i) => i.esperado && !i.quantidade && !i.zerado);
   const aLerOcultos = Math.max(0, aLerTodos.length - LIMITE_ESPERADOS);
   const ocultos = new Set(aLerTodos.slice(LIMITE_ESPERADOS).map((i) => i.chave));
   const listaVisivel = semUnico.filter((i) => !ocultos.has(i.chave));
@@ -284,17 +309,28 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
   // Produto por validade também pode ter lote na etiqueta: o campo aparece, sem ser obrigatório
   const mostraLote = pedeLote || produto?.controle === "VALIDADE";
   const qtd = Number(quantidade.replace(",", "."));
-  const qtdValida = quantidade !== "" && Number.isFinite(qtd) && qtd > 0;
-  const podeRegistrar = !!produto && qtdValida && (!pedeLote || !!lote.trim()) && (!pedeValidade || (!!validade && !!fabricacao));
+  // Zero só no livre: o produto não está no endereço (sem lote nem datas; o banco zera todas as linhas dele fora de HU)
+  const zerando = permiteZero && quantidade !== "" && Number.isFinite(qtd) && qtd === 0;
+  const qtdValida = quantidade !== "" && Number.isFinite(qtd) && (qtd > 0 || zerando);
+  const podeRegistrar = !!produto && qtdValida
+    && (zerando || ((!pedeLote || !!lote.trim()) && (!pedeValidade || (!!validade && !!fabricacao))));
+  // Enter e o botão: com 0, primeiro a confirmação; com quantidade, registra direto
+  const confirmarOuRegistrar = () => {
+    if (!podeRegistrar || registrando) return;
+    if (zerando) setConfirmarZerar(true);
+    else void registrar();
+  };
 
   const registrar = async () => {
     if (!rodada || !produto || !podeRegistrar) return;
     setRegistrando(true);
     try {
       const r = await execute(RPC_PARTE, paramsParte({
-        rodadaId: rodada.rodada_id, ean: produto.ean, quantidade: qtd,
-        lote: lote.trim(), validade, fabricacao, idOperacao: novaChaveOperacao(),
+        rodadaId: rodada.rodada_id, ean: produto.ean, quantidade: zerando ? 0 : qtd,
+        lote: zerando ? "" : lote.trim(), validade: zerando ? "" : validade, fabricacao: zerando ? "" : fabricacao,
+        idOperacao: novaChaveOperacao(),
       }));
+      setConfirmarZerar(false);
       if (!r.success) throw r.data;
       if (r.offline) {
         feedback.success();
@@ -311,7 +347,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
         return;
       }
       feedback.success();
-      setOverlayMsg(`${fmt(ret.dados?.quantidade ?? qtd * produto.fator)} UN`);
+      setOverlayMsg(ret.dados?.zerado ? "Zerado" : `${fmt(ret.dados?.quantidade ?? qtd * produto.fator)} UN`);
       setOverlay("success");
       limparLeitura();
       void carregar();
@@ -445,25 +481,28 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                 min={0}
                 value={quantidade}
                 onChange={(e) => setQuantidade(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && podeRegistrar && !registrando) void registrar(); }}
+                onKeyDown={(e) => { if (e.key === "Enter") confirmarOuRegistrar(); }}
                 enterKeyHint="done"
                 autoFocus
                 className="h-14 w-full rounded-md border border-input bg-background text-center font-mono text-heading tabular-nums text-foreground outline-none focus:ring-2 focus:ring-ring"
               />
-              {produto.fator > 1 && qtdValida && (
+              {zerando && (
+                <span className="text-body text-warning">Com 0, o produto vai para 0 neste endereço ao fechar.</span>
+              )}
+              {produto.fator > 1 && qtdValida && !zerando && (
                 <span className="text-center font-mono text-heading-sm tabular-nums text-warning">
                   {fmt(qtd)} {produto.embalagem} = {fmt(qtd * produto.fator)} UN
                 </span>
               )}
             </label>
-            {mostraLote && (
+            {mostraLote && !zerando && (
               <label className="flex flex-col gap-1">
                 <span className="text-body font-medium text-foreground">{pedeLote ? "Lote" : "Lote (se tiver)"}</span>
                 <input value={lote} onChange={(e) => setLote(e.target.value)}
                   className="h-12 w-full rounded-md border border-input bg-background px-3 font-mono text-body text-foreground outline-none focus:ring-2 focus:ring-ring" />
               </label>
             )}
-            {pedeValidade && (
+            {pedeValidade && !zerando && (
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1">
                   <span className="text-body font-medium text-foreground">Fabricação</span>
@@ -478,7 +517,9 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
               </div>
             )}
             {/* Ação principal logo abaixo da quantidade: é o próximo passo natural depois de digitar */}
-            <ActionButton onClick={registrar} disabled={!podeRegistrar} loading={registrando}>Registrar leitura</ActionButton>
+            <ActionButton onClick={confirmarOuRegistrar} disabled={!podeRegistrar} loading={registrando && !confirmarZerar}>
+              {zerando ? "Zerar produto" : "Registrar leitura"}
+            </ActionButton>
           </div>
         )}
 
@@ -519,9 +560,13 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                   <Referencia valor={itemUnico.referencia} />
                   <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{itemUnico.descricao}</p>
                 </div>
-                <StatusPill tone={itemUnico.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
-                  {itemUnico.quantidade ? `Lido: ${fmt(itemUnico.quantidade)} UN` : "Ainda não lido"}
-                </StatusPill>
+                {itemUnico.zerado ? (
+                  <StatusPill tone="warning" className="h-7 shrink-0 text-body">Zerado</StatusPill>
+                ) : (
+                  <StatusPill tone={itemUnico.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
+                    {itemUnico.quantidade ? `Lido: ${fmt(itemUnico.quantidade)} UN` : "Ainda não lido"}
+                  </StatusPill>
+                )}
               </div>
               <LinhaLeituras item={itemUnico} podeDesfazer={isOnline} desfazendo={desfazendo} onDesfazer={desfazer} />
             </div>
@@ -541,13 +586,7 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
                       </p>
                       <p className="truncate text-body text-muted-foreground">{it.descricao}</p>
                     </div>
-                    {it.naFila ? (
-                      <StatusPill tone="warning" className="h-7 shrink-0 text-body tabular-nums">Na fila · {fmt(it.quantidade)}</StatusPill>
-                    ) : (
-                      <StatusPill tone={it.quantidade ? "success" : "neutral"} className="h-7 shrink-0 text-body tabular-nums">
-                        {it.quantidade ? `${fmt(it.quantidade)} UN` : "A ler"}
-                      </StatusPill>
-                    )}
+                    <SeloLeitura item={it} />
                   </div>
                   <LinhaLeituras item={it} podeDesfazer={isOnline} desfazendo={desfazendo} onDesfazer={desfazer} />
                 </li>
@@ -574,6 +613,18 @@ export function InventarioEnderecoContagemPage({ onNavigate }: Props) {
           </StickyFooter>
         )}
       </div>
+
+      <ConfirmacaoSheet
+        open={confirmarZerar}
+        titulo={`Zerar ${produto?.sku ?? produto?.ean ?? "o produto"} neste endereço?`}
+        confirmar="Zerar produto"
+        voltar="Voltar"
+        carregando={registrando}
+        onConfirmar={() => void registrar()}
+        onFechar={() => setConfirmarZerar(false)}
+      >
+        <p>Ao fechar o endereço, todo o saldo deste produto aqui vai para 0. Os outros produtos não mudam.</p>
+      </ConfirmacaoSheet>
 
       <ConfirmacaoSheet
         open={confirmarFechar}

@@ -29,6 +29,8 @@ const CODIGOS_FALHA_DEFINITIVA = new Set([
   // Inventário geral por endereço: endereço já fechado/descartado, de outro operador, contagem antiga
   "RODADA_FECHADA", "RODADA_NAO_ENCONTRADA", "RODADA_DE_OUTRO_OPERADOR", "EAN_NAO_ENCONTRADO", "CONTAGEM_POR_ENDERECO",
   "PRODUTO_FORA_DO_ESCOPO", "ENDERECO_FORA_DO_ESCOPO",
+  // Inventário livre: leitura zero misturada com quantidade do mesmo produto no endereço
+  "PRODUTO_LIDO_COM_ZERO", "PRODUTO_JA_CONTADO",
 ]);
 
 export function isNetworkError(err: any): boolean {

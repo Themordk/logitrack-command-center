@@ -110,6 +110,8 @@ export interface EnderecosAContar {
 
 export interface ParteRegistrada {
   parte_id: string;
+  /** Inventário livre: leitura com 0 (o produto não está no endereço). */
+  zerado?: boolean;
   produto?: { id: string; sku: string; descricao: string };
   embalagem?: string;
   fator?: number;
@@ -132,7 +134,9 @@ export interface ResumoRodada {
     lote: string | null;
     validade: string | null;
     quantidade: number;
-    partes: Array<{ parte_id: string; embalagem: string | null; fator: number; quantidade_informada: number; quantidade: number; criado_em: string }>;
+    /** Inventário livre: o produto foi lido com 0 (zera as linhas dele fora de HU ao fechar). */
+    zerado?: boolean;
+    partes: Array<{ parte_id: string; embalagem: string | null; fator: number; quantidade_informada: number; quantidade: number; zerado?: boolean; criado_em: string }>;
   }>;
   total_produtos: number;
   total_partes: number;
@@ -251,6 +255,26 @@ const CHAVE_ESCOPO = "coletor_inv_escopo";
 /** Geral e livre: qualquer produto e qualquer endereço do armazém (mesma regra de _fn_inv_no_escopo). */
 export function tipoSemEscopo(tipo: string | null | undefined): boolean {
   return tipo === "GERAL" || tipo === "LIVRE";
+}
+
+const CHAVE_TIPO = "coletor_inventario_tipo";
+
+/** Tipo do inventário aberto no coletor (o livre aceita leitura com 0). */
+export function guardarTipoInventario(tipo: string | null | undefined) {
+  if (tipo) sessionStorage.setItem(CHAVE_TIPO, tipo);
+  else sessionStorage.removeItem(CHAVE_TIPO);
+}
+
+export function lerTipoInventario(): string | null {
+  return sessionStorage.getItem(CHAVE_TIPO);
+}
+
+/**
+ * Só o inventário livre aceita ler um produto com 0: ao fechar o endereço, todas as linhas
+ * dele fora de HU vão para 0. O banco confere de novo (QUANTIDADE_INVALIDA nos outros tipos).
+ */
+export function aceitaLeituraZero(tipo: string | null | undefined): boolean {
+  return tipo === "LIVRE";
 }
 
 export function guardarEscopo(e: EscopoInventario | null | undefined) {

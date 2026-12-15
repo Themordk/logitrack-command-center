@@ -87,6 +87,8 @@ export interface ParteDetalhe {
   embalagem: string | null;
   quantidade_informada: number;
   quantidade: number;
+  /** Inventário livre: leitura com 0 (o produto não estava no endereço). */
+  zerado?: boolean;
   lote: string | null;
   validade: string | null;
   fabricacao?: string | null;
