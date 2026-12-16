@@ -1,14 +1,30 @@
 /** Rótulos, cores e textos da tela Atividades › HU (H5). Nenhuma regra: só exibição do que o banco devolve. */
-import type { HULinha, ResumoHUs, SituacaoHU, StatusHU } from "./huService";
+import type { EncerramentoHU, HULinha, ResumoHUs, SituacaoHU, StatusHU } from "./huService";
+import { toneSubtle, type Tone } from "@/components/ds/tones";
 
-export const STATUS_HU: Record<StatusHU, { label: string; cls: string }> = {
-  ABERTA: { label: "Aberta", cls: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
-  FECHADA: { label: "Fechada", cls: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30" },
-  EM_TRANSITO: { label: "Em trânsito", cls: "bg-purple-500/15 text-purple-400 border-purple-500/30" },
-  ARMAZENADA: { label: "Armazenada", cls: "bg-green-500/15 text-green-400 border-green-500/30" },
-  EXPEDIDA: { label: "Expedida", cls: "bg-gray-500/15 text-gray-400 border-gray-500/30" },
-  DESMONTADA: { label: "Desmontada", cls: "bg-gray-500/15 text-gray-400 border-gray-500/30" },
-  DESCARTADA: { label: "Descartada", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
+/**
+ * Status da HU com as cores por etapa do design system (16/12/2026): Aberta (recebendo itens) e Em trânsito = info;
+ * Fechada (aguardando armazenagem) = warning; Armazenada = success; Expedida, Desmontada e Descartada saíram do ciclo = neutral.
+ */
+export const STATUS_HU: Record<StatusHU, { label: string; tom: Tone; cls: string }> = {
+  ABERTA: { label: "Aberta", tom: "info", cls: toneSubtle.info },
+  FECHADA: { label: "Fechada", tom: "warning", cls: toneSubtle.warning },
+  EM_TRANSITO: { label: "Em trânsito", tom: "info", cls: toneSubtle.info },
+  ARMAZENADA: { label: "Armazenada", tom: "success", cls: toneSubtle.success },
+  EXPEDIDA: { label: "Expedida", tom: "neutral", cls: toneSubtle.neutral },
+  DESMONTADA: { label: "Desmontada", tom: "neutral", cls: toneSubtle.neutral },
+  DESCARTADA: { label: "Descartada", tom: "neutral", cls: toneSubtle.neutral },
+};
+
+/**
+ * Como a HU encerrada saiu do ciclo, para a consulta no coletor. A HU que o abastecimento levou inteira ao picking
+ * fica DESCARTADA no banco, mas para o operador ela foi esvaziada no picking (dono, 16/12/2026): selo "Encerrada".
+ */
+export const ENCERRAMENTO_HU: Record<EncerramentoHU, { selo: string; frase: string }> = {
+  ESVAZIADA_NO_PICKING: { selo: "Encerrada", frase: "Esvaziada no picking" },
+  DESCARTADA: { selo: "Descartada", frase: "Descartada" },
+  DESMONTADA: { selo: "Desmontada", frase: "Desmontada" },
+  EXPEDIDA: { selo: "Expedida", frase: "Expedida" },
 };
 
 export const SITUACAO_HU_LABEL: Record<SituacaoHU, string> = {
@@ -24,8 +40,29 @@ export const EVENTO_HU_LABEL: Record<string, string> = {
   FECHADA: "Fechada", REABERTA: "Reaberta", ARMAZENADA: "Armazenada", MOVIDA: "Mudou de endereço",
   DESMONTADA: "Desmontada", EXPEDIDA: "Expedida", DESCARTADA: "Descartada", IMPRESSA: "Etiqueta enviada",
   VERIFICADA: "Local verificado", DIVIDIDA: "Dividida", JUNTADA: "Juntada",
-  ACIMA_DO_PALLET: "Passou do pallet do produto",
+  ACIMA_DO_PALLET: "Passou do pallet do produto", ESVAZIADA_NO_PICKING: "Esvaziada no picking",
+  // Movimentos do pulmão
+  PALETIZADA: "Paletizada no pulmão", PARTE_RETIRADA: "Parte retirada", PARTE_RECEBIDA: "Parte recebida",
+  CONSOLIDADA: "Consolidada", SUBIDA_PICKING: "Subiu do picking", DESCIDA_AVULSA: "Desceu para o picking",
+  EM_MOVIMENTO: "Em movimento", DEVOLVIDA_ORIGEM: "Devolvida à origem", MOVIMENTO_DESFEITO: "Movimento desfeito",
+  RECEBEU_JUNCAO: "Recebeu outra HU",
 };
+
+const numUn = (v: number) => `${Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} un.`;
+
+/** Uma linha do histórico da HU na consulta do coletor: "Armazenada em R05-P01-N01-A01", "Item adicionado · 9 un.". */
+export function textoEventoHU(e: { evento: string; endereco: string | null; quantidade: number | null; confere: boolean | null }): string {
+  const rotulo = EVENTO_HU_LABEL[e.evento] ?? e.evento;
+  switch (e.evento) {
+    case "ARMAZENADA": return e.endereco ? `Armazenada em ${e.endereco}` : rotulo;
+    case "MOVIDA": return e.endereco ? `Mudou para ${e.endereco}` : rotulo;
+    case "ESVAZIADA_NO_PICKING": return e.endereco ? `Esvaziada no picking ${e.endereco}` : rotulo;
+    case "VERIFICADA":
+      return `${rotulo}${e.endereco ? ` em ${e.endereco}` : ""}${e.confere == null ? "" : e.confere ? " · conferiu" : " · não conferiu"}`;
+    default:
+      return [rotulo, e.endereco, e.quantidade != null ? numUn(e.quantidade) : null].filter(Boolean).join(" · ");
+  }
+}
 
 export interface CardResumoHU {
   chave: keyof ResumoHUs;

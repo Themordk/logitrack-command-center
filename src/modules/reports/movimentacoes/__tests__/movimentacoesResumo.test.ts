@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { calcularResumoMovimentacoes } from "../movimentacoes.service";
+import { calcularResumoMovimentacoes, pareceEtiquetaHU, textoHU } from "../movimentacoes.service";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -40,9 +40,42 @@ describe("calcularResumoMovimentacoes", () => {
     expect(r.saldo_final).toBe(9);
   });
 
+  it("com mais de um SKU (busca por HU ou lote) não soma saldos de produtos diferentes", () => {
+    const r = calcularResumoMovimentacoes([
+      { ...linhas[0], sku: "611" },
+      { ...linhas[4], sku: "722" },
+    ]);
+    expect(r.skus).toBe(2);
+    expect(r.saldo_inicial).toBeNull();
+    expect(r.saldo_final).toBeNull();
+    expect(r.entradas_qtd).toBe(12);
+  });
+
   it("lista vazia devolve zeros e saldos nulos", () => {
     expect(calcularResumoMovimentacoes([])).toMatchObject({
       total: 0, entradas_qtd: 0, saidas_qtd: 0, saldo_inicial: null, saldo_final: null, ultimo_movimento: null,
     });
+  });
+});
+
+describe("textoHU", () => {
+  it("mostra o código da HU, as duas quando origem e destino diferem e traço sem HU", () => {
+    expect(textoHU({ hu_codigo: "HU-000000123", hu_destino_codigo: "" })).toBe("HU-000000123");
+    expect(textoHU({ hu_codigo: "HU-000000123", hu_destino_codigo: "HU-000000123" })).toBe("HU-000000123");
+    expect(textoHU({ hu_codigo: "HU-000000123", hu_destino_codigo: "HU-000000140" })).toBe("HU-000000123 → HU-000000140");
+    expect(textoHU({ hu_codigo: "", hu_destino_codigo: "HU-000000140" })).toBe("— → HU-000000140");
+    expect(textoHU({ hu_codigo: null, hu_destino_codigo: null })).toBe("—");
+  });
+});
+
+describe("pareceEtiquetaHU", () => {
+  it("reconhece o código HU- e a leitura GS1 do SSCC, mas não números soltos", () => {
+    expect(pareceEtiquetaHU("HU-000000123")).toBe(true);
+    expect(pareceEtiquetaHU(" hu-12 ")).toBe(true);
+    expect(pareceEtiquetaHU("]C100789123456789012345")).toBe(true);
+    expect(pareceEtiquetaHU("(00)789123456789012345")).toBe(true);
+    expect(pareceEtiquetaHU("789123456789012345")).toBe(false);
+    expect(pareceEtiquetaHU("9012198")).toBe(false);
+    expect(pareceEtiquetaHU("LT2021")).toBe(false);
   });
 });

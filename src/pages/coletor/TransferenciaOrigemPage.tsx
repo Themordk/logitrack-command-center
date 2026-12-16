@@ -134,6 +134,7 @@ export function TransferenciaOrigemPage({ onNavigate }: Props) {
       <div className="bg-[hsl(222,40%,12%)] border border-[hsl(222,35%,22%)] rounded-xl p-3 mb-2">
         <span className="text-xs text-[hsl(213,31%,55%)]">Passo 1 de 4</span>
         <p className="text-sm font-bold text-white">Escanear o endereço de ORIGEM</p>
+        <p className="mt-1 text-body text-muted-foreground">Só picking → picking. Pulmão e HU vão por Movimentos › Movimentar pulmão.</p>
       </div>
 
       {fromConsulta && (

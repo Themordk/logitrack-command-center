@@ -17,10 +17,12 @@ interface ColetorLayoutProps {
   onNavigate: (path: string) => void;
   showBack?: boolean;
   backPath?: string;
+  /** Voltar dentro do próprio fluxo (etapa anterior) em vez de ir para backPath. */
+  onBack?: () => void;
   showLogout?: boolean;
 }
 
-export function ColetorLayout({ children, title = "CORE Coletor", titleBadge, onNavigate, showBack, backPath, showLogout }: ColetorLayoutProps) {
+export function ColetorLayout({ children, title = "CORE Coletor", titleBadge, onNavigate, showBack, backPath, onBack, showLogout }: ColetorLayoutProps) {
   const { isOnline: online, isSyncing } = useOffline();
   const sessionIdRef = useRef<string | null>(localStorage.getItem("coletor_session_id"));
   const onlineRef = useRef(online);
@@ -62,7 +64,7 @@ export function ColetorLayout({ children, title = "CORE Coletor", titleBadge, on
         <header className="h-14 bg-[hsl(217,91%,40%)] flex items-center justify-between px-3 shrink-0 z-50">
           <div className="flex items-center gap-2">
             {showBack && (
-              <button onClick={() => onNavigate(backPath || "/coletor/home")} className="text-white p-1.5">
+              <button onClick={() => (onBack ? onBack() : onNavigate(backPath || "/coletor/home"))} className="text-white p-1.5">
                 <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
               </button>
             )}

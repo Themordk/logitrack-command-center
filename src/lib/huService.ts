@@ -189,11 +189,36 @@ export function limparFiltrosHU(f: FiltrosHU): Record<string, string> {
   return out;
 }
 
+/** Como a HU saiu do ciclo. ESVAZIADA_NO_PICKING = o abastecimento levou a HU inteira ao picking (status DESCARTADA no banco). */
+export type EncerramentoHU = "ESVAZIADA_NO_PICKING" | "DESCARTADA" | "DESMONTADA" | "EXPEDIDA";
+
 export interface ConsultaHUColetor {
   hu: HULinha;
   itens: { sku: string; descricao: string; quantidade: number; lote: string | null; validade: string | null }[];
   estoque: { endereco: string | null; sku: string; descricao: string; lote: string | null; quantidade: number }[];
   ultima_verificacao: { created_at: string; usuario: string | null; endereco: string | null; confere: boolean } | null;
+  /** Onde a HU está ou como foi encerrada — decidido em rpc_coletor_hu_consulta (16/12/2026). */
+  situacao: {
+    encerrada: boolean;
+    tipo: EncerramentoHU | null;
+    endereco_atual: string | null;
+    desde: string | null;
+    ultimo_endereco: string | null;
+    encerrada_em: string | null;
+    encerrada_por: string | null;
+    local_encerramento: string | null;
+    motivo: string | null;
+  };
+  /** Uma linha por SKU + lote + validade: do estoque com a HU, senão dos itens conferidos (encerrada: o que havia ao encerrar). */
+  conteudo: {
+    origem: "ESTOQUE" | "ITENS";
+    linhas: { sku: string; descricao: string; lote: string | null; validade: string | null; quantidade: number; fator_caixa: number }[];
+  };
+  /** Os 6 últimos eventos, mais recente primeiro (sem impressão de etiqueta). */
+  eventos: { evento: string; em: string; usuario: string | null; endereco: string | null; quantidade: number | null; confere: boolean | null }[];
+  acoes: { verificar_local: boolean; verificar_local_motivo: string | null };
+  /** Quando o aparelho buscou estes dados (para dizer de quando é a cópia guardada sem sinal). */
+  consultado_em?: string;
 }
 
 export class HuRpcError extends Error {
@@ -252,6 +277,15 @@ export const huService = {
   /** H8: consulta da HU no coletor (conteúdo, estoque, última verificação). */
   async consultaColetor(codigoHu: string): Promise<ConsultaHUColetor> {
     return (await chamar<Retorno & { dados: ConsultaHUColetor }>("rpc_coletor_hu_consulta", { p_codigo_hu: normalizarCodigoHU(codigoHu) })).dados;
+  },
+  /**
+   * Consulta HU (16/12/2026): a HU está no endereço lido? O banco acha o endereço pelo código da etiqueta ou pela
+   * descrição, recusa HU encerrada (HU_ENCERRADA) e registra o evento VERIFICADA (confere ou não).
+   */
+  verificarLocalLido(huId: string, enderecoLido: string) {
+    return chamar<Retorno & { confere: boolean; endereco: string; endereco_sistema: string | null }>("rpc_coletor_hu_verificar_local_lido", {
+      p_hu_id: huId, p_endereco: enderecoLido,
+    });
   },
   /** H8: a HU está no endereço lido? Registra o evento VERIFICADA (confere ou não). */
   verificarLocal(huId: string, enderecoId: string) {
