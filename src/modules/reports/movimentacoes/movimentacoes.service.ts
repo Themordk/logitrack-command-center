@@ -1,14 +1,32 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRpcRows } from "../utils/fetchAllRpcRows";
 
+/** O que o campo obrigatório "Buscar por" procura. SKU é sempre o padrão da tela. */
+export type BuscaTipo = "SKU" | "HU" | "LOTE";
+export const BUSCA_TIPO_PADRAO: BuscaTipo = "SKU";
+export const BUSCA_TIPOS: { valor: BuscaTipo; rotulo: string; placeholder: string }[] = [
+  { valor: "SKU", rotulo: "SKU", placeholder: "SKU exato" },
+  { valor: "HU", rotulo: "HU", placeholder: "Código ou etiqueta da HU" },
+  { valor: "LOTE", rotulo: "Lote", placeholder: "Lote exato" },
+];
+export const rotuloBuscaTipo = (t: BuscaTipo) => BUSCA_TIPOS.find((b) => b.valor === t)?.rotulo ?? t;
+
+/**
+ * Valor lido ou colado que é claramente uma etiqueta de HU: "HU-000000123" ou a leitura GS1 do SSCC
+ * ("]C1…" ou "(00)…"). Só esses trocam a busca para HU sozinhos; 18 dígitos soltos podem ser um SKU.
+ */
+export function pareceEtiquetaHU(valor: string): boolean {
+  const v = String(valor ?? "").trim();
+  return /^hu-\d+$/i.test(v) || /^\]C1/.test(v) || /^\(00\)\s*\d{18}$/.test(v);
+}
+
 export interface MovimentacoesFilter {
-  tenant_id: string;
   data_inicio: string;
   data_fim: string;
+  busca_tipo: BuscaTipo;
+  busca: string;
   empresa_id?: string;
-  sku?: string;
   tipo_movimento?: number;
-  usuario_id?: string;
   armazem_id?: string;
   rua?: number;
   predio?: number;
@@ -16,15 +34,24 @@ export interface MovimentacoesFilter {
   apto?: number;
 }
 
+/** Código da HU para exibir: "HU-1 → HU-2" quando origem e destino diferem, "— → HU-2" quando o saldo solto entrou numa HU. */
+export function textoHU(row: { hu_codigo?: string | null; hu_destino_codigo?: string | null }): string {
+  const o = row.hu_codigo || "";
+  const d = row.hu_destino_codigo || "";
+  if (d && d !== o) return `${o || "—"} → ${d}`;
+  return o || "—";
+}
+
 export async function fetchMovimentacoesReport(filters: MovimentacoesFilter) {
+  // Tenant vem da sessão (JWT) dentro da RPC; filtros, busca e saldos são decididos no banco.
   const data = await fetchAllRpcRows(
-    "rpc_historico_movimento_com_saldo",
+    "rpc_relatorio_historico_movimentos",
     {
-      p_tenant_id: filters.tenant_id,
-      p_empresa_id: filters.empresa_id || null,
       p_data_inicio: filters.data_inicio,
       p_data_fim: filters.data_fim,
-      p_sku: filters.sku || null,
+      p_busca_tipo: filters.busca_tipo,
+      p_busca: filters.busca,
+      p_empresa_id: filters.empresa_id || null,
       p_tipo_mov: filters.tipo_movimento ?? null,
       p_armazem_id: filters.armazem_id || null,
       p_rua: filters.rua ?? null,
@@ -40,6 +67,8 @@ export async function fetchMovimentacoesReport(filters: MovimentacoesFilter) {
     sku: row.sku || "",
     lote: row.lote || "",
     hu_id: row.hu_id || "",
+    hu_codigo: row.hu_codigo || "",
+    hu_destino_codigo: row.hu_destino_codigo || "",
     origem: row.endereco_origem ?? "—",
     destino: row.endereco_destino ?? "—",
     tipo_movimento: row.tipo_movimento,
@@ -63,7 +92,6 @@ export async function fetchMovimentacoesReport(filters: MovimentacoesFilter) {
     saldo_global_posterior: row.saldo_global_posterior != null ? Number(row.saldo_global_posterior) : null,
   }));
 
-  // A busca exata por SKU é feita no backend (rpc_historico_movimento_com_saldo).
   return results;
 }
 
@@ -288,15 +316,17 @@ export interface MovimentacoesResumo {
   inventario_mov: number;
   inventario_liquido: number;  // efeito líquido dos ajustes de inventário
   estornos_mov: number;
-  saldo_inicial: number | null; // saldo global antes do 1º movimento listado
-  saldo_final: number | null;   // saldo global depois do último movimento listado
+  saldo_inicial: number | null; // saldo global antes do 1º movimento listado (só com 1 SKU)
+  saldo_final: number | null;   // saldo global depois do último movimento listado (só com 1 SKU)
+  skus: number;                 // SKUs no resultado (busca por HU ou lote pode trazer mais de um)
   ultimo_movimento: string | null;
   usuarios: number;
 }
 
 /**
  * Indicadores do histórico, calculados sobre as linhas já retornadas pela RPC
- * (o relatório exige SKU, então a tela já tem o conjunto completo do período).
+ * (a busca é obrigatória — SKU, HU ou lote —, então a tela já tem o conjunto completo do período).
+ * Saldo global inicial/final só faz sentido com um SKU: com mais de um, ficam nulos e `skus` diz quantos.
  * Entrada/saída/interna pelo efeito no saldo global do SKU
  * (saldo_global_posterior − saldo_global_anterior). A RPC ordena do mais
  * recente para o mais antigo; a função não depende dessa ordem.
@@ -309,13 +339,14 @@ export function calcularResumoMovimentacoes(rows: any[]): MovimentacoesResumo {
     internas_mov: 0,
     inventario_mov: 0, inventario_liquido: 0,
     estornos_mov: 0,
-    saldo_inicial: null, saldo_final: null,
+    saldo_inicial: null, saldo_final: null, skus: 0,
     ultimo_movimento: null,
     usuarios: 0,
   };
   if (rows.length === 0) return r;
 
   const usuarios = new Set<string>();
+  const skus = new Set<string>();
   let primeiro: any = null;
   let ultimo: any = null;
   // Ordena por instante (Date.parse) e desempata por id, como a RPC.
@@ -336,14 +367,18 @@ export function calcularResumoMovimentacoes(rows: any[]): MovimentacoesResumo {
     if (Number(row.tipo_movimento) === 6) { r.inventario_mov++; r.inventario_liquido += efeito; }
     if (Number(row.tipo_movimento) === 99 || row.estorno_da_execucao_id) r.estornos_mov++;
     if (row.usuario && row.usuario !== "—") usuarios.add(row.usuario);
+    skus.add(String(row.sku ?? ""));
 
     if (!primeiro || antes(row, primeiro)) primeiro = row;
     if (!ultimo || antes(ultimo, row)) ultimo = row;
   }
 
   r.usuarios = usuarios.size;
-  r.saldo_inicial = primeiro?.saldo_global_anterior != null ? Number(primeiro.saldo_global_anterior) : null;
-  r.saldo_final = ultimo?.saldo_global_posterior != null ? Number(ultimo.saldo_global_posterior) : null;
+  r.skus = skus.size;
+  if (r.skus === 1) {
+    r.saldo_inicial = primeiro?.saldo_global_anterior != null ? Number(primeiro.saldo_global_anterior) : null;
+    r.saldo_final = ultimo?.saldo_global_posterior != null ? Number(ultimo.saldo_global_posterior) : null;
+  }
   r.ultimo_movimento = ultimo?.criado_em ?? null;
   return r;
 }
