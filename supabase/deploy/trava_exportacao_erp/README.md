@@ -129,4 +129,7 @@ O dono pediu que o nó venha em "Não travar" por padrão, para não haver impac
 | 13:00 | `10_conferencia_pos_deploy.sql` | Peças 7 \| 7 \| 2 \| 1 \| 0; 0 travas; permissões f, f, t, t, f, t, f; as 6 rotinas continuam executáveis pela tela; nenhum erro novo no retorno ao ERP |
 | 13:00 | Avisos de segurança | Só os 2 esperados (`_fn_onda_trava_exportacao` e `rpc_onda_trava_exportacao`) |
 | 13:01 | Fumaça como supervisor da Tiaotruck (`role authenticated`, transação desfeita) | Trava simulada na onda 7677: limpar separação (item e onda), limpar conferência (item e onda) e corte web recusados com `ONDA_EXPORTADA_ERP`; leitura da tela: travada / livre. Depois: 0 travas gravadas, onda inalterada |
-| — | Frontend | Merge do PR #91 na `main` (abaixo) |
+| 13:02 | Frontend | Merge do PR #91 na `main` (`49869fb`); deploy de produção da Vercel `READY`; o código publicado aponta para o Supabase de produção e tem o campo novo |
+| 13:04 | Acompanhamento | Logs do banco desde 12:58 sem aviso `trava-exportacao-erp`, sem espera de bloqueio nem deadlock; 1 execução do retorno ao ERP concluída com sucesso depois da subida; 0 travas (esperado: nenhum fluxo liga a trava ainda) |
+
+**Próximos passos:** acompanhar por 7 dias com a parte 5 do `10_conferencia_pos_deploy.sql`; avisar supervisores e quem configura fluxos; quando o dono decidir, ligar "Automático" no nó "Atualizar documento" do Corte Parcial e do Corte Total da Tiaotruck e publicar; depois de 14 dias sem incidente, apagar as 7 cópias `*_bkp_20261211`.
