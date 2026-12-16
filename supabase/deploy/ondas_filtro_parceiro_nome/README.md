@@ -22,10 +22,10 @@ Fora do pacote (não vão para produção): `qa_teste_ondas_filtro_parceiro.sql`
 
 ## Fases
 
-- [ ] Fase 0 — `00_foto_pre_deploy.sql` na produção: os 3 `ok = true`; `migration_ja_aplicada = 0`; `overloads = 2`.
-- [ ] Fase 1 — `apply_migration` (nome `ondas_filtro_parceiro_nome`) com o conteúdo da migration.
-- [ ] Verificação — `98_verificacao_pos_deploy.sql` com os valores esperados; advisors de segurança sem item novo.
-- [ ] Fase 3 — merge do PR na `main`; acompanhar o deployment na Vercel.
+- [x] Fase 0 — `00_foto_pre_deploy.sql` na produção: os 3 `ok = true`; `migration_ja_aplicada = 0`; `overloads = 2`.
+- [x] Fase 1 — `apply_migration` (nome `ondas_filtro_parceiro_nome`) com o conteúdo da migration.
+- [x] Verificação — `98_verificacao_pos_deploy.sql` com os valores esperados; advisors de segurança sem item novo.
+- [x] Fase 3 — merge do PR na `main`; acompanhar o deployment na Vercel.
 - [ ] Teste na tela: filtrar por parte do nome de um cliente conhecido, com e sem acento.
 
 ## Se algo falhar
@@ -49,5 +49,10 @@ Fora do pacote (não vão para produção): `qa_teste_ondas_filtro_parceiro.sql`
 - Reversão testada em transação abortada: assinaturas antigas, `anon` sem EXECUTE, lista (6) e filtro por código ERP (1) respondendo como `admin`.
 - Frontend: `vitest` 112 arquivos / 742 testes ok; `build` ok; `design:check` igual à linha de base; `tsc` e `eslint` sem erro novo (2 erros de tipo e 32 de lint já existentes na `main`).
 
-### Produção
-_(preencher na aplicação)_
+### Produção (`dcpmykhxysvxnpgmlyli`) — 03/12/2026, com aprovação do dono
+- Fase 0 (16:03): 3 hashes `ok = true`; última migration `20261203140408`; `migration_ja_aplicada = 0`; `overloads = 2`.
+- Fase 1 (16:04): `apply_migration` `ondas_filtro_parceiro_nome` — sucesso.
+- Verificação: os 13 campos do `98_verificacao_pos_deploy.sql` com o valor esperado.
+- Fumaça como usuário real (role authenticated, transação abortada): tenant ok; 7 dias sem filtro = 667 ondas, com parte do nome de um cliente (minúsculas, sem acento) = 3; chamada antiga (`p_parceiro_codigo_erp`) ok; 3 chamadas em 137 ms.
+- Fase 3: PR #66 mesclado (`08d5330`); Vercel produção publicada às 16:08.
+- Logs da API 15:55–16:07: 46 chamadas a `rpc_ondas_carregamento_lista`, todas 200.
