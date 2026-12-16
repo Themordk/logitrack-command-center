@@ -26,7 +26,7 @@ saneamento de coringa, ajustes do LMS) e a decisão pendente do cartão "Sugest�
 | Dados de produção que as restrições novas exigem | 0 eventos de HU fora da lista nova; 0 reservas de tipo fora de PICKING/HU; 0 regras duplicadas por armazém; objetos novos ainda não existem |
 | Frontend integrado (`release/2026-12-17`) | `tsc` ok; `vitest` 172 arquivos, 1.125 testes; `vite build` ok; `design:check` melhorou (travado) |
 | Baterias no QA | histórico 11/11; consulta HU 10/10; pulmão 16/16, config 12/12, persistência 44/44, regras 35/36 (caso 36 = decisão pendente), ordem 3/3 |
-| Ensaio de foto + verificação + reversão no QA | **pendente** (ver Registro) |
+| Ensaio de foto + verificação + reversão no QA | ok em 16/12 (ver Registro) |
 
 Produção hoje: 6 tenants, 12 armazéns, 9 linhas em `armazem_config`, ledger com 78.990 linhas (48 MB), 3 HUs armazenadas.
 
@@ -63,3 +63,11 @@ O schema `deploy_rel_20261217` sai após 14 dias sem incidente, com aprovação 
 | Quando | Passo | Resultado |
 |---|---|---|
 | 16/12 19:20 | Ensaio no QA (foto + 98 + reversão numa transação desfeita) | não rodou: o conector pediu confirmação e ninguém respondeu. Refazer antes da janela |
+| 16/12 | Ensaio no QA, 2ª tentativa | ok: 98 como esperado no QA; depois da reversão, tabelas 0, cron 0, colunas novas 0, `verificar_local_lido` 0, unique antiga de regra 1 |
+| 16/12 19:22 | Aprovação do dono | "plano aprovado, pode subir em produção" |
+| 16/12 | Fase 0 · foto em produção | 18/18 funções ok; última migration 20261215102448; nenhum objeto novo; ledger 78.990; estoque 605.201,8383; 4 execuções em andamento |
+| 16/12 | Fase 1 · A | índice `ix_estoque_movimento_lote_criado` (CONCURRENTLY) ok; `historico_movimentos_busca_sku_hu_lote` ok |
+| 16/12 | Fase 1 · B | `hu_consulta_coletor_situacao` ok |
+| 16/12 | Fase 1 · C | 3 índices do ledger (CONCURRENTLY) ok; `enum_avulso`, `estrutura`, `regras`, `config_rpcs`, `motor`, `coletor`, `ordens`, `ajustes` ok, sem erro |
+| 16/12 19:44 | Fase 2 · verificação | todos os campos como esperado: migrations 10, tabelas 4 com RLS, tipos 30, módulos web 18 / coletor 42, cron 2, índices válidos 4, marcadores todos true, ledger e estoque iguais à foto, HUs armazenadas {"true": 3} |
+| 16/12 19:45 | Fase 2 · advisors de segurança | nada novo relevante: objetos da release só aparecem no aviso geral de RPC definer executável por `authenticated` (padrão do projeto); `mov_operacao` com RLS e sem policy é de propósito (só as RPCs gravam). `fn_provisionar_tenant_completo` sem search_path fixo já era assim antes |
