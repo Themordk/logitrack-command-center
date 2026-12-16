@@ -239,17 +239,22 @@ BEGIN
       ('coletor.movimentos.pulmao.descer',       'Movimentar pulmão - Descer para o picking', 'COLETOR', ARRAY['EXECUTE']),
       ('coletor.movimentos.pulmao.subir',        'Movimentar pulmão - Subir para o pulmão',   'COLETOR', ARRAY['EXECUTE']),
       ('web.atividades.movimentacao',            'Movimentação de pulmão',                    'WEB',     ARRAY['READ']),
-      ('web.atividades.movimentacao.gerar',      'Movimentação de pulmão - Gerar ordem',      'WEB',     ARRAY['EXECUTE']),
-      ('web.atividades.movimentacao.cancelar',   'Movimentação de pulmão - Cancelar e devolver HU', 'WEB', ARRAY['EXECUTE'])
+      ('web.atividades.movimentacao.gerar',      'Movimentação de pulmão · Gerar ordem',      'WEB',     ARRAY['EXECUTE']),
+      ('web.atividades.movimentacao.cancelar',   'Movimentação de pulmão · Cancelar e devolver HU', 'WEB', ARRAY['EXECUTE'])
     ) AS m(codigo, descricao, ambiente, acoes) LOOP
-    INSERT INTO public.modulo (tenant_id, codigo, descricao, ambiente, ativo)
-    VALUES (p_tenant_id, v_mod.codigo, v_mod.descricao, v_mod.ambiente::enum_ambiente_modulo, true)
-    ON CONFLICT (tenant_id, codigo) DO NOTHING;
+    -- menu_grupo: as telas web ficam no grupo do menu (Operação) em Perfis de Acesso; sem ele caíam em "Outros".
+    INSERT INTO public.modulo (tenant_id, codigo, descricao, ambiente, ativo, menu_grupo)
+    VALUES (p_tenant_id, v_mod.codigo, v_mod.descricao, v_mod.ambiente::enum_ambiente_modulo, true,
+            CASE WHEN v_mod.ambiente = 'WEB' THEN 'operacao' END)
+    ON CONFLICT (tenant_id, codigo) DO UPDATE
+      SET menu_grupo = EXCLUDED.menu_grupo, descricao = EXCLUDED.descricao
+      WHERE public.modulo.menu_grupo IS DISTINCT FROM EXCLUDED.menu_grupo OR public.modulo.descricao IS DISTINCT FROM EXCLUDED.descricao;
     SELECT id INTO v_mod_id FROM public.modulo WHERE tenant_id = p_tenant_id AND codigo = v_mod.codigo;
     FOREACH v_acao IN ARRAY v_mod.acoes LOOP
       INSERT INTO public.permissao (tenant_id, modulo_id, acao, descricao)
       VALUES (p_tenant_id, v_mod_id, v_acao::enum_acao_permissao, v_mod.descricao || ' - ' || v_acao)
-      ON CONFLICT (tenant_id, modulo_id, acao) DO NOTHING;
+      ON CONFLICT (tenant_id, modulo_id, acao) DO UPDATE SET descricao = EXCLUDED.descricao
+        WHERE public.permissao.descricao IS DISTINCT FROM EXCLUDED.descricao;
       v_cnt := v_cnt + 1;
     END LOOP;
   END LOOP;

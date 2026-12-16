@@ -129,3 +129,10 @@ Arquivo das baterias de configuração: `qa/qa_fn_teste_cfg_armazem.sql` (só QA
 - **Áreas de staging** (pedido do dono, 14/12/2026): a etapa nova "Áreas de staging" reúne, um endereço por finalidade, o staging do abastecimento (com o prazo), o endereço de cancelamento (com gerar tarefas e prazo ideal), avaria e quarentena. As etapas "Endereços" e o cartão de staging do Abastecimento saíram; a armazenagem automática continua em Recebimento. Não mudou tabela nem coluna. `_fn_armazem_config_validar` recusa o mesmo endereço em duas áreas (`CONFIG_AREA_REPETIDA`).
 - **`rpc_armazem_config_salvar`**: erro levantado por gatilho (ex.: `ABAST_STAGING_OBRIGATORIO`) agora volta no envelope `{sucesso:false, codigo, mensagem}`, como os demais.
 - **`rpc_coletor_mov_desfazer`**: a checagem "a HU mudou depois" comparava `hu_evento.created_at` (relógio) com `criado_em` do ledger (início da transação) + 2 s; em transação lenta, ou quando a etiqueta da HU nova era impressa (evento `IMPRESSA`), o desfazer era recusado sem motivo. Agora ignora os eventos da própria transação do movimento e os eventos `IMPRESSA`/`VERIFICADA`.
+
+### Permissões da tela web em Perfis de Acesso (16/12/2026)
+Os módulos `web.atividades.movimentacao` (+ `.gerar`, `.cancelar`) nasciam sem `modulo.menu_grupo` e, por isso, apareciam
+em "Outros" na aba Web de Perfis de Acesso, e não em Operação. `fn_seed_permissoes_mov_pulmao` passou a gravar
+`menu_grupo = 'operacao'` nos módulos web (e corrige quem já existia), com as ações no padrão das outras telas
+("Movimentação de pulmão · Gerar ordem"). Aplicado no QA (3 tenants); no QA não sobrou módulo web sem grupo.
+Ocultar o menu Operação num perfil agora também tira o acesso a esta tela, como nas demais.
