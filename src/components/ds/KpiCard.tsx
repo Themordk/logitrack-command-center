@@ -60,6 +60,8 @@ export function KpiCard({ label, value, unit, delta, context, tone, help, hint, 
       className={cn(
         "w-full rounded-lg border border-border bg-card p-4 text-left",
         onClick && "cursor-pointer transition-colors hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // <button> centraliza o conteúdo na vertical; numa grade de cartões de alturas iguais o rótulo desalinhava.
+        comoBotaoNativo && "flex flex-col justify-start",
         className,
       )}
     >

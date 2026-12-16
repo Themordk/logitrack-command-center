@@ -76,6 +76,7 @@ import { PerfisAcessoPage } from "./pages/PerfisAcessoPage";
 import { AbastecimentoPage } from "./pages/AbastecimentoPage";
 import { AbastecimentoGeracaoPage } from "./pages/AbastecimentoGeracaoPage";
 import { AbastecimentoDetalhePage } from "./pages/AbastecimentoDetalhePage";
+import { MovimentacaoPulmaoPage } from "./pages/MovimentacaoPulmaoPage";
 
 // Reports
 import { EstoqueReportPage } from "./modules/reports/estoque/EstoqueReportPage";
@@ -144,6 +145,8 @@ import { MudancaPickingDestinoPage } from "./pages/coletor/MudancaPickingDestino
 import { MudancaPickingConcluidoPage } from "./pages/coletor/MudancaPickingConcluidoPage";
 import { AbastecimentoListPage } from "./pages/coletor/AbastecimentoListPage";
 import { AbastecimentoTarefaPage } from "./pages/coletor/AbastecimentoTarefaPage";
+import { MovimentarPulmaoPage } from "./pages/coletor/MovimentarPulmaoPage";
+import { TarefasMovimentacaoPage } from "./pages/coletor/TarefasMovimentacaoPage";
 import { RecebimentoVolumesPage } from "./pages/coletor/RecebimentoVolumesPage";
 import { SeparacaoIniciarPage } from "./pages/coletor/SeparacaoIniciarPage";
 import { SeparacaoCancelamentoEntregaPage } from "./pages/coletor/SeparacaoCancelamentoEntregaPage";
@@ -229,6 +232,7 @@ const breadcrumbs: Record<string, { label: string; path?: string }[]> = {
   "/atividades/volumes": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Volumes" }],
   "/atividades/acompanhamento-pedidos": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Acompanhamento de Pedidos" }],
   "/atividades/abastecimento": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Abastecimento" }],
+  "/atividades/movimentacao": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Movimentação de pulmão" }],
   "/atividades/abastecimento/gerar": [{ label: "CORE LogiTrack" }, { label: "Atividades" }, { label: "Abastecimento", path: "/atividades/abastecimento" }, { label: "Geração" }],
   "/dados-mestres/produtos": [{ label: "CORE LogiTrack" }, { label: "Dados Mestres" }, { label: "Produtos" }],
   "/dados-mestres/grupos": [{ label: "CORE LogiTrack" }, { label: "Dados Mestres" }, { label: "Grupos" }],
@@ -395,6 +399,7 @@ function renderPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/atividades/volumes": return <VolumesPage onNavigate={onNavigate} />;
     case "/atividades/acompanhamento-pedidos": return <AcompanhamentoPedidosPage onNavigate={onNavigate} />;
     case "/atividades/abastecimento": return <AbastecimentoPage onNavigate={onNavigate} />;
+    case "/atividades/movimentacao": return <MovimentacaoPulmaoPage onNavigate={onNavigate} />;
     case "/dados-mestres/produtos": return <ProdutosPage onNavigate={onNavigate} />;
     case "/dados-mestres/grupos": return <GruposProdutoPage />;
     case "/dados-mestres/subgrupos": return <SubgruposPage />;
@@ -580,6 +585,8 @@ function renderColetorPage(fullPath: string, onNavigate: (p: string) => void) {
     case "/coletor/movimentos/mudanca-picking/lista": return <MudancaPickingListaPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/mudanca-picking/destino": return <MudancaPickingDestinoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/mudanca-picking/concluido": return <MudancaPickingConcluidoPage onNavigate={onNavigate} />;
+    case "/coletor/movimentos/pulmao": return <MovimentarPulmaoPage onNavigate={onNavigate} />;
+    case "/coletor/movimentos/tarefas": return <TarefasMovimentacaoPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/abastecimento": return <AbastecimentoListPage onNavigate={onNavigate} />;
     case "/coletor/movimentos/abastecimento/tarefa": return <AbastecimentoTarefaPage onNavigate={onNavigate} />;
     // Endereços antigos (coleta e entrega da versão sem HU) voltam para a lista.
