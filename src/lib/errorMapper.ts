@@ -687,6 +687,10 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Endereço de pulmão sem a maior HU aceita.",
     instruction: "Escolha o tamanho em \"Maior HU aceita\" e salve de novo.",
   },
+  ENDERECO_TROCA_TIPO_BLOQUEADA: {
+    title: "Não dá para trocar o tipo deste endereço agora.",
+    instruction: "Resolva o que está no endereço e troque o tipo de novo.",
+  },
   SETOR_NAO_PULMAO: {
     title: "O setor deste endereço não é de pulmão.",
     instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
