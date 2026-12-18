@@ -683,6 +683,10 @@ const BUSINESS_ERROR_MAP: Record<string, { title: string; instruction: string }>
     title: "Endereço não é de pulmão.",
     instruction: "Leia o pulmão sugerido ou outro pulmão livre.",
   },
+  ENDERECO_PULMAO_SEM_TAMANHO_HU: {
+    title: "Endereço de pulmão sem a maior HU aceita.",
+    instruction: "Escolha o tamanho em \"Maior HU aceita\" e salve de novo.",
+  },
   SETOR_NAO_PULMAO: {
     title: "O setor deste endereço não é de pulmão.",
     instruction: "Leia o pulmão sugerido ou outro pulmão livre.",

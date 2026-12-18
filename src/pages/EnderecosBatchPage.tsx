@@ -26,6 +26,7 @@ const SITUACAO_OPTIONS = ["LIVRE", "OCUPADO", "BLOQUEADO", "BLOQUEADO_INVENTARIO
 const CURVA_OPTIONS = ["A", "B", "C", "D"];
 const TIPO_ENDERECO_OPTIONS = ["PULMAO", "PICKING"];
 const LADO_OPTIONS = ["PAR", "IMPAR", "TODOS"];
+const TAMANHO_HU_OPTIONS = ["P", "M", "G", "GG", "EG"];
 const MAX_BATCH = 5000;
 const CHUNK_SIZE = 500;
 
@@ -51,6 +52,7 @@ export function EnderecosBatchPage({ onNavigate }: Props) {
   const [situacao, setSituacao] = useState("LIVRE");
   const [curva, setCurva] = useState("");
   const [totalPallet, setTotalPallet] = useState("");
+  const [tamanhoMaxHu, setTamanhoMaxHu] = useState("");
   const [altura, setAltura] = useState("");
   const [largura, setLargura] = useState("");
   const [comprimento, setComprimento] = useState("");
@@ -145,6 +147,7 @@ export function EnderecosBatchPage({ onNavigate }: Props) {
     if (totalCount === 0) return "Intervalos inválidos ou vazios";
     if (overLimit) return `Limite de ${MAX_BATCH} endereços por lote excedido (${totalCount})`;
     if (tipoEndereco === "PULMAO" && !totalPallet) return "Total Pallets é obrigatório para PULMAO";
+    if (tipoEndereco === "PULMAO" && !tamanhoMaxHu) return "Escolha a maior HU aceita: é obrigatória para PULMAO";
     return null;
   };
 
@@ -234,6 +237,7 @@ export function EnderecosBatchPage({ onNavigate }: Props) {
           if (tipoEstrutura) payload.tipo_estrutura = tipoEstrutura;
           if (curva) payload.curva_acesso = curva;
           if (tipoEndereco === "PULMAO" && totalPallet) payload.total_pallet = parseInt(totalPallet);
+          if (tipoEndereco === "PULMAO" && tamanhoMaxHu) payload.tamanho_max_hu = tamanhoMaxHu;
           if (altura) payload.altura = parseFloat(altura);
           if (largura) payload.largura = parseFloat(largura);
           if (comprimento) payload.comprimento = parseFloat(comprimento);
@@ -351,9 +355,14 @@ export function EnderecosBatchPage({ onNavigate }: Props) {
             </div>
 
             {tipoEndereco === "PULMAO" && (
-              <Field label="Total Pallets *">
-                <NumberInput value={totalPallet} onChange={setTotalPallet} placeholder="2" />
-              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Total Pallets *">
+                  <NumberInput value={totalPallet} onChange={setTotalPallet} placeholder="2" />
+                </Field>
+                <Field label="Maior HU aceita *">
+                  <EnumSelect value={tamanhoMaxHu} onChange={setTamanhoMaxHu} options={TAMANHO_HU_OPTIONS} placeholder="Selecionar" />
+                </Field>
+              </div>
             )}
 
             <div className="grid grid-cols-3 gap-3">
