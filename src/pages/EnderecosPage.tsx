@@ -168,7 +168,7 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
     { name: "tipo_estrutura", label: "Tipo Estrutura", type: "enum", enumValues: ["PORTA PALLET", "BLOCADO", "PRATELEIRA", "FLOW RACK", "DRIVE IN", "MEZANINO", "DOCA"] },
     { name: "situacao", label: "Situação", type: "enum", required: true, enumValues: ["LIVRE", "OCUPADO", "BLOQUEADO", "BLOQUEADO_INVENTARIO"] },
     { name: "total_pallet", label: "Total Pallets", type: "number", placeholder: "2", visibleWhen: (form) => form.tipo_endereco === "PULMAO", requiredWhen: (form) => form.tipo_endereco === "PULMAO" },
-    { name: "tamanho_max_hu", label: "Maior HU aceita", type: "enum", enumValues: ["P", "M", "G", "GG", "EG"], visibleWhen: (form) => form.tipo_endereco === "PULMAO" },
+    { name: "tamanho_max_hu", label: "Maior HU aceita", type: "enum", enumValues: ["P", "M", "G", "GG", "EG"], visibleWhen: (form) => form.tipo_endereco === "PULMAO", requiredWhen: (form) => form.tipo_endereco === "PULMAO" },
     { name: "curva_acesso", label: "Curva de Acesso", type: "enum", enumValues: ["A", "B", "C", "D"] },
     { name: "altura", label: "Altura (cm)", type: "number" },
     { name: "largura", label: "Largura (cm)", type: "number" },
@@ -178,6 +178,34 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
     { name: "capacidade_unidades", label: "Capacidade (unidades)", type: "number", required: false },
     { name: "ativo", label: "Ativo", type: "switch", defaultValue: true },
   ];
+
+  // A lista vem de vw_endereco_listagem, que não traz total de pallets, maior HU aceita, medidas, peso e capacidade.
+  // Para editar, lê o registro completo de endereco; senão a tela abria esses campos em branco e os apagava ao salvar.
+  const [abrindoEdicao, setAbrindoEdicao] = useState(false);
+  const abrirEdicao = async (row: any) => {
+    if (abrindoEdicao) return;
+    setAbrindoEdicao(true);
+    try {
+      const { data, error } = await (supabase as any)
+        .from("endereco")
+        .select("*")
+        .eq("id", row.id)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        toast.error("Endereço não encontrado.", { description: "Atualize a lista e tente de novo." });
+        return;
+      }
+      setEditItem({ ...row, ...data });
+      setModalOpen(true);
+    } catch (err) {
+      console.error("Erro ao abrir endereço:", err);
+      toast.error("Não foi possível abrir o endereço.", { description: "Confira a conexão e tente de novo." });
+    } finally {
+      setAbrindoEdicao(false);
+    }
+  };
 
   const handleSave = async (data: Record<string, any>) => {
     data.descricao = buildDescricao(
@@ -205,7 +233,7 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
         pageSize={crud.pageSize}
         onPageChange={crud.setPage}
         onNew={() => { setEditItem(null); setModalOpen(true); }}
-        onEdit={(row) => { setEditItem(row); setModalOpen(true); }}
+        onEdit={(row) => { void abrirEdicao(row); }}
         onDelete={(row) => setDeleteItem(row)}
         newLabel="Novo Endereço"
         searchPlaceholder="Buscar por endereço ou código..."

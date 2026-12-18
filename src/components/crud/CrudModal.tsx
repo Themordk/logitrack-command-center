@@ -123,7 +123,7 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
               <div key={f.name} className={f.type === "switch" ? "flex items-center gap-3 md:col-span-2" : ""}>
                 {f.type !== "switch" && (
                   <label className="block text-xs font-medium text-muted-foreground mb-1.5 uppercase tracking-wide">
-                    {f.label}{f.required && <span className="text-destructive ml-0.5">*</span>}
+                    {f.label}{(f.requiredWhen ? f.requiredWhen(form) : f.required) && <span className="text-destructive ml-0.5">*</span>}
                   </label>
                 )}
 
