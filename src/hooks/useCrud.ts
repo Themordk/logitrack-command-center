@@ -5,6 +5,12 @@ import { useTenant } from "@/contexts/TenantContext";
 import { sanitizeId, isEmptyFilter } from "@/lib/uuid";
 import { parseError } from "@/lib/errorMapper";
 
+// Erro de negócio do banco: mostra a mensagem dele (o que aconteceu e o que fazer), não o texto técnico.
+function descricaoErro(parsed: { type: string; details?: string; instruction?: string; technicalMessage?: string }): string | undefined {
+  if (parsed.type === "business") return truncate(parsed.details ?? parsed.instruction, 400);
+  return truncate(parsed.technicalMessage);
+}
+
 function truncate(msg: string | undefined, max = 150): string | undefined {
   if (!msg) return undefined;
   return msg.length > max ? msg.slice(0, max) + "…" : msg;
@@ -222,7 +228,7 @@ export function useCrud<T extends Record<string, any>>({
     } catch (err: unknown) {
       console.error(`Error creating ${table}:`, err);
       const parsed = parseError(err, `criar em ${table}`);
-      toast.error(parsed.title, { description: truncate(parsed.technicalMessage) });
+      toast.error(parsed.title, { id: "crud-erro-salvar", description: descricaoErro(parsed) });
       throw err;
     }
   };
@@ -237,7 +243,7 @@ export function useCrud<T extends Record<string, any>>({
     } catch (err: unknown) {
       console.error(`Error updating ${table}:`, err);
       const parsed = parseError(err, `atualizar em ${table}`);
-      toast.error(parsed.title, { description: truncate(parsed.technicalMessage) });
+      toast.error(parsed.title, { id: "crud-erro-salvar", description: descricaoErro(parsed) });
       throw err;
     }
   };
@@ -258,7 +264,7 @@ export function useCrud<T extends Record<string, any>>({
     } catch (err: unknown) {
       console.error(`Error removing ${table}:`, err);
       const parsed = parseError(err, `excluir de ${table}`);
-      toast.error(parsed.title, { description: truncate(parsed.technicalMessage) });
+      toast.error(parsed.title, { id: "crud-erro-salvar", description: descricaoErro(parsed) });
       throw err;
     }
   };

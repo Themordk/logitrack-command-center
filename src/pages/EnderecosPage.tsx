@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTenant } from "@/contexts/TenantContext";
 import { useCrud, fetchOptions } from "@/hooks/useCrud";
 import { CrudTable, type ColumnSpec } from "@/components/crud/CrudTable";
@@ -9,6 +9,7 @@ import { Printer, Layers, Loader2 } from "lucide-react";
 import { PrintEtiquetaEnderecoModal } from "@/components/etiqueta/PrintEtiquetaEnderecoModal";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { trocaDeTipo, verificarTrocaTipoEndereco } from "@/lib/enderecoTrocaTipo";
 
 export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const { tenantId, empresaId, armazemId, empresaVersion } = useTenant();
@@ -206,6 +207,31 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
       setAbrindoEdicao(false);
     }
   };
+
+  // Troca de pulmão ⇄ picking: o banco diz antes se pode (HU, reserva, picking mapeado, tarefa aberta)
+  // e o gatilho trg_endereco_troca_tipo recusa ao gravar com o mesmo texto.
+  type TrocaTipo = { estado: "verificando" | "bloqueada" | "erro"; texto: string } | null;
+  const [formTipo, setFormTipo] = useState("");
+  const [trocaTipo, setTrocaTipo] = useState<TrocaTipo>(null);
+  const consultaTipo = useRef(0);
+  useEffect(() => {
+    const id = ++consultaTipo.current;
+    if (!modalOpen || !editItem?.id || !trocaDeTipo(editItem.tipo_endereco, formTipo)) {
+      setTrocaTipo(null);
+      return;
+    }
+    setTrocaTipo({ estado: "verificando", texto: "Conferindo se o endereço pode mudar de tipo..." });
+    verificarTrocaTipoEndereco(editItem.id, formTipo)
+      .then((r) => {
+        if (id !== consultaTipo.current) return;
+        setTrocaTipo(r.pode ? null : { estado: "bloqueada", texto: r.mensagem });
+      })
+      .catch((err) => {
+        if (id !== consultaTipo.current) return;
+        console.error("Erro ao conferir troca de tipo:", err);
+        setTrocaTipo({ estado: "erro", texto: "Não foi possível conferir a troca do tipo. Confira a conexão e escolha o tipo de novo." });
+      });
+  }, [modalOpen, editItem, formTipo]);
 
   const handleSave = async (data: Record<string, any>) => {
     data.descricao = buildDescricao(
@@ -427,7 +453,9 @@ export function EnderecosPage({ onNavigate }: { onNavigate?: (path: string) => v
         title={editItem ? "Editar Endereço" : "Novo Endereço"}
         fields={fields}
         initialData={editItem}
-        onFormChange={(form) => setFormArmazemId(form.armazem_id || "")}
+        onFormChange={(form) => { setFormArmazemId(form.armazem_id || ""); setFormTipo(form.tipo_endereco || ""); }}
+        fieldNotes={{ tipo_endereco: trocaTipo ? { tone: trocaTipo.estado === "verificando" ? "muted" : "danger", text: trocaTipo.texto } : undefined }}
+        saveBlocked={trocaTipo ? trocaTipo.texto : null}
         onSave={handleSave}
       />
       <DeleteConfirmDialog

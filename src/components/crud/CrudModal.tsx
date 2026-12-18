@@ -30,9 +30,13 @@ interface CrudModalProps {
   initialData?: Record<string, any> | null;
   onSave: (data: Record<string, any>) => Promise<boolean>;
   onFormChange?: (form: Record<string, any>) => void;
+  /** Aviso embaixo de um campo, vindo da tela (ex.: resultado de uma checagem no banco). */
+  fieldNotes?: Record<string, { tone: "danger" | "muted"; text: string } | undefined>;
+  /** Quando preenchido, Salvar fica desativado; o motivo já aparece em fieldNotes. */
+  saveBlocked?: string | null;
 }
 
-export function CrudModal({ open, onClose, title, fields, initialData, onSave, onFormChange }: CrudModalProps) {
+export function CrudModal({ open, onClose, title, fields, initialData, onSave, onFormChange, fieldNotes, saveBlocked }: CrudModalProps) {
   const [form, setForm] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -79,6 +83,7 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
   };
 
   const handleSave = async () => {
+    if (saveBlocked) return;
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -99,12 +104,11 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
       if (ok) onClose();
     } catch (err: unknown) {
       const parsed = parseError(err, "salvar registro");
-      const desc = parsed.technicalMessage
-        ? parsed.technicalMessage.length > 150
-          ? parsed.technicalMessage.slice(0, 150) + "…"
-          : parsed.technicalMessage
-        : undefined;
-      toast.error(parsed.title, { description: desc });
+      // Mesmo id do toast do useCrud: um erro só aparece uma vez. Erro de negócio mostra a mensagem do banco.
+      const texto = parsed.type === "business" ? parsed.details ?? parsed.instruction : parsed.technicalMessage;
+      const max = parsed.type === "business" ? 400 : 150;
+      const desc = texto ? (texto.length > max ? texto.slice(0, max) + "…" : texto) : undefined;
+      toast.error(parsed.title, { id: "crud-erro-salvar", description: desc });
     } finally {
       setSaving(false);
     }
@@ -196,6 +200,14 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
                     <AlertCircle size={11} /> {errors[f.name]}
                   </p>
                 )}
+                {!errors[f.name] && fieldNotes?.[f.name] && (
+                  <p
+                    role={fieldNotes[f.name]!.tone === "danger" ? "alert" : undefined}
+                    className={cn("mt-1 text-caption", fieldNotes[f.name]!.tone === "danger" ? "text-danger" : "text-muted-foreground")}
+                  >
+                    {fieldNotes[f.name]!.text}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -210,7 +222,8 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
           </button>
           <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !!saveBlocked}
+            title={saveBlocked ?? undefined}
             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
