@@ -20,6 +20,8 @@ export interface FieldSpec {
   visibleWhen?: (form: Record<string, any>) => boolean;
   requiredWhen?: (form: Record<string, any>) => boolean;
   disabledWhen?: (form: Record<string, any>) => boolean;
+  /** Campos que voltam a vazio quando este muda (ex.: trocar a empresa limpa armazém e turno). */
+  clearsOnChange?: string[];
 }
 
 interface CrudModalProps {
@@ -62,8 +64,10 @@ export function CrudModal({ open, onClose, title, fields, initialData, onSave, o
   }, [open, initialData]);
 
   const set = (name: string, value: any) => {
+    const dependentes = fields.find((f) => f.name === name)?.clearsOnChange ?? [];
     setForm((p) => {
       const next = { ...p, [name]: value };
+      if (p[name] !== value) dependentes.forEach((d) => { next[d] = ""; });
       onFormChange?.(next);
       return next;
     });

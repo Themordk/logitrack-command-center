@@ -1,7 +1,7 @@
 {
-  "gerado_em": "2026-12-16",
+  "gerado_em": "2026-12-19",
   "totais": {
-    "cores_de_paleta": 1875,
+    "cores_de_paleta": 1872,
     "cor_fixa_em_classe": 1306,
     "texto_minusculo": 639,
     "cantos_exagerados": 80,
@@ -103,7 +103,7 @@
       "src/pages/TarefasAtivasPage.tsx": 27,
       "src/pages/TiposEntradaPage.tsx": 6,
       "src/pages/TiposSaidaPage.tsx": 14,
-      "src/pages/UsuariosPage.tsx": 9,
+      "src/pages/UsuariosPage.tsx": 6,
       "src/pages/VolumesPage.tsx": 10,
       "src/pages/ZonasAtividadePage.tsx": 3,
       "src/pages/coletor/ArmazenagemItensPage.tsx": 9,
