@@ -75,6 +75,11 @@ interface UseCrudOptions {
   filters?: Record<string, any>;
   /** Campos textuais usados na busca (ilike). Default: ["descricao"] + extras por tabela. */
   searchFields?: string[];
+  /**
+   * Lista e grava no tenant inteiro, sem filtrar nem preencher empresa/armazém da sessão.
+   * Usado no cadastro de usuários: o usuário pode ser de qualquer empresa do tenant.
+   */
+  escopoTenant?: boolean;
 }
 
 // Monta as partes de OR para a busca textual, combinando campos padrão e customizados.
@@ -117,6 +122,7 @@ export function useCrud<T extends Record<string, any>>({
   select = "*",
   filters = {},
   searchFields,
+  escopoTenant = false,
 }: UseCrudOptions) {
 
   const { empresaId: rawEmpresaId, armazemId: rawArmazemId, empresaVersion } = useTenant();
@@ -130,9 +136,9 @@ export function useCrud<T extends Record<string, any>>({
   const [total, setTotal] = useState(0);
 
   const wTable = writeTable || table;
-  const requiresBoth = TABLES_WITH_EMPRESA_AND_ARMAZEM.has(wTable);
-  const requiresArmazem = TABLES_WITH_ARMAZEM.has(wTable) || requiresBoth;
-  const requiresEmpresa = TABLES_WITH_EMPRESA.has(wTable) || VIEWS_WITH_EMPRESA.has(table) || requiresBoth;
+  const requiresBoth = !escopoTenant && TABLES_WITH_EMPRESA_AND_ARMAZEM.has(wTable);
+  const requiresArmazem = !escopoTenant && (TABLES_WITH_ARMAZEM.has(wTable) || requiresBoth);
+  const requiresEmpresa = !escopoTenant && (TABLES_WITH_EMPRESA.has(wTable) || VIEWS_WITH_EMPRESA.has(table) || requiresBoth);
 
 
 

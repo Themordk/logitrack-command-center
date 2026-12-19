@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/contexts/TenantContext";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { CrudModal, type FieldSpec } from "@/components/crud/CrudModal";
 import { DeleteConfirmDialog } from "@/components/crud/DeleteConfirmDialog";
 import { KeyRound, Loader2 } from "lucide-react";
 import { parseError } from "@/lib/errorMapper";
+import { armazensDaEmpresa, avisosVinculos, bloqueioVinculos, turnosDoVinculo, zonasDoArmazem } from "@/lib/usuarioVinculos";
 
 export function UsuariosPage() {
   const { tenantId, empresaId, armazemId, empresaVersion } = useTenant();
@@ -18,6 +19,8 @@ export function UsuariosPage() {
     searchFields: ["nome", "login", "email", "codigo_erp"],
     // FK explícita: usuario_perfil possui 2 FKs para usuario (usuario_id e created_by) — evita PGRST201
     select: "*, usuario_perfil!usuario_perfil_usuario_id_fkey(perfil_id, perfil(nome))",
+    // Usuário pode ser de qualquer empresa do tenant: a lista mostra todos (coluna Empresa).
+    escopoTenant: true,
   });
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
@@ -30,59 +33,78 @@ export function UsuariosPage() {
   const [resetConfirm, setResetConfirm] = useState<any>(null);
   const [resetting, setResetting] = useState(false);
 
+  // Empresas, perfis (do tenant) e nomes das zonas para a coluna da lista.
+  const [zonaRotulos, setZonaRotulos] = useState<Record<string, string>>({});
   useEffect(() => {
     if (tenantId) {
       fetchOptions("empresa", tenantId, "razaosocial").then(setEmpresaOptions);
       fetchOptions("perfil", tenantId, "nome").then(setPerfilOptions);
-      // Armazém filtrado por empresa ativa + turnos de TODOS os armazéns da empresa
-      if (empresaId) {
-        fetchOptions("armazem", tenantId, "descricao", { empresa_id: empresaId }).then(async (opts) => {
-          setArmazemOptions(opts);
-          const ids = opts.map((o) => o.value).filter(Boolean);
-          if (ids.length === 0) {
-            setTurnoOptions([]);
-            return;
-          }
-          const { data } = await (supabase as any)
-            .from("turnos")
-            .select("id, descricao, hora_inicio, hora_fim")
-            .eq("tenant_id", tenantId)
-            .in("armazem_id", ids)
-            .eq("ativo", true)
-            .order("descricao");
-          setTurnoOptions(
-            (data || []).map((t: any) => ({
-              value: t.id,
-              label: t.hora_inicio && t.hora_fim
-                ? `${t.descricao} (${String(t.hora_inicio).slice(0, 5)} - ${String(t.hora_fim).slice(0, 5)})`
-                : t.descricao,
-            })),
-          );
-        });
-      } else {
-        setArmazemOptions([]);
-        setTurnoOptions([]);
-      }
-      // Zonas de atividade (PICKING) do armazém ativo para separação
       (async () => {
-        const base = (supabase as any)
+        const { data } = await (supabase as any)
           .from("zona_atividade")
           .select("id, descricao")
-          .eq("tenant_id", tenantId)
-          .eq("tipo_grupo", "PICKING")
-          .eq("Ativo", true)
-          .order("descricao");
-        const { data } = armazemId ? await base.eq("armazem_id", armazemId) : await base;
-        setZonaOptions((data || []).map((z: any) => ({ value: z.id, label: z.descricao })));
+          .eq("tenant_id", tenantId);
+        setZonaRotulos(Object.fromEntries((data || []).map((z: any) => [z.id, z.descricao])));
       })();
     }
     setModalOpen(false);
     setEditItem(null);
-  }, [tenantId, empresaId, armazemId, empresaVersion]);
+  }, [tenantId, empresaVersion]);
+
+  // Armazém, turno e zona seguem a empresa e o armazém escolhidos no formulário (nunca os da sessão).
+  const [formVinculo, setFormVinculo] = useState({ empresa: "", armazem: "", turno: "", zona: "" });
+  const [vinculoEstado, setVinculoEstado] = useState({ carregando: false, erro: false });
+  const consultaVinculo = useRef(0);
+  useEffect(() => {
+    const id = ++consultaVinculo.current;
+    if (!modalOpen || !tenantId || !formVinculo.empresa) {
+      setArmazemOptions([]);
+      setTurnoOptions([]);
+      setZonaOptions([]);
+      setVinculoEstado({ carregando: false, erro: false });
+      return;
+    }
+    setVinculoEstado({ carregando: true, erro: false });
+    (async () => {
+      const armazens = await armazensDaEmpresa(tenantId, formVinculo.empresa);
+      const armazemValido = armazens.some((a) => a.value === formVinculo.armazem) ? formVinculo.armazem : "";
+      const [turnos, zonas] = await Promise.all([
+        turnosDoVinculo(tenantId, armazemValido ? [armazemValido] : armazens.map((a) => a.value)),
+        armazemValido ? zonasDoArmazem(tenantId, armazemValido) : Promise.resolve([]),
+      ]);
+      if (id !== consultaVinculo.current) return;
+      setArmazemOptions(armazens);
+      setTurnoOptions(turnos);
+      setZonaOptions(zonas);
+      setVinculoEstado({ carregando: false, erro: false });
+    })().catch((err) => {
+      if (id !== consultaVinculo.current) return;
+      console.error("Erro ao carregar armazéns, turnos e zonas da empresa:", err);
+      setVinculoEstado({ carregando: false, erro: true });
+    });
+  }, [modalOpen, tenantId, formVinculo.empresa, formVinculo.armazem]);
+
+  const notasVinculo = avisosVinculos({
+    empresaNome: empresaOptions.find((e) => e.value === formVinculo.empresa)?.label,
+    empresaId: formVinculo.empresa,
+    armazemId: formVinculo.armazem,
+    turnoId: formVinculo.turno,
+    zonaId: formVinculo.zona,
+    carregando: vinculoEstado.carregando,
+    erro: vinculoEstado.erro,
+    armazens: armazemOptions,
+    turnos: turnoOptions,
+    zonas: zonaOptions,
+  });
 
   const columns: ColumnSpec[] = [
     { key: "nome", label: "Nome" },
     { key: "login", label: "Login" },
+    {
+      key: "empresa_id",
+      label: "Empresa",
+      render: (row: any) => empresaOptions.find((e) => e.value === row.empresa_id)?.label ?? "—",
+    },
     {
       key: "perfil",
       label: "Perfil",
@@ -100,13 +122,8 @@ export function UsuariosPage() {
       key: "zona_atividade_separacao",
       label: "Zona Separação",
       render: (row: any) => {
-        if (!row.zona_atividade_separacao) return <span className="text-xs text-muted-foreground">—</span>;
-        const zona = zonaOptions.find((z) => z.value === row.zona_atividade_separacao);
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-            {zona?.label || "..."}
-          </span>
-        );
+        if (!row.zona_atividade_separacao) return <span className="text-muted-foreground">—</span>;
+        return zonaRotulos[row.zona_atividade_separacao] ?? "—";
       },
     },
     { key: "ativo", label: "Status", type: "badge" },
@@ -121,9 +138,17 @@ export function UsuariosPage() {
     return { ...item, perfil_id: perfilId };
   };
 
+  // Objeto estável: o CrudModal recarrega o formulário quando initialData muda, e esta página
+  // re-renderiza a cada troca de empresa/armazém no formulário.
+  const dadosIniciais = useMemo(
+    () => (editItem ? getEditInitialData(editItem) : empresaId ? { empresa_id: empresaId, armazem_id: armazemId || undefined } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editItem, empresaId, armazemId, modalOpen],
+  );
+
   const fields: FieldSpec[] = useMemo(() => [
-    { name: "empresa_id", label: "Empresa", type: "select", required: true, options: empresaOptions },
-    { name: "armazem_id", label: "Armazém", type: "select", required: false, options: armazemOptions },
+    { name: "empresa_id", label: "Empresa", type: "select", required: true, options: empresaOptions, clearsOnChange: ["armazem_id", "turno_id", "zona_atividade_separacao"] },
+    { name: "armazem_id", label: "Armazém", type: "select", required: false, options: armazemOptions, clearsOnChange: ["turno_id", "zona_atividade_separacao"] },
     { name: "turno_id", label: "Turno", type: "select", required: false, options: turnoOptions },
     { name: "perfil_id", label: "Perfil de Usuário", type: "select", required: true, options: perfilOptions },
     { name: "nome", label: "Nome", type: "text", required: true, placeholder: "Nome completo" },
@@ -206,7 +231,13 @@ export function UsuariosPage() {
         onClose={() => setModalOpen(false)}
         title={editItem ? "Editar Usuário" : "Novo Usuário"}
         fields={editItem ? fields.filter(f => f.name !== "senha") : fields}
-        initialData={editItem ? getEditInitialData(editItem) : (empresaId ? { empresa_id: empresaId, armazem_id: armazemId || undefined } : null)}
+        initialData={dadosIniciais}
+        onFormChange={(form) => {
+          const v = { empresa: form.empresa_id || "", armazem: form.armazem_id || "", turno: form.turno_id || "", zona: form.zona_atividade_separacao || "" };
+          setFormVinculo((p) => (p.empresa === v.empresa && p.armazem === v.armazem && p.turno === v.turno && p.zona === v.zona ? p : v));
+        }}
+        fieldNotes={notasVinculo}
+        saveBlocked={bloqueioVinculos(notasVinculo)}
         onSave={async (data) => {
           const { perfil_id, senha, ...rest } = data;
           if (rest.zona_atividade_separacao === "" || rest.zona_atividade_separacao === undefined) {
@@ -239,8 +270,16 @@ export function UsuariosPage() {
             },
           });
           if (error || !result?.success) {
-            if (result?.error) {
-              toast.error(result.error);
+            // A função responde {success:false, error}; com status 400 o texto vem em error.context.
+            let texto: string | undefined = result?.error;
+            if (!texto && error && typeof (error as any).context?.json === "function") {
+              try { texto = (await (error as any).context.json())?.error; } catch { /* sem corpo */ }
+            }
+            if (texto) {
+              const inicioJson = texto.indexOf("{");
+              const p = parseError({ message: inicioJson >= 0 ? texto.slice(inicioJson) : texto }, "criar usuario");
+              if (p.type === "business") toast.error(p.title, { id: "crud-erro-salvar", description: p.details ?? p.instruction });
+              else toast.error(texto);
             } else {
               const parsed = parseError(error, "criar usuario");
               const fallbackToRaw = !parsed.errorCode && parsed.title === "Ocorreu um erro inesperado.";

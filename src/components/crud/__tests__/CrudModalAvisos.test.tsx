@@ -52,3 +52,30 @@ describe("CrudModal: aviso no campo e Salvar travado", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("CrudModal: trocar um campo limpa os dependentes", () => {
+  it("trocar a empresa limpa armazém e turno; manter a mesma não limpa", () => {
+    const campos: FieldSpec[] = [
+      { name: "empresa_id", label: "Empresa", type: "select", options: [{ value: "e1", label: "E1" }, { value: "e2", label: "E2" }], clearsOnChange: ["armazem_id", "turno_id"] },
+      { name: "armazem_id", label: "Armazém", type: "select", options: [{ value: "a1", label: "A1" }] },
+      { name: "turno_id", label: "Turno", type: "select", options: [{ value: "t1", label: "T1" }] },
+    ];
+    const formas: Record<string, any>[] = [];
+    render(
+      <CrudModal
+        open
+        onClose={() => undefined}
+        title="Novo Usuário"
+        fields={campos}
+        initialData={{ empresa_id: "e1", armazem_id: "a1", turno_id: "t1" }}
+        onSave={vi.fn()}
+        onFormChange={(f) => formas.push(f)}
+      />,
+    );
+    const [empresa] = screen.getAllByRole("combobox");
+    fireEvent.change(empresa, { target: { value: "e1" } });
+    expect(formas.at(-1)).toMatchObject({ empresa_id: "e1", armazem_id: "a1", turno_id: "t1" });
+    fireEvent.change(empresa, { target: { value: "e2" } });
+    expect(formas.at(-1)).toMatchObject({ empresa_id: "e2", armazem_id: "", turno_id: "" });
+  });
+});
